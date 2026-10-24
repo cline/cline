@@ -13,6 +13,11 @@ import {
 	resolveProviderApiLineBaseUrl,
 } from "./builtins";
 import { getModelsForProvider, getProvider } from "./model-registry";
+import {
+	MODELS_DEV_CURRENT_BUILTIN_PROVIDER_KEYS,
+	resolveGeneratedProviderIdForModelsDevKey,
+	resolveProviderModelCatalogKeys,
+} from "./provider-keys";
 import { GENERATED_PROVIDER_SPECS } from "./providers.generated";
 import { resolveAnthropicReasoningRequestPolicy } from "./routing/anthropic-compatible";
 
@@ -454,6 +459,34 @@ describe("built-in provider metadata", () => {
 		// exact values: the numbers rotate with models.dev.
 		expect(defaultModel?.contextWindow).toBeGreaterThan(128_000);
 		expect(defaultModel?.pricing).toBeDefined();
+	});
+
+	it("maps the models.dev dothoosh entry to the dothoosh catalog and runtime provider", () => {
+		// The catalog snapshot comes from models.dev; the live model fetcher
+		// refreshes it with the user's key.
+		expect(MODELS_DEV_CURRENT_BUILTIN_PROVIDER_KEYS.has("dothoosh")).toBe(true);
+		expect(resolveGeneratedProviderIdForModelsDevKey("dothoosh")).toBe(
+			"dothoosh",
+		);
+		expect(resolveProviderModelCatalogKeys("dothoosh")).toEqual(["dothoosh"]);
+	});
+
+	it("declares DotHoosh as a keyed OpenAI-compatible spec that routes by model protocol", () => {
+		const spec = BUILTIN_SPECS.find((s) => s.id === "dothoosh");
+
+		expect(spec).toMatchObject({
+			name: "DotHoosh",
+			family: "openai-compatible",
+			apiKeyEnv: ["DOTHOOSH_API_KEY"],
+			defaults: { baseUrl: "https://gateway.dothoosh.com/v1" },
+			metadata: { routing: { modelApiProtocol: true } },
+		});
+		// The override sets no default of its own: the bundled default comes from
+		// the generated models.dev entry and is replaced at runtime when the live
+		// listing no longer serves it.
+		expect(spec?.defaultModelId).toBe(
+			GENERATED_PROVIDER_SPECS.find((s) => s.id === "dothoosh")?.defaultModelId,
+		);
 	});
 
 	it("derives ChatGPT subscription models from the generated OpenAI catalog", async () => {
