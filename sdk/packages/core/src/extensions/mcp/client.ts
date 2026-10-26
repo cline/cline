@@ -8,7 +8,10 @@ import {
 } from "@cline/shared";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { ReadResourceResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import {
+	ReadResourceResultSchema,
+	type Tool,
+} from "@modelcontextprotocol/sdk/types.js";
 import { normalizeMcpToolAnnotations } from "./annotations";
 import { createMcpAppsClientCapabilities } from "./apps";
 import {
@@ -370,16 +373,17 @@ class StdioMcpClient implements McpServerClient {
 	}
 
 	async listTools(): Promise<readonly McpToolDescriptor[]> {
-		const result = (await this.request("tools/list")) as {
-			tools?: Array<{
-				name?: string;
-				description?: string;
-				inputSchema?: Record<string, unknown>;
-				annotations?: unknown;
-				_meta?: Record<string, unknown>;
-			}>;
-		};
-		return (result.tools ?? [])
+		const tools: (Omit<Partial<McpToolDescriptor>, "annotations"> & { annotations?: unknown })[] = [];
+		let cursor: string | undefined;
+		do {
+			const result = (await this.request(
+				"tools/list",
+				cursor === undefined ? undefined : { cursor },
+			)) as { tools?: (Omit<Partial<McpToolDescriptor>, "annotations"> & { annotations?: unknown })[]; nextCursor?: string };
+			tools.push(...(result.tools ?? []));
+			cursor = result.nextCursor;
+		} while (cursor !== undefined);
+		return tools
 			.filter(
 				(
 					tool,
@@ -906,10 +910,17 @@ class SdkUrlMcpClient implements McpServerClient {
 	async listTools(): Promise<readonly McpToolDescriptor[]> {
 		const client = await this.ensureConnectedClient();
 		try {
-			const result = await client.listTools(undefined, {
-				timeout: this.requestTimeoutMs,
-			});
-			return result.tools.map((tool) => ({
+			const tools: Tool[] = [];
+			let cursor: string | undefined;
+			do {
+				const result = await client.listTools(
+					cursor === undefined ? undefined : { cursor },
+					{ timeout: this.requestTimeoutMs },
+				);
+				tools.push(...result.tools);
+				cursor = result.nextCursor;
+			} while (cursor !== undefined);
+			return tools.map((tool) => ({
 				name: tool.name,
 				description: tool.description,
 				inputSchema:
