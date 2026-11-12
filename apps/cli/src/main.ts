@@ -1256,8 +1256,12 @@ export async function runCli(): Promise<void> {
 			) {
 				const { getClineCliMigrationNotice, markClineCliMigrationNoticeShown } =
 					await import("./kanban-migration/notice");
+				const { getClineProviderStage } = await import(
+					"./utils/cline-provider-stage"
+				);
 				initialNotice = getClineCliMigrationNotice(undefined, process.env, {
 					activeProviderId: provider,
+					hideClinePass: Boolean(getClineProviderStage()),
 				});
 				if (initialNotice) {
 					markInitialNoticeShown = (notice) => {

@@ -33,6 +33,19 @@ describe("onboarding model helpers", () => {
 		).toBe(true);
 	});
 
+	it("offers provider setup and Cline sign-in only while a provider stage is active", () => {
+		const options = getMainMenuOptions({
+			isClinePassEnabled: true,
+			clineProviderStage: { stage: "paused" },
+		});
+		expect(options.map((option) => option.value)).toEqual([
+			"openai-codex",
+			"byo",
+			"cline",
+		]);
+		expect(options.at(-1)?.label).toBe("Sign in to Cline");
+	});
+
 	it("maps provider catalog entries into onboarding provider entries", () => {
 		expect(
 			toProviderEntry({

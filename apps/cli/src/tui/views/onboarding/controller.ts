@@ -16,6 +16,7 @@ import {
 	getCliSubscriptionUrl,
 	getIndividualPlanFeatures,
 } from "../../../utils/cline-pass-errors";
+import { getClineProviderStage } from "../../../utils/cline-provider-stage";
 import {
 	checkLocalCliInstalled,
 	getLocalCliInfo,
@@ -91,12 +92,14 @@ export function useOnboardingController(props: OnboardingControllerProps) {
 		() => props.providerSettingsManager ?? new ProviderSettingsManager(),
 		[props.providerSettingsManager],
 	);
+	const clineProviderStage = useMemo(() => getClineProviderStage(), []);
 	const menuOptions = useMemo(
 		() =>
 			getMainMenuOptions({
 				isClinePassEnabled: true,
+				clineProviderStage,
 			}),
-		[],
+		[clineProviderStage],
 	);
 	const [step, setStep] = useState<OnboardingStep>("menu");
 	const [menuSelected, setMenuSelected] = useState(0);
@@ -147,20 +150,23 @@ export function useOnboardingController(props: OnboardingControllerProps) {
 
 	const providerItems: SearchableItem[] = useMemo(
 		() =>
-			providers.map((p) => ({
-				key: p.id,
-				label: p.name,
-				section: getProviderSection(p),
-				detail: p.isOAuth
-					? "(OAuth)"
-					: p.isLocalAuth
-						? "(local CLI)"
-						: undefined,
-				searchText: `${p.name} ${p.id}`,
-				rightLabel: p.hasAuth ? "\u25cf" : undefined,
-				rightLabelColor: theme.accents.success,
-			})),
-		[providers, theme.accents.success],
+			providers
+				// Still selectable in Settings; not offered as a provider here.
+				.filter((p) => !clineProviderStage || !isClineProvider(p.id))
+				.map((p) => ({
+					key: p.id,
+					label: p.name,
+					section: getProviderSection(p),
+					detail: p.isOAuth
+						? "(OAuth)"
+						: p.isLocalAuth
+							? "(local CLI)"
+							: undefined,
+					searchText: `${p.name} ${p.id}`,
+					rightLabel: p.hasAuth ? "\u25cf" : undefined,
+					rightLabelColor: theme.accents.success,
+				})),
+		[providers, clineProviderStage, theme.accents.success],
 	);
 
 	const providerList = useSearchableList(providerItems);

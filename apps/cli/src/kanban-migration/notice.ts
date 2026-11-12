@@ -20,6 +20,7 @@ export interface CliMigrationNotice {
 
 export interface CliMigrationNoticeOptions {
 	activeProviderId?: string;
+	hideClinePass?: boolean;
 }
 
 function getClinePassNotice(): CliMigrationNotice {
@@ -121,6 +122,7 @@ export function getClineCliMigrationNotice(
 	// At most one notice per launch, oldest first, so a user who has already
 	// dismissed the ClinePass intro sees the desktop launch on their next start.
 	if (
+		!options.hideClinePass &&
 		!shouldSuppressClineCliMigrationNoticeForActiveProvider(
 			options.activeProviderId,
 			env,

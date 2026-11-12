@@ -17,6 +17,7 @@ import {
 	isClinePassLimitErrorMessage,
 	isClinePassSubscriptionError,
 } from "../../utils/cline-pass-errors";
+import { getClineProviderStage } from "../../utils/cline-provider-stage";
 import {
 	CLINE_CREDITS_DASHBOARD_URL,
 	isClineAccountCreditsErrorMessage,
@@ -278,6 +279,7 @@ function ClineCreditsClinePassErrorView(props: {
 }) {
 	const linkColor = props.theme.accents.act;
 	const subscriptionUrl = getCliSubscriptionUrl();
+	const showClinePass = !getClineProviderStage();
 	return (
 		<box flexDirection="row">
 			<text fg="red" content="* " />
@@ -293,7 +295,9 @@ function ClineCreditsClinePassErrorView(props: {
 					fg={props.defaultFg}
 					selectable
 					content={
-						"You have run out of Cline credits. Add credits in the dashboard or purchase and switch to ClinePass to continue."
+						showClinePass
+							? "You have run out of Cline credits. Add credits in the dashboard or purchase and switch to ClinePass to continue."
+							: "You have run out of Cline credits. Add credits in the dashboard to continue."
 					}
 				/>
 				<box flexDirection="row">
@@ -304,18 +308,22 @@ function ClineCreditsClinePassErrorView(props: {
 						</a>
 					</text>
 				</box>
-				<box flexDirection="row">
-					<text fg="gray">Purchase ClinePass: </text>
-					<text fg={linkColor} selectable>
-						<a href={subscriptionUrl}>{subscriptionUrl}</a>
-					</text>
-				</box>
-				<box flexDirection="row">
-					<text fg="gray">Switch to ClinePass: </text>
-					<text fg="gray">
-						type /settings in CLI and switch provider to ClinePass
-					</text>
-				</box>
+				{showClinePass && (
+					<>
+						<box flexDirection="row">
+							<text fg="gray">Purchase ClinePass: </text>
+							<text fg={linkColor} selectable>
+								<a href={subscriptionUrl}>{subscriptionUrl}</a>
+							</text>
+						</box>
+						<box flexDirection="row">
+							<text fg="gray">Switch to ClinePass: </text>
+							<text fg="gray">
+								type /settings in CLI and switch provider to ClinePass
+							</text>
+						</box>
+					</>
+				)}
 			</box>
 		</box>
 	);

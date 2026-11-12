@@ -128,6 +128,14 @@ describe("migration notice", () => {
 		).toBe("cline-cli-desktop-launch");
 	});
 
+	it("skips the ClinePass intro when hidden", () => {
+		const dataDir = createTempDataDir();
+
+		expect(
+			getClineCliMigrationNotice(dataDir, {}, { hideClinePass: true })?.id,
+		).toBe("cline-cli-desktop-launch");
+	});
+
 	it("suppresses the active ClinePass provider even when the provider id has surrounding whitespace", () => {
 		expect(
 			shouldSuppressClineCliMigrationNoticeForActiveProvider(" cline-pass "),

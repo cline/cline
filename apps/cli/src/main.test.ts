@@ -140,6 +140,7 @@ const featureFlagMocks = vi.hoisted(() => ({
 	getBooleanFlagEnabled: vi.fn(() => false),
 	setCliFeatureFlagsAccountContext: vi.fn(),
 	refreshCliFeatureFlagsInBackground: vi.fn(),
+	flags: {} as Record<string, unknown>,
 }));
 
 function forcePromptModeInput() {
@@ -208,8 +209,12 @@ vi.mock("@cline/core", async () => {
 });
 vi.mock("./utils/provider-auth", () => authMocks);
 vi.mock("./utils/feature-flags", () => ({
+	CLINE_PROVIDER_STAGE_FLAG: "cli-cline-provider-stage",
 	getCliFeatureFlagsService: () => ({
 		getBooleanFlagEnabled: featureFlagMocks.getBooleanFlagEnabled,
+		getCacheSnapshot: () => ({
+			flagsPayload: { featureFlags: featureFlagMocks.flags },
+		}),
 	}),
 	refreshCliFeatureFlagsInBackground:
 		featureFlagMocks.refreshCliFeatureFlagsInBackground,
@@ -318,6 +323,7 @@ describe("runCli lightweight command dispatch", () => {
 		featureFlagMocks.getBooleanFlagEnabled.mockReturnValue(false);
 		featureFlagMocks.setCliFeatureFlagsAccountContext.mockReset();
 		featureFlagMocks.refreshCliFeatureFlagsInBackground.mockReset();
+		featureFlagMocks.flags = {};
 		kanbanMocks.launchKanban.mockReset();
 		kanbanMocks.launchKanban.mockResolvedValue(0);
 		dashboardMocks.runDashboardCommand.mockReset();
@@ -921,6 +927,7 @@ describe("runCli lightweight command dispatch", () => {
 			migrationNoticeMocks.getClineCliMigrationNotice,
 		).toHaveBeenCalledWith(undefined, process.env, {
 			activeProviderId: "cline-pass",
+			hideClinePass: false,
 		});
 		expect(runtimeMocks.runInteractive).toHaveBeenCalledWith(
 			expect.objectContaining({
@@ -931,6 +938,22 @@ describe("runCli lightweight command dispatch", () => {
 			expect.objectContaining({
 				initialNotice: undefined,
 			}),
+		);
+	});
+
+	it("hides the ClinePass notice while a Cline provider stage is active", async () => {
+		featureFlagMocks.flags = { "cli-cline-provider-stage": "paused" };
+		process.argv = ["bun", "src/index.ts"];
+
+		const { runCli } = await import("./main");
+
+		await expect(runCli()).resolves.toBeUndefined();
+		expect(
+			migrationNoticeMocks.getClineCliMigrationNotice,
+		).toHaveBeenCalledWith(
+			undefined,
+			process.env,
+			expect.objectContaining({ hideClinePass: true }),
 		);
 	});
 
