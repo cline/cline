@@ -12,8 +12,15 @@ import { TabButton } from "../mcp/configuration/McpConfigurationView"
 import ApiOptions from "../settings/ApiOptions"
 
 const ProviderSetupView = () => {
-	const { apiConfiguration, mode, planActSeparateModelsSetting, setShowWelcome, hideAccount, hideSettings } =
-		useExtensionState()
+	const {
+		apiConfiguration,
+		clineProviderStage,
+		mode,
+		planActSeparateModelsSetting,
+		setShowWelcome,
+		hideAccount,
+		hideSettings,
+	} = useExtensionState()
 	const { isLoginLoading, authStatusMessage, handleSignIn } = useClineSignIn()
 	const [currentMode, setCurrentMode] = useState<Mode>(mode)
 	const [isSubmitting, setIsSubmitting] = useState(false)
@@ -84,11 +91,15 @@ const ProviderSetupView = () => {
 				<Button disabled={!!validationError || isSubmitting} onClick={handleSubmit}>
 					{isSubmitting ? "Saving..." : "Continue"}
 				</Button>
-				{/* Existing accounts still work; the host closes onboarding on sign-in. */}
-				<Button disabled={isLoginLoading} onClick={handleSignIn} variant="secondary">
-					Sign in to Cline
-				</Button>
-				<ClineAuthStatus message={authStatusMessage} />
+				{/* Existing accounts still work until removal; the host closes onboarding on sign-in. */}
+				{clineProviderStage?.stage !== "removed" && (
+					<>
+						<Button disabled={isLoginLoading} onClick={handleSignIn} variant="secondary">
+							Sign in to Cline
+						</Button>
+						<ClineAuthStatus message={authStatusMessage} />
+					</>
+				)}
 			</div>
 		</div>
 	)

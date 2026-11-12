@@ -8,6 +8,7 @@ import type { Mode } from "@shared/storage/types"
 import type { StateManager } from "@/core/storage/StateManager"
 import { Logger } from "@/shared/services/Logger"
 import { isDirectory } from "@/utils/fs"
+import { ClineProviderRemovedError, isClineProviderRemoved } from "./cline-provider-gate"
 import { PROVIDER_FAILURE_ERROR_TYPE, PROVIDER_FAILURE_PHASE, type ProviderFailureTelemetry } from "./provider-failure-telemetry"
 import type { SdkMessageCoordinator } from "./sdk-message-coordinator"
 import type { SdkSessionConfigBuilder } from "./sdk-session-config-builder"
@@ -96,6 +97,18 @@ export class SdkTaskStartCoordinator {
 				Logger.log(
 					`[SdkController] Session config: provider=${config.providerId}, model=${config.modelId}, hasApiKey=${!!config.apiKey}`,
 				)
+
+				// Runs before the Cline auth check, so a retired provider never prompts for sign-in.
+				if (isClineProviderRemoved(config.providerId)) {
+					// Show the prompt as the task so the error renders as a chat row, not as the task text.
+					const blockedId = createSessionId()
+					this.createAndSetTask(blockedId)
+					const taskTs = this.emitInitialTaskMessage(blockedId, prompt ?? "", images, files)
+					// The webview keys messages by ts, so the error needs a later one.
+					this.handleInitError(new ClineProviderRemovedError(), blockedId, taskTs + 1)
+					await this.options.postStateToWebview()
+					return undefined
+				}
 
 				if (usesClineAccountAuth(config.providerId) && !config.apiKey) {
 					Logger.warn(
@@ -234,7 +247,7 @@ export class SdkTaskStartCoordinator {
 		return task
 	}
 
-	private emitInitialTaskMessage(sessionId: string, task: string, images?: string[], files?: string[]): void {
+	private emitInitialTaskMessage(sessionId: string, task: string, images?: string[], files?: string[]): number {
 		// Attachments must ride on the authoritative task message: the webview's
 		// optimistic pending copy is only cleared once an identical message (text
 		// AND images/files) arrives from the extension. Omitting them left the
@@ -253,9 +266,10 @@ export class SdkTaskStartCoordinator {
 			type: "status",
 			payload: { sessionId, status: "running" },
 		})
+		return taskMessage.ts
 	}
 
-	private handleInitError(error: unknown, sessionId?: string): void {
+	private handleInitError(error: unknown, sessionId?: string, ts = Date.now()): void {
 		const errorDetails =
 			error instanceof Error ? `${error.name}: ${error.message}\n${error.stack?.substring(0, 500)}` : String(error)
 		Logger.error(`[SdkController] Failed to init task: ${errorDetails}`)
@@ -264,7 +278,7 @@ export class SdkTaskStartCoordinator {
 		this.options.messages.appendAndEmit(
 			[
 				{
-					ts: Date.now(),
+					ts,
 					type: "say",
 					say: "error",
 					text: `Failed to start task: ${error instanceof Error ? error.message : String(error)}`,

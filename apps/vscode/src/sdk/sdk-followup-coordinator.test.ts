@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { StateManager } from "@/core/storage/StateManager"
+import { ClineProviderRemovedError } from "./cline-provider-gate"
 import { SdkFollowupCoordinator, type SdkFollowupCoordinatorOptions } from "./sdk-followup-coordinator"
 
 vi.mock("@/shared/services/Logger", () => ({
@@ -578,6 +579,21 @@ describe("SdkFollowupCoordinator", () => {
 		expect(options.emitClineAuthError).toHaveBeenCalledOnce()
 		expect(options.onResumeFailed).toHaveBeenCalledOnce()
 		expect(options.postStateToWebview).toHaveBeenCalledOnce()
+	})
+
+	it("shows retirement guidance instead of Cline sign-in when resume is blocked", async () => {
+		const task = makeTask("task-1")
+		const { coordinator, options } = makeCoordinator({ task })
+		options.isClineManagedProviderActive.mockReturnValue(true)
+		options.sessions.startNewSession.mockRejectedValue(new ClineProviderRemovedError())
+
+		await coordinator.askResponse("continue")
+
+		expect(options.emitClineAuthError).not.toHaveBeenCalled()
+		expect(options.messages.emitSessionEvents).toHaveBeenCalledWith(
+			[expect.objectContaining({ text: expect.stringContaining("Cline provider has been retired") })],
+			expect.anything(),
+		)
 	})
 
 	it("reports resume failures so the turn phase does not stay stuck in streaming", async () => {

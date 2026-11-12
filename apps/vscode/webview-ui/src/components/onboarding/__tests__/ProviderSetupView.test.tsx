@@ -28,9 +28,14 @@ vi.mock("@/services/grpc-client", () => ({
 const setShowWelcome = vi.fn()
 const hideAccount = vi.fn()
 const hideSettings = vi.fn()
-const configure = (apiConfiguration?: Partial<ApiConfiguration>, separate = false) => {
+const configure = (
+	apiConfiguration?: Partial<ApiConfiguration>,
+	separate = false,
+	stage: "paused" | "warning" | "removed" = "warning",
+) => {
 	vi.mocked(useExtensionState).mockReturnValue({
 		apiConfiguration,
+		clineProviderStage: { stage },
 		mode: "act",
 		planActSeparateModelsSetting: separate,
 		setShowWelcome,
@@ -46,12 +51,18 @@ beforeEach(() => {
 })
 
 describe("ProviderSetupView", () => {
-	it("offers sign-in for existing accounts", () => {
-		configure()
+	it.each(["paused", "warning"] as const)("offers sign-in for existing accounts in the %s stage", (stage) => {
+		configure(undefined, false, stage)
 		render(<ProviderSetupView />)
 		fireEvent.click(screen.getByRole("button", { name: "Sign in to Cline" }))
 		expect(handleSignIn).toHaveBeenCalledOnce()
 		expect(screen.queryByText(/sign up|create/i)).not.toBeInTheDocument()
+	})
+
+	it("offers no Cline sign-in after removal", () => {
+		configure(undefined, false, "removed")
+		render(<ProviderSetupView />)
+		expect(screen.queryByRole("button", { name: "Sign in to Cline" })).not.toBeInTheDocument()
 	})
 
 	it.each([undefined, "cline", "cline-pass"] as const)("requires an external provider instead of %s", (provider) => {

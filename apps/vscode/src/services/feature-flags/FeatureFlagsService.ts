@@ -121,7 +121,12 @@ export class FeatureFlagsService {
 	}
 
 	public getClineProviderStage() {
-		return resolveClineProviderStage(this.cacheInfo.flagsPayload?.featureFlags?.[FeatureFlag.CLINE_PROVIDER_STAGE])
+		// Read the variant separately: a JSON payload must never enable a false flag.
+		const flags = this.cacheInfo.flagsPayload
+		return resolveClineProviderStage(
+			flags?.featureFlags?.[FeatureFlag.CLINE_PROVIDER_STAGE],
+			flags?.featureFlagPayloads?.[FeatureFlag.CLINE_PROVIDER_STAGE],
+		)
 	}
 
 	public getWorktreesEnabled(): boolean {

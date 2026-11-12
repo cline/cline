@@ -33,14 +33,19 @@ class DeferredFeatureFlagsProvider implements IFeatureFlagsProvider {
 }
 
 describe("FeatureFlagsService", () => {
-	it("reads the stage from the variant", async () => {
+	it("reads the stage from the variant and copy from the payload", async () => {
 		const { FeatureFlagsService } = await import("./FeatureFlagsService")
 		const provider = new DeferredFeatureFlagsProvider()
 		const service = new FeatureFlagsService(provider)
 		const poll = service.poll(null)
-		provider.pending[0].resolve({ featureFlags: { [FeatureFlag.CLINE_PROVIDER_STAGE]: "paused" } })
+		provider.pending[0].resolve({
+			featureFlags: { [FeatureFlag.CLINE_PROVIDER_STAGE]: "removed" },
+			featureFlagPayloads: {
+				[FeatureFlag.CLINE_PROVIDER_STAGE]: { title: "Retired", supportUrl: "https://example.com/support" },
+			},
+		})
 		await poll
-		expect(service.getClineProviderStage()).toEqual({ stage: "paused" })
+		expect(service.getClineProviderStage()).toMatchObject({ stage: "removed", announcement: { title: "Retired" } })
 	})
 
 	it("does not treat a payload as an enabled flag", async () => {
@@ -50,7 +55,7 @@ describe("FeatureFlagsService", () => {
 		const poll = service.poll(null)
 		provider.pending[0].resolve({
 			featureFlags: { [FeatureFlag.CLINE_PROVIDER_STAGE]: false },
-			featureFlagPayloads: { [FeatureFlag.CLINE_PROVIDER_STAGE]: { any: "payload" } },
+			featureFlagPayloads: { [FeatureFlag.CLINE_PROVIDER_STAGE]: { title: "Retired" } },
 		})
 		await poll
 		expect(service.getClineProviderStage()).toBeUndefined()
@@ -61,13 +66,13 @@ describe("FeatureFlagsService", () => {
 		const provider = new DeferredFeatureFlagsProvider()
 		const service = new FeatureFlagsService(provider)
 		const first = service.poll(null)
-		provider.pending[0].resolve({ featureFlags: { [FeatureFlag.CLINE_PROVIDER_STAGE]: "paused" } })
+		provider.pending[0].resolve({ featureFlags: { [FeatureFlag.CLINE_PROVIDER_STAGE]: "removed" } })
 		await first
 
 		const second = service.poll("account-123")
 		provider.pending[1].reject(new Error("network down"))
 		await expect(second).rejects.toThrow("network down")
-		expect(service.getClineProviderStage()?.stage).toBe("paused")
+		expect(service.getClineProviderStage()?.stage).toBe("removed")
 	})
 
 	it("keeps the authenticated result when an older anonymous poll resolves last", async () => {

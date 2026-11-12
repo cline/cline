@@ -28,8 +28,8 @@ describe("App onboarding", () => {
 		expect(screen.getByText("Original onboarding")).toBeInTheDocument()
 	})
 
-	it("uses provider setup once sign-ups are paused", () => {
-		renderOnboarding({ stage: "paused" })
+	it.each(["paused", "warning", "removed"] as const)("uses provider setup for %s stage", (stage) => {
+		renderOnboarding({ stage })
 		expect(screen.getByText("Provider setup")).toBeInTheDocument()
 	})
 })

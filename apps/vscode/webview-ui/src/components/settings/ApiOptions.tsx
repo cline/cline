@@ -93,7 +93,8 @@ const ApiOptions = ({
 	initialModelTab,
 }: ApiOptionsProps) => {
 	// Use full context state for immediate save payload
-	const { apiConfiguration, remoteConfigSettings } = useExtensionState()
+	const { apiConfiguration, remoteConfigSettings, clineProviderStage } = useExtensionState()
+	const clineProviderRemoved = clineProviderStage?.stage === "removed"
 
 	const configuredProvider =
 		currentMode === "plan" ? apiConfiguration?.planModeApiProvider : apiConfiguration?.actModeApiProvider
@@ -133,8 +134,8 @@ const ApiOptions = ({
 		// hub client uses) so user-configured/custom providers appear too,
 		// instead of a static hand-maintained list.
 		let providers = catalogProviderListings
-			// Still selectable in Settings; never offered in provider-setup onboarding.
-			.filter((provider) => !isOnboarding || !isClineManagedProvider(provider.id))
+			// Selectable in Settings until removal; never offered in onboarding once the flag is on.
+			.filter((provider) => !isClineManagedProvider(provider.id) || (!isOnboarding && !clineProviderRemoved))
 			.map((provider) => ({
 				value: provider.id,
 				label: provider.name,
@@ -152,11 +153,15 @@ const ApiOptions = ({
 		}
 
 		return providers
-	}, [catalogProviderListings, isOnboarding, remoteConfigSettings])
+	}, [catalogProviderListings, clineProviderRemoved, isOnboarding, remoteConfigSettings])
 
 	const currentProviderLabel = useMemo(() => {
-		return providerOptions.find((option) => option.value === selectedProvider)?.label || selectedProvider
-	}, [providerOptions, selectedProvider])
+		return (
+			providerOptions.find((option) => option.value === selectedProvider)?.label ||
+			catalogProviderListing?.name ||
+			selectedProvider
+		)
+	}, [catalogProviderListing, providerOptions, selectedProvider])
 
 	// Sync search term with current provider when not searching
 	useEffect(() => {
@@ -359,13 +364,15 @@ const ApiOptions = ({
 				</ProviderDropdownWrapper>
 			</DropdownContainer>
 
-			{!isPopup && !isOnboarding && <ClinePassHint currentMode={currentMode} selectedProvider={selectedProvider} />}
+			{!isPopup && !isOnboarding && !clineProviderRemoved && (
+				<ClinePassHint currentMode={currentMode} selectedProvider={selectedProvider} />
+			)}
 
 			{apiConfiguration && selectedProvider === "hicap" && (
 				<HicapProvider currentMode={currentMode} isPopup={isPopup} showModelOptions={showModelOptions} />
 			)}
 
-			{apiConfiguration && selectedProvider === "cline" && (
+			{apiConfiguration && selectedProvider === "cline" && !clineProviderRemoved && (
 				<ClineProvider
 					currentMode={currentMode}
 					initialModelTab={initialModelTab}
@@ -374,8 +381,14 @@ const ApiOptions = ({
 				/>
 			)}
 
-			{apiConfiguration && selectedProvider === "cline-pass" && (
+			{apiConfiguration && selectedProvider === "cline-pass" && !clineProviderRemoved && (
 				<ClinePassProvider currentMode={currentMode} isPopup={isPopup} showModelOptions={showModelOptions} />
+			)}
+
+			{clineProviderRemoved && isClineManagedProvider(selectedProvider) && (
+				<p className="text-sm text-description" role="note">
+					The Cline provider has been retired. Choose another provider above.
+				</p>
 			)}
 
 			{apiConfiguration && selectedProvider === "asksage" && (

@@ -1,7 +1,7 @@
 import type { FeatureFlagPayload } from "@/services/feature-flags/providers/IFeatureFlagsProvider"
 
 export enum FeatureFlag {
-	// Multivariate: the variant is the Cline provider stage.
+	// Multivariate: variant is the stage (paused | warning | removed), payload is notice copy.
 	CLINE_PROVIDER_STAGE = "ext-cline-provider-stage",
 	WORKTREES = "worktree-exp",
 	// Feature flag for remote banner service

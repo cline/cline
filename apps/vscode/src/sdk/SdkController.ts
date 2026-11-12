@@ -65,6 +65,7 @@ import { arePathsEqual, getDesktopDir } from "@/utils/path"
 import { ClineAccountService } from "./account-service"
 import { AuthService, LogoutReason } from "./auth-service"
 import { BUILTIN_SLASH_COMMANDS } from "./builtin-slash-commands"
+import { assertClineProviderAvailable } from "./cline-provider-gate"
 import { buildStartSessionInput, createHistoryItemFromSession } from "./cline-session-factory"
 import { MessageTranslatorState, reshapeErrorForWebview } from "./message-translator"
 import { createProviderCatalog } from "./model-catalog/catalog"
@@ -1893,6 +1894,7 @@ export class Controller {
 				fallbackCwd
 			const mode = this.stateManager.getGlobalSettingsKey("mode") === "plan" ? "plan" : "act"
 			const config = await this.sessionConfigBuilder.build({ cwd, mode, prompt: historyTitle })
+			assertClineProviderAvailable(config.providerId)
 			if (usesClineAccountAuth(config.providerId) && !config.apiKey) {
 				this.emitClineAuthErrorWithTelemetry(editedText)
 				return
@@ -1996,6 +1998,10 @@ export class Controller {
 		const currentTask = this.task
 		if (!activeSession || !currentTask) {
 			throw new Error("No active task to restore")
+		}
+		// Check before cancelling, so a blocked restore leaves the running task alone.
+		if (restoreMessages) {
+			assertClineProviderAvailable(this.getActiveProviderId())
 		}
 		if (activeSession.isRunning) {
 			await this.cancelTask()

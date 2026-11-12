@@ -2,6 +2,7 @@ import type { Boolean, EmptyRequest } from "@shared/proto/cline/common"
 import { useCallback, useEffect } from "react"
 import AccountView from "./components/account/AccountView"
 import ChatView from "./components/chat/ChatView"
+import ClineProviderStageNotice from "./components/common/ClineProviderStageNotice"
 import HistoryView from "./components/history/HistoryView"
 import MarketplaceView from "./components/marketplace/MarketplaceView"
 import McpView from "./components/mcp/configuration/McpConfigurationView"
@@ -115,6 +116,7 @@ const AppContent = () => {
 				showAnnouncement={showAnnouncement}
 				showHistoryView={navigateToHistory}
 			/>
+			<ClineProviderStageNotice />
 		</div>
 	)
 }
