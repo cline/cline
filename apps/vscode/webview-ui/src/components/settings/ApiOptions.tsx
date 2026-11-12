@@ -1,4 +1,5 @@
 import type { Mode } from "@shared/storage/types"
+import { isClineManagedProvider } from "@shared/utils/cline"
 import { VSCodeTextField } from "@vscode/webview-ui-toolkit/react"
 import Fuse from "fuse.js"
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
@@ -53,6 +54,7 @@ interface ApiOptionsProps {
 	apiErrorMessage?: string
 	modelIdErrorMessage?: string
 	isPopup?: boolean
+	isOnboarding?: boolean
 	currentMode: Mode
 	initialModelTab?: "recommended" | "free"
 }
@@ -86,14 +88,19 @@ const ApiOptions = ({
 	apiErrorMessage,
 	modelIdErrorMessage,
 	isPopup,
+	isOnboarding = false,
 	currentMode,
 	initialModelTab,
 }: ApiOptionsProps) => {
 	// Use full context state for immediate save payload
 	const { apiConfiguration, remoteConfigSettings } = useExtensionState()
 
+	const configuredProvider =
+		currentMode === "plan" ? apiConfiguration?.planModeApiProvider : apiConfiguration?.actModeApiProvider
 	const selectedProvider =
-		(currentMode === "plan" ? apiConfiguration?.planModeApiProvider : apiConfiguration?.actModeApiProvider) || "anthropic"
+		isOnboarding && (!configuredProvider || isClineManagedProvider(configuredProvider))
+			? ""
+			: configuredProvider || "anthropic"
 	const { providers: catalogProviderListings } = useProviderListings()
 	const catalogProviderListing = useMemo(
 		() => catalogProviderListings.find((provider) => provider.id === selectedProvider),
@@ -104,7 +111,8 @@ const ApiOptions = ({
 	// OpenAI-compatible form so they always get Base URL, Custom Headers, Model
 	// Configuration and Reasoning Effort sections — regardless of whether the id
 	// happens to appear in providers.json.
-	const isCustomProvider = !hasCustomProviderSettings(selectedProvider) && !isKnownGenericProvider(selectedProvider)
+	const isCustomProvider =
+		!!selectedProvider && !hasCustomProviderSettings(selectedProvider) && !isKnownGenericProvider(selectedProvider)
 	const genericProviderSettings = isCustomProvider
 		? undefined
 		: (getGenericProviderSettings(selectedProvider, catalogProviderListing) ??
@@ -124,10 +132,13 @@ const ApiOptions = ({
 		// Source the list from the live SDK provider catalog (same data the
 		// hub client uses) so user-configured/custom providers appear too,
 		// instead of a static hand-maintained list.
-		let providers = catalogProviderListings.map((provider) => ({
-			value: provider.id,
-			label: provider.name,
-		}))
+		let providers = catalogProviderListings
+			// Still selectable in Settings; never offered in provider-setup onboarding.
+			.filter((provider) => !isOnboarding || !isClineManagedProvider(provider.id))
+			.map((provider) => ({
+				value: provider.id,
+				label: provider.name,
+			}))
 		// Filter by platform
 		if (PLATFORM_CONFIG.type !== PlatformType.VSCODE) {
 			// Don't include VS Code LM API for non-VSCode platforms
@@ -141,7 +152,7 @@ const ApiOptions = ({
 		}
 
 		return providers
-	}, [catalogProviderListings, remoteConfigSettings])
+	}, [catalogProviderListings, isOnboarding, remoteConfigSettings])
 
 	const currentProviderLabel = useMemo(() => {
 		return providerOptions.find((option) => option.value === selectedProvider)?.label || selectedProvider
@@ -348,7 +359,7 @@ const ApiOptions = ({
 				</ProviderDropdownWrapper>
 			</DropdownContainer>
 
-			{!isPopup && <ClinePassHint currentMode={currentMode} selectedProvider={selectedProvider} />}
+			{!isPopup && !isOnboarding && <ClinePassHint currentMode={currentMode} selectedProvider={selectedProvider} />}
 
 			{apiConfiguration && selectedProvider === "hicap" && (
 				<HicapProvider currentMode={currentMode} isPopup={isPopup} showModelOptions={showModelOptions} />

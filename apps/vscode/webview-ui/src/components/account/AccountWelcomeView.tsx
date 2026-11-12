@@ -9,7 +9,7 @@ import { ClinePassWelcomeCallout } from "./ClinePassCard"
 // 	<div className="flex flex-col items-center pr-3 gap-2.5">
 // 		<ClineLogoWhite className="size-16 mb-4" />
 export const AccountWelcomeView = () => {
-	const { environment } = useExtensionState()
+	const { clineProviderStage, environment } = useExtensionState()
 	const { isLoginLoading, authStatusMessage, handleSignIn } = useClineSignIn()
 
 	return (
@@ -17,14 +17,15 @@ export const AccountWelcomeView = () => {
 			<ClineLogoVariable className="size-16 mb-4" environment={environment} />
 
 			<p>
-				Sign up for an account to get access to the latest models, billing dashboard to view usage and credits, and more
-				upcoming features.
+				{clineProviderStage
+					? "Sign in to your Cline account to view usage and billing."
+					: "Sign up for an account to get access to the latest models, billing dashboard to view usage and credits, and more upcoming features."}
 			</p>
 
 			<ClinePassWelcomeCallout />
 
 			<VSCodeButton className="w-full mb-4" disabled={isLoginLoading} onClick={handleSignIn}>
-				Sign up with Cline
+				{clineProviderStage ? "Sign in to Cline" : "Sign up with Cline"}
 				{isLoginLoading && (
 					<span className="ml-1 animate-spin">
 						<span className="codicon codicon-refresh" />

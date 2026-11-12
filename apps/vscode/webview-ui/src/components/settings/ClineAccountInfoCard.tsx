@@ -8,7 +8,7 @@ import { UiServiceClient } from "@/services/grpc-client"
 
 export const ClineAccountInfoCard = ({ usageLink }: { usageLink?: string }) => {
 	const { clineUser } = useClineAuth()
-	const { navigateToAccount } = useExtensionState()
+	const { clineProviderStage, navigateToAccount } = useExtensionState()
 	const { isLoginLoading, authStatusMessage, handleSignIn } = useClineSignIn()
 	const [didStartLogin, setDidStartLogin] = useState(false)
 
@@ -44,7 +44,7 @@ export const ClineAccountInfoCard = ({ usageLink }: { usageLink?: string }) => {
 			) : (
 				<div className="flex flex-col gap-3">
 					<VSCodeButton className="mt-0" disabled={isLoginLoading} onClick={handleLogin}>
-						Sign Up with Cline
+						{clineProviderStage ? "Sign in to Cline" : "Sign Up with Cline"}
 						{isLoginLoading && (
 							<span className="ml-1 animate-spin">
 								<span className="codicon codicon-refresh" />

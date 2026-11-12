@@ -1,3 +1,4 @@
+import { resolveClineProviderStage } from "@/shared/cline-provider-stage"
 import { FEATURE_FLAGS, FeatureFlag, FeatureFlagDefaultValue } from "@/shared/services/feature-flags/feature-flags"
 import { Logger } from "@/shared/services/Logger"
 import { telemetryService } from "../telemetry"
@@ -66,9 +67,9 @@ export class FeatureFlagsService {
 				this.cache.set(flag, payload ?? false)
 			}
 		} catch (error) {
-			// On error, clear cache info to force refresh on next poll
+			// Keep the last good flags (a network blip must not drop the provider stage); retry on next poll.
 			if (pollGeneration === this.pollGeneration) {
-				this.cacheInfo = { updateTime: 0, userId: null }
+				this.cacheInfo = { ...this.cacheInfo, updateTime: 0 }
 			}
 			throw error
 		}
@@ -117,6 +118,10 @@ export class FeatureFlagsService {
 	 */
 	public getFlagPayload(flagName: FeatureFlag): FeatureFlagPayload | undefined {
 		return this.cache.get(flagName) ?? FeatureFlagDefaultValue[flagName]
+	}
+
+	public getClineProviderStage() {
+		return resolveClineProviderStage(this.cacheInfo.flagsPayload?.featureFlags?.[FeatureFlag.CLINE_PROVIDER_STAGE])
 	}
 
 	public getWorktreesEnabled(): boolean {

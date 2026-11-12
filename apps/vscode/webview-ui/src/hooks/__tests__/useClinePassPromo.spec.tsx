@@ -53,6 +53,12 @@ describe("useClinePassPromo", () => {
 		expect(result.current.isClinePassEnabled).toBe(true)
 	})
 
+	it("is disabled once sign-ups are paused", () => {
+		mockExtensionState({ clineProviderStage: { stage: "paused" } })
+		const { result } = renderHook(() => useClinePassPromo())
+		expect(result.current.isClinePassEnabled).toBe(false)
+	})
+
 	it("is disabled in self-hosted mode", () => {
 		mockExtensionState({ environment: "selfHosted" })
 		const { result } = renderHook(() => useClinePassPromo())

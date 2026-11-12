@@ -50,13 +50,9 @@ export class PostHogFeatureFlagsProvider implements IFeatureFlagsProvider {
 			return undefined
 		}
 
-		try {
-			const { distinctId = this.distinctId, ...flagOptions } = options
-			return await this.client.getAllFlagsAndPayloads(distinctId, flagOptions)
-		} catch (error) {
-			Logger.error(`Error getting feature flags`, error)
-			return {}
-		}
+		const { distinctId = this.distinctId, ...flagOptions } = options
+		// Rethrow so the service keeps the last good flags instead of caching an empty result.
+		return await this.client.getAllFlagsAndPayloads(distinctId, flagOptions)
 	}
 
 	public isEnabled(): boolean {

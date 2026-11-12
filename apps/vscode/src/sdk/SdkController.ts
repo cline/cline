@@ -795,6 +795,12 @@ export class Controller {
 		this.authService
 			.restoreRefreshTokenAndRetrieveAuthInfo()
 			.then(async () => {
+				await this.authService.refreshFeatureFlags().catch((err) => {
+					Logger.error("[SdkController] Initial feature flag refresh failed:", err)
+				})
+				await this.postStateToWebview().catch((err) => {
+					Logger.error("[SdkController] Failed to post state after feature flag refresh:", err)
+				})
 				try {
 					await this.refreshRemoteConfig()
 				} catch (err) {

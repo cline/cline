@@ -7,6 +7,7 @@ import MarketplaceView from "./components/marketplace/MarketplaceView"
 import McpView from "./components/mcp/configuration/McpConfigurationView"
 import { openClinePassSubscriptionIfPending } from "./components/onboarding/clinePassSubscribe"
 import OnboardingView from "./components/onboarding/OnboardingView"
+import ProviderSetupView from "./components/onboarding/ProviderSetupView"
 import SettingsView from "./components/settings/SettingsView"
 import WorkspaceTrustView from "./components/welcome/WorkspaceTrustView"
 import WorktreesView from "./components/worktrees/WorktreesView"
@@ -40,6 +41,7 @@ const AppContent = () => {
 		hideWorktrees,
 		closeMarketplaceView,
 		hideAnnouncement,
+		clineProviderStage,
 	} = useExtensionState()
 
 	const { clineUser, organizations, activeOrganization, accountSwitch, accountSwitchError } = useClineAuth()
@@ -75,7 +77,7 @@ const AppContent = () => {
 	}
 
 	if (showWelcome) {
-		return <OnboardingView />
+		return clineProviderStage ? <ProviderSetupView /> : <OnboardingView />
 	}
 
 	if (untrustedWorkspacePath) {
