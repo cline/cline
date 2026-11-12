@@ -251,6 +251,29 @@ describe("OnboardingView", () => {
 		expect(buttonByText("Sign in")).toBeDefined();
 	});
 
+	it.each([
+		["warning", true],
+		["removed", false],
+	])("offers Cline sign-in in the %s stage: %s", async (stage, offered) => {
+		const original = invoke.getMockImplementation();
+		invoke.mockImplementation(async (command: string, ...args: unknown[]) =>
+			command === "get_feature_flags"
+				? { flags: {}, clineProviderStage: { stage } }
+				: original?.(command, ...args),
+		);
+		await render();
+		await act(async () => buttonByText("Get started").click());
+		expect(
+			container.querySelector('[data-onboarding-option="cline"]') !== null,
+		).toBe(offered);
+		expect(
+			container
+				.querySelector('[data-onboarding-option="api-key"]')
+				?.getAttribute("data-selected"),
+		).toBe("true");
+		expect(container.textContent).not.toMatch(/sign up|create account/i);
+	});
+
 	it("walks from welcome to the connect step", async () => {
 		await render();
 

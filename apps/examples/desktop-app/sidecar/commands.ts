@@ -78,6 +78,7 @@ import {
 	ONE_TIME_SCHEDULE_CRON_PATTERN,
 	ONE_TIME_SCHEDULE_RUN_AT_METADATA_KEY,
 	readHubScheduleMode,
+	type ScheduleRecord,
 } from "@cline/shared";
 import { readFileSyncStrippingUtf8Bom } from "@cline/shared/node";
 import {
@@ -89,6 +90,7 @@ import {
 import { z } from "zod";
 import packageJson from "../package.json";
 import { CLINE_ACCOUNT_NOT_AUTHENTICATED_RESULT } from "../webview/lib/cline-account-state";
+import { assertClineProviderAvailable } from "../webview/lib/cline-provider-stage";
 import { MAX_RECORDED_AUDIO_BYTES } from "../webview/lib/voice-input-limits";
 import { resolveDesktopTelemetryUser } from "./client-context";
 import {
@@ -1301,6 +1303,13 @@ async function handleRoutineScheduleCommand(
 		}
 		return (reply.payload ?? {}) as Record<string, unknown>;
 	};
+	const assertScheduleProviderAvailable = async (providerId: unknown) => {
+		const { clineProviderStage } = await refreshDesktopFeatureFlags({
+			logger: ctx.logger,
+			telemetry: ctx.telemetry,
+		});
+		assertClineProviderAvailable(clineProviderStage, String(providerId ?? ""));
+	};
 	if (command === "list_routine_schedules") {
 		const [schedules, activeExecutions, upcomingRuns, lastExecutions] =
 			await Promise.all([
@@ -1364,12 +1373,14 @@ async function handleRoutineScheduleCommand(
 				"createSchedule requires name, timing, prompt, and workspace_root",
 			);
 		}
+		const providerId = asTrimmedString(args?.provider) ?? "cline";
+		await assertScheduleProviderAvailable(providerId);
 		const created = await clientCommand("schedule.create", {
 			name,
 			...timing,
 			prompt,
 			modelSelection: {
-				providerId: asTrimmedString(args?.provider) ?? "cline",
+				providerId,
 				modelId: asTrimmedString(args?.model) ?? CLINE_DEFAULT_MODEL_ID,
 			},
 			mode: readHubScheduleMode(args, "yolo"),
@@ -1397,13 +1408,15 @@ async function handleRoutineScheduleCommand(
 				"updateSchedule requires schedule_id, name, timing, prompt, and workspace_root",
 			);
 		}
+		const providerId = asTrimmedString(args?.provider) ?? "cline";
+		await assertScheduleProviderAvailable(providerId);
 		const reply = await clientCommand("schedule.update", {
 			scheduleId,
 			name,
 			...timing,
 			prompt,
 			modelSelection: {
-				providerId: asTrimmedString(args?.provider) ?? "cline",
+				providerId,
 				modelId: asTrimmedString(args?.model) ?? CLINE_DEFAULT_MODEL_ID,
 			},
 			...(mode === undefined ? {} : { mode }),
@@ -1430,6 +1443,15 @@ async function handleRoutineScheduleCommand(
 	if (command === "pause_routine_schedule") {
 		const reply = await clientCommand("schedule.disable", { scheduleId });
 		return { schedule: reply.schedule ?? null };
+	}
+	if (
+		command === "resume_routine_schedule" ||
+		command === "trigger_routine_schedule"
+	) {
+		const { schedule } = await clientCommand("schedule.get", { scheduleId });
+		await assertScheduleProviderAvailable(
+			(schedule as ScheduleRecord | undefined)?.modelSelection?.providerId,
+		);
 	}
 	if (command === "resume_routine_schedule") {
 		const reply = await clientCommand("schedule.enable", { scheduleId });

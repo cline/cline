@@ -356,6 +356,21 @@ describe("Cline provider stage", () => {
 				.clineProviderStage,
 		).toBeUndefined();
 	});
+
+	it("passes the variant payload copy through", () => {
+		mocks.getCacheSnapshot.mockReturnValue({
+			flagsPayload: {
+				featureFlags: { "code-cline-provider-stage": "warning" },
+				featureFlagPayloads: {
+					"code-cline-provider-stage": JSON.stringify({ title: "Heads up" }),
+				},
+			},
+		});
+		expect(
+			buildFeatureFlagsSnapshot(getDesktopFeatureFlagsService())
+				.clineProviderStage,
+		).toEqual({ stage: "warning", announcement: { title: "Heads up" } });
+	});
 });
 
 describe("refreshDesktopFeatureFlags", () => {

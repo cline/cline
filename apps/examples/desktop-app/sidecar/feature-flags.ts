@@ -251,13 +251,13 @@ export function buildFeatureFlagsSnapshot(
 	for (const flag of FEATURE_FLAGS) {
 		flags[flag] = service.getFlagPayload(flag) ?? false;
 	}
+	const cached = service.getCacheSnapshot().flagsPayload;
 	return {
 		flags,
 		// Read the variant, not getFlagPayload, which prefers the payload.
 		clineProviderStage: resolveClineProviderStage(
-			service.getCacheSnapshot().flagsPayload?.featureFlags?.[
-				CLINE_PROVIDER_STAGE_FLAG
-			],
+			cached?.featureFlags?.[CLINE_PROVIDER_STAGE_FLAG],
+			cached?.featureFlagPayloads?.[CLINE_PROVIDER_STAGE_FLAG],
 		),
 	};
 }

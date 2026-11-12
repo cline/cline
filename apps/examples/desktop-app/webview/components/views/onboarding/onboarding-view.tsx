@@ -182,12 +182,14 @@ function OnboardingContent({
 
 function SetupOptionCard({
 	children,
+	hidden = false,
 	id,
 	onSelect,
 	selectLabel,
 	selected,
 }: {
 	children: React.ReactNode;
+	hidden?: boolean;
 	id: SetupMethod;
 	onSelect: () => void;
 	selectLabel: string;
@@ -207,6 +209,7 @@ function SetupOptionCard({
 		wasSelectedRef.current = selected;
 	}, [selected]);
 
+	if (hidden) return null;
 	return (
 		<div
 			className={cn(
@@ -343,8 +346,10 @@ function ConnectStep({
 	onSkip: () => void;
 }) {
 	const { user, refreshAccount } = useAccount();
+	const { clineProviderStage } = useFeatureFlags();
 	// Any stage pauses new sign-ups: existing accounts can only sign in.
-	const signUpPaused = Boolean(useFeatureFlags().clineProviderStage);
+	const signUpPaused = Boolean(clineProviderStage);
+	const clineRemoved = clineProviderStage?.stage === "removed";
 	const {
 		signIn: signInWithCline,
 		cancelSignIn: cancelSignInWithCline,
@@ -496,7 +501,9 @@ function ConnectStep({
 	}, [apiKey, onConnected, selectedProvider, selectedProviderId]);
 
 	const [chosenMethod, setSelectedMethod] = useState<SetupMethod>();
-	const selectedMethod = chosenMethod ?? (signUpPaused ? "api-key" : "cline");
+	const selectedMethod = clineRemoved
+		? "api-key"
+		: (chosenMethod ?? (signUpPaused ? "api-key" : "cline"));
 	const [clineKeyFormExpanded, setClineKeyFormExpanded] = useState(false);
 
 	return (
@@ -524,6 +531,7 @@ function ConnectStep({
 
 			<div className="mt-8 flex flex-col gap-3">
 				<SetupOptionCard
+					hidden={clineRemoved}
 					id="cline"
 					onSelect={() => setSelectedMethod("cline")}
 					selectLabel={signUpPaused ? "Sign in to Cline" : "Sign in with Cline"}

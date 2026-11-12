@@ -16,6 +16,7 @@ import {
 } from "react";
 import { AgentHeader } from "@/components/agent-header";
 import { AgentSidebar } from "@/components/agent-sidebar";
+import { ClineProviderStageNotice } from "@/components/cline-provider-stage-notice";
 import { HubStartupScreen } from "@/components/hub-startup-screen";
 import { HubUpdateRequiredDialog } from "@/components/hub-update-required-dialog";
 import { QuitHoldHandler } from "@/components/quit-hold-handler";
@@ -1308,6 +1309,9 @@ function App() {
 									>
 										<ChatThreadPane
 											key={`${activeThread.id}:${activeThread.environmentId}`}
+											stageNoticeVisible={
+												view !== "settings" && !showOnboarding
+											}
 											handoffUiState={handoffUiState}
 											onHandoffUiAction={dispatchHandoffUi}
 											environmentId={activeThread.environmentId}
@@ -1505,6 +1509,7 @@ function ChatThreadPane({
 	onOpenSessionById,
 	onOpenSetup,
 	onOpenModelSettings,
+	stageNoticeVisible,
 	onOpenLocalModels,
 	onOpenAccountSettings,
 	onPickRemoteWorkspaceDirectory,
@@ -1550,6 +1555,7 @@ function ChatThreadPane({
 	onSelectEnvironment: (environmentId: string) => Promise<void>;
 	onOpenSetup?: () => void;
 	onOpenModelSettings?: () => void;
+	stageNoticeVisible: boolean;
 	onOpenLocalModels?: () => void;
 	onOpenAccountSettings?: () => void;
 	parentSession?: { sessionId: string; title?: string };
@@ -3375,6 +3381,11 @@ function ChatThreadPane({
 
 	return (
 		<WorkspaceProvider value={workspaceContextValue}>
+			<ClineProviderStageNotice
+				provider={config.provider}
+				visible={stageNoticeVisible && !isCloudSession}
+				onConfigure={() => onOpenModelSettings?.()}
+			/>
 			{/* Requires `dragDropEnabled: false` on the Tauri window so the native shell does not swallow OS file drags. */}
 			<AttachmentDropZone
 				className={
