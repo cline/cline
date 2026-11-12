@@ -6,8 +6,41 @@ import {
 	getPersistedProviderApiKey,
 	normalizeAuthProviderId,
 	parseAuthCommandArgs,
+	runAuthCommand,
 	saveOAuthProviderSettings,
 } from "./auth";
+
+const mockStage = vi.hoisted(() => ({
+	value: undefined as string | undefined,
+}));
+vi.mock("../utils/feature-flags", () => ({
+	CLINE_PROVIDER_STAGE_FLAG: "cli-cline-provider-stage",
+	getCliFeatureFlagsService: () => ({
+		getCacheSnapshot: () => ({
+			flagsPayload: {
+				featureFlags: { "cli-cline-provider-stage": mockStage.value },
+			},
+		}),
+	}),
+}));
+
+describe("runAuthCommand with a removed Cline provider", () => {
+	it.each(["cline", "cline-pass"])("rejects %s sign-in", async (provider) => {
+		mockStage.value = "removed";
+		const errors: string[] = [];
+		try {
+			const code = await runAuthCommand({
+				providerSettingsManager: {} as ProviderSettingsManager,
+				io: { writeln: () => {}, writeErr: (text) => errors.push(text) },
+				explicitProvider: provider,
+			});
+			expect(code).toBe(1);
+		} finally {
+			mockStage.value = undefined;
+		}
+		expect(errors[0]).toContain("Cline provider has been retired");
+	});
+});
 
 describe("parseAuthCommandArgs", () => {
 	it("parses Azure API version quick setup option", () => {

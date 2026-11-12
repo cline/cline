@@ -3,7 +3,11 @@ import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { ToolPolicy } from "@cline/core";
 
-import { CLINE_DEFAULT_MODEL_ID, registerDisposable } from "@cline/shared";
+import {
+	CLINE_DEFAULT_MODEL_ID,
+	isClineProvider,
+	registerDisposable,
+} from "@cline/shared";
 import type { Command } from "commander";
 import { createDashboardCommand } from "./commands/dashboard-command";
 import { registerHistoryCommand } from "./commands/history-command";
@@ -16,6 +20,7 @@ import {
 	autoUpdateOnStartup,
 	getPreferredKanbanInstaller,
 } from "./commands/update";
+import type { CliMigrationNotice } from "./kanban-migration/notice";
 import {
 	CLI_DEFAULT_CHECKPOINT_CONFIG,
 	CLI_DEFAULT_MAX_CONSECUTIVE_MISTAKES,
@@ -41,6 +46,7 @@ import {
 	c,
 	installStreamErrorGuards,
 	setCurrentOutputMode,
+	writeDiagnostic,
 	writeErr,
 	writeln,
 } from "./utils/output";
@@ -1037,6 +1043,33 @@ export async function runCli(): Promise<void> {
 			(!process.stdin.isTTY && !args.interactive);
 		const isInteractive = (args.interactive || !args.prompt) && !isHeadless;
 
+		let clineProviderStageNotice: CliMigrationNotice | undefined;
+		if (isClineProvider(provider)) {
+			const {
+				CLINE_PROVIDER_REMOVED_MESSAGE,
+				getClineProviderStage,
+				getClineProviderStageNotice,
+			} = await import("./utils/cline-provider-stage");
+			const stage = getClineProviderStage();
+			if (!isInteractive && stage?.stage === "removed") {
+				writeErr(CLINE_PROVIDER_REMOVED_MESSAGE);
+				process.exitCode = 1;
+				return;
+			}
+			if (
+				!isInteractive &&
+				stage?.stage === "warning" &&
+				args.outputMode !== "json"
+			) {
+				writeDiagnostic(
+					"Cline provider is retiring. Configure another provider with `cline auth`.",
+				);
+			}
+			if (isInteractive) {
+				clineProviderStageNotice = getClineProviderStageNotice(provider, stage);
+			}
+		}
+
 		if (!apiKey && isOAuthProvider(provider) && !isHeadless && !isInteractive) {
 			const oauthResult = await ensureOAuthProviderApiKey({
 				providerId: provider,
@@ -1250,7 +1283,10 @@ export async function runCli(): Promise<void> {
 						notice: import("./kanban-migration/notice").CliMigrationNotice,
 				  ) => void)
 				| undefined;
-			if (
+			if (clineProviderStageNotice) {
+				// Shown once per launch; dismissal is not saved.
+				initialNotice = clineProviderStageNotice;
+			} else if (
 				!startupTargetTakesPrecedenceOverMigrationNotice(startupTarget) &&
 				isFullTTY
 			) {

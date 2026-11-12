@@ -632,7 +632,7 @@ function App(props: TuiProps) {
 	useEffect(() => {
 		if (!notice) return;
 		if (initialNoticeShownRef.current) return;
-		if (appView !== "home") return;
+		if (appView !== "home" && !(notice.anyView && appView === "chat")) return;
 		if (
 			notice.id === CLINE_PASS_NOTICE_ID &&
 			shouldSuppressClineCliMigrationNoticeForActiveProvider(currentProviderId)
@@ -649,13 +649,25 @@ function App(props: TuiProps) {
 						<MigrationNoticeContent {...ctx} notice={notice} />
 					),
 				})
+				.then(async (configure) => {
+					if (configure && notice.configureProvider) {
+						await openModelSelector({ startWithProviderChange: true });
+					}
+				})
 				.finally(() => {
 					Promise.resolve(onInitialNoticeShown?.(notice)).catch(() => {});
 					refocusTextareaRef.current();
 				});
 		}, 0);
 		return () => clearTimeout(timeout);
-	}, [appView, currentProviderId, dialog, notice, onInitialNoticeShown]);
+	}, [
+		appView,
+		currentProviderId,
+		dialog,
+		notice,
+		onInitialNoticeShown,
+		openModelSelector,
+	]);
 
 	const [hubBuildMismatch, setHubBuildMismatch] =
 		useState<ManagedHubBuildMismatchEvent | null>(null);

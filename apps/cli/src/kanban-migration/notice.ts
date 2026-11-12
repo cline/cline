@@ -14,8 +14,12 @@ export interface CliMigrationNotice {
 	id: string;
 	title: string;
 	body: string;
-	url: string;
+	url?: string;
 	openLabel: string;
+	/** Show over chat too, not only on the home view. */
+	anyView?: boolean;
+	/** Enter opens the provider picker; the URL becomes a link labelled openLabel. */
+	configureProvider?: boolean;
 }
 
 export interface CliMigrationNoticeOptions {

@@ -36,8 +36,14 @@ export function MigrationNoticeContent(
 	const { dialogId, notice, resolve } = props;
 	const palette = useDialogPalette();
 	const [status, setStatus] = useState<string | undefined>();
+	// Provider notices offer two actions; ↑/↓/Tab moves between them.
+	const actions = notice.configureProvider
+		? (["configure", ...(notice.url ? (["open"] as const) : [])] as const)
+		: undefined;
+	const [selected, setSelected] = useState(0);
 
 	const openNoticePage = useCallback(() => {
+		if (!notice.url) return;
 		setStatus("Opening in your browser...");
 		void open(notice.url, { wait: false })
 			.then(() => {
@@ -51,13 +57,22 @@ export function MigrationNoticeContent(
 	}, [notice.url]);
 
 	useDialogKeyboard((key) => {
+		if (actions && ["up", "down", "tab"].includes(key.name ?? "")) {
+			setSelected((s) => (s + 1) % actions.length);
+			return;
+		}
 		const action = resolveMigrationNoticeKeyAction(key);
 		if (action === "ignore") return;
-		if (action === "open") {
+		if (action === "open" && actions) {
+			if (actions[selected] === "configure") resolve(true);
+			else openNoticePage();
+			return;
+		}
+		if (action === "open" && notice.url) {
 			openNoticePage();
 			return;
 		}
-		resolve(true);
+		resolve(false);
 	}, dialogId);
 
 	return (
@@ -70,19 +85,48 @@ export function MigrationNoticeContent(
 					</text>
 				))}
 			</box>
-			<box flexDirection="row">
-				<text fg={palette.act} selectable>
-					<a href={notice.url}>{notice.url}</a>
-				</text>
-			</box>
-			<box flexDirection="row">
-				<box paddingX={1} backgroundColor={palette.act}>
-					<text fg={palette.textOnSelection}>{notice.openLabel}</text>
+			{actions ? (
+				<box flexDirection="column">
+					{actions.map((action, i) => (
+						<box
+							key={action}
+							paddingX={1}
+							backgroundColor={i === selected ? palette.act : undefined}
+						>
+							<text fg={i === selected ? palette.textOnSelection : undefined}>
+								{i === selected ? "❯ " : "  "}
+								{action === "configure"
+									? "Configure another provider"
+									: notice.openLabel}
+							</text>
+						</box>
+					))}
 				</box>
-			</box>
+			) : (
+				notice.url && (
+					<>
+						<box flexDirection="row">
+							<text fg={palette.act} selectable>
+								<a href={notice.url}>{notice.url}</a>
+							</text>
+						</box>
+						<box flexDirection="row">
+							<box paddingX={1} backgroundColor={palette.act}>
+								<text fg={palette.textOnSelection}>{notice.openLabel}</text>
+							</box>
+						</box>
+					</>
+				)
+			)}
 			{status && <text fg={palette.muted}>{status}</text>}
 			<text fg={palette.muted}>
-				Press Enter to open, any other key to close
+				{actions
+					? actions.length > 1
+						? "↑/↓ to choose, Enter to select, any other key to close"
+						: "Press Enter to configure, any other key to close"
+					: notice.url
+						? "Press Enter to open, any other key to close"
+						: "Press any key to close"}
 			</text>
 		</box>
 	);

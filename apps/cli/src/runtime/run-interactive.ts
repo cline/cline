@@ -30,6 +30,7 @@ import {
 import { disableOpenTuiGraphicsProbe } from "../tui/opentui-env";
 import type { QueuedPromptItem, TuiStartupTarget } from "../tui/types";
 import { type ChatCommandState, chatCommandHost } from "../utils/chat-commands";
+import { isClineProviderRemoved } from "../utils/cline-provider-stage";
 import { applyCliCompactionMode } from "../utils/compaction-mode";
 import {
 	shouldZeroClineFreeModelCost,
@@ -856,7 +857,12 @@ export async function runInteractive(
 		},
 	});
 
-	if (!loadDeferredInitialMessages && options?.startupTarget !== "history") {
+	if (
+		!loadDeferredInitialMessages &&
+		options?.startupTarget !== "history" &&
+		// A blocked Cline provider waits for a provider change; the notice explains.
+		!isClineProviderRemoved(config.providerId)
+	) {
 		setTimeout(() => {
 			void sessionRuntime.ensureReady().catch((error) => {
 				if (sessionRuntime.isShutdownRequested() || startupErrorReported) {

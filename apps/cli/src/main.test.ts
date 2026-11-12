@@ -941,6 +941,86 @@ describe("runCli lightweight command dispatch", () => {
 		);
 	});
 
+	describe("Cline provider stage", () => {
+		it("fails a one-shot run on a removed Cline provider without running the agent", async () => {
+			featureFlagMocks.flags = { "cli-cline-provider-stage": "removed" };
+			const stderr = vi
+				.spyOn(process.stderr, "write")
+				.mockImplementation(() => true);
+			vi.spyOn(console, "error").mockImplementation(() => undefined);
+			forcePromptModeInput();
+			process.argv = ["bun", "src/index.ts", "--json", "hello world"];
+
+			const { runCli } = await import("./main");
+
+			await expect(runCli()).resolves.toBeUndefined();
+			expect(process.exitCode).toBe(1);
+			expect(
+				[...stderr.mock.calls, ...vi.mocked(console.error).mock.calls]
+					.flat()
+					.join("\n"),
+			).toContain("Cline provider has been retired");
+			expect(runtimeMocks.runAgent).not.toHaveBeenCalled();
+		});
+
+		it("prints one diagnostic line but still runs in the warning stage", async () => {
+			featureFlagMocks.flags = { "cli-cline-provider-stage": "warning" };
+			const stderr = vi
+				.spyOn(process.stderr, "write")
+				.mockImplementation(() => true);
+			forcePromptModeInput();
+			process.argv = ["bun", "src/index.ts", "hello world"];
+
+			const { runCli } = await import("./main");
+
+			await expect(runCli()).resolves.toBeUndefined();
+			expect(stderr).toHaveBeenCalledWith(
+				expect.stringContaining("Cline provider is retiring"),
+			);
+			expect(runtimeMocks.runAgent).toHaveBeenCalledTimes(1);
+		});
+
+		it("stays quiet in json mode during the warning stage", async () => {
+			featureFlagMocks.flags = { "cli-cline-provider-stage": "warning" };
+			const stderr = vi
+				.spyOn(process.stderr, "write")
+				.mockImplementation(() => true);
+			forcePromptModeInput();
+			process.argv = ["bun", "src/index.ts", "--json", "hello world"];
+
+			const { runCli } = await import("./main");
+
+			await expect(runCli()).resolves.toBeUndefined();
+			expect(stderr).not.toHaveBeenCalledWith(
+				expect.stringContaining("Cline provider is retiring"),
+			);
+		});
+
+		it("passes the notice to the TUI without persisting it or switching providers", async () => {
+			featureFlagMocks.flags = { "cli-cline-provider-stage": "removed" };
+			process.argv = ["bun", "src/index.ts"];
+
+			const { runCli } = await import("./main");
+
+			await expect(runCli()).resolves.toBeUndefined();
+			expect(runtimeMocks.runInteractive).toHaveBeenCalledWith(
+				expect.objectContaining({ providerId: "cline" }),
+				expect.anything(),
+				undefined,
+				expect.objectContaining({
+					initialNotice: expect.objectContaining({
+						title: "Cline provider has been retired",
+					}),
+					onInitialNoticeShown: undefined,
+				}),
+			);
+			for (const [settings] of providerSettingsMocks.saveProviderSettings.mock
+				.calls) {
+				expect(settings).toMatchObject({ provider: "cline" });
+			}
+		});
+	});
+
 	it("hides the ClinePass notice while a Cline provider stage is active", async () => {
 		featureFlagMocks.flags = { "cli-cline-provider-stage": "paused" };
 		process.argv = ["bun", "src/index.ts"];

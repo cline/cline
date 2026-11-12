@@ -44,6 +44,19 @@ describe("onboarding model helpers", () => {
 			"cline",
 		]);
 		expect(options.at(-1)?.label).toBe("Sign in to Cline");
+		expect(
+			getMainMenuOptions({ clineProviderStage: { stage: "warning" } }).at(-1)
+				?.label,
+		).toBe("Sign in to Cline");
+	});
+
+	it("keeps Cline sign-in in onboarding once the provider is removed", () => {
+		expect(
+			getMainMenuOptions({
+				isClinePassEnabled: true,
+				clineProviderStage: { stage: "removed" },
+			}).map((option) => option.value),
+		).toEqual(["openai-codex", "byo", "cline"]);
 	});
 
 	it("maps provider catalog entries into onboarding provider entries", () => {

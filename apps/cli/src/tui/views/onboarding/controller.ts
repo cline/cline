@@ -16,7 +16,10 @@ import {
 	getCliSubscriptionUrl,
 	getIndividualPlanFeatures,
 } from "../../../utils/cline-pass-errors";
-import { getClineProviderStage } from "../../../utils/cline-provider-stage";
+import {
+	getClineProviderStage,
+	isClineProviderRemoved,
+} from "../../../utils/cline-provider-stage";
 import {
 	checkLocalCliInstalled,
 	getLocalCliInfo,
@@ -103,6 +106,7 @@ export function useOnboardingController(props: OnboardingControllerProps) {
 	);
 	const [step, setStep] = useState<OnboardingStep>("menu");
 	const [menuSelected, setMenuSelected] = useState(0);
+	const [menuNote, setMenuNote] = useState("");
 	const [oauthProvider, setOauthProvider] = useState("");
 	const [authStatus, setAuthStatus] = useState("");
 	const [authUrl, setAuthUrl] = useState("");
@@ -401,6 +405,13 @@ export function useOnboardingController(props: OnboardingControllerProps) {
 
 	const handleAuthComplete = useCallback(
 		(providerId: OnboardingOAuthProviderId) => {
+			if (isClineProviderRemoved(providerId)) {
+				// Signed in, but the provider itself is retired: pick another one.
+				setMenuNote("Signed in to Cline. Choose a provider to continue.");
+				setMenuSelected(0);
+				setStep("menu");
+				return;
+			}
 			if (providerId === "cline-pass") {
 				transitionToClinePassSubscription();
 				return;
@@ -856,6 +867,7 @@ export function useOnboardingController(props: OnboardingControllerProps) {
 	return {
 		providerSettingsManager,
 		showMenu: () => setStep("menu"),
+		menuNote,
 		activeProviderName,
 		activeProviderId,
 		authError,

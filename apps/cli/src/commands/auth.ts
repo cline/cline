@@ -12,6 +12,10 @@ import {
 import { Command } from "commander";
 import React from "react";
 import { disableOpenTuiGraphicsProbe } from "../tui/opentui-env";
+import {
+	CLINE_PROVIDER_REMOVED_MESSAGE,
+	isClineProviderRemoved,
+} from "../utils/cline-provider-stage";
 import open from "../utils/open";
 import {
 	getPersistedProviderApiKey,
@@ -389,6 +393,14 @@ async function runInteractiveAuthTui(input: AuthCommandInput): Promise<number> {
 }
 
 export async function runAuthCommand(input: AuthCommandInput): Promise<number> {
+	if (
+		isClineProviderRemoved(
+			normalizeAuthProviderId(input.explicitProvider ?? ""),
+		)
+	) {
+		input.io.writeErr(CLINE_PROVIDER_REMOVED_MESSAGE);
+		return 1;
+	}
 	const hasQuickSetupFlags =
 		typeof input.apikey === "string" ||
 		typeof input.modelid === "string" ||
