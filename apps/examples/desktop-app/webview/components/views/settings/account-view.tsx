@@ -33,6 +33,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAccount } from "@/contexts/account-context";
 import { useClineSignIn } from "@/hooks/use-cline-sign-in";
+import { useFeatureFlags } from "@/hooks/use-feature-flags";
 import { useOAuthUserCode } from "@/hooks/use-oauth-user-code";
 import { isClineAccountNotAuthenticatedResult } from "@/lib/cline-account-state";
 import { desktopClient, openExternalUrl } from "@/lib/desktop-client";
@@ -193,6 +194,8 @@ async function switchActiveAccount(
 // ---------------------------------------------------------------------------
 
 export function AccountView() {
+	// Any stage pauses new sign-ups: existing accounts can only sign in.
+	const signUpPaused = Boolean(useFeatureFlags().clineProviderStage);
 	const [activeTab, setActiveTab] = useState<"overview" | "usage" | "billing">(
 		"overview",
 	);
@@ -542,19 +545,21 @@ export function AccountView() {
 						)}
 						{signingIn ? "Signing in" : "Sign in"}
 					</button>
-					<button
-						type="button"
-						disabled={cancelling}
-						onClick={() =>
-							void (signingIn
-								? cancelSignIn()
-								: openExternalUrl(CREATE_ACCOUNT_URL))
-						}
-						className="flex items-center gap-2 rounded-lg border border-border px-3.5 py-2 text-sm font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground disabled:opacity-60"
-					>
-						{signingIn ? "Cancel" : "Create account"}
-						{!signingIn && <ExternalLink className="h-4 w-4" />}
-					</button>
+					{signingIn || !signUpPaused ? (
+						<button
+							type="button"
+							disabled={cancelling}
+							onClick={() =>
+								void (signingIn
+									? cancelSignIn()
+									: openExternalUrl(CREATE_ACCOUNT_URL))
+							}
+							className="flex items-center gap-2 rounded-lg border border-border px-3.5 py-2 text-sm font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground disabled:opacity-60"
+						>
+							{signingIn ? "Cancel" : "Create account"}
+							{!signingIn && <ExternalLink className="h-4 w-4" />}
+						</button>
+					) : null}
 				</div>
 				{signInError && (
 					<p role="alert" className="text-sm text-destructive">
@@ -624,7 +629,7 @@ export function AccountView() {
 		<PageFrame contentClassName="max-w-3xl">
 			<PageHeader
 				description={
-					user
+					user || signUpPaused
 						? undefined
 						: "The latest models from Anthropic, OpenAI, Google, and more with one account. Pay as you go, or subscribe with ClinePass."
 				}

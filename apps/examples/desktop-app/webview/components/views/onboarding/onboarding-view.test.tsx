@@ -217,6 +217,40 @@ describe("OnboardingView", () => {
 		expect(onOpenLocalModels).toHaveBeenCalledOnce();
 	});
 
+	it("offers provider setup plus sign-in only when the provider stage is set", async () => {
+		const original = invoke.getMockImplementation();
+		invoke.mockImplementation(async (command: string, ...args: unknown[]) =>
+			command === "get_feature_flags"
+				? { flags: {}, clineProviderStage: { stage: "paused" } }
+				: original?.(command, ...args),
+		);
+		await render();
+		await act(async () => buttonByText("Get started").click());
+
+		const clineOption = container.querySelector(
+			'[data-onboarding-option="cline"]',
+		);
+		expect(clineOption?.textContent).toContain("Sign in to Cline");
+		expect(clineOption?.getAttribute("data-selected")).toBe("false");
+		expect(
+			container
+				.querySelector('[data-onboarding-option="api-key"]')
+				?.getAttribute("data-selected"),
+		).toBe("true");
+		expect(container.textContent).not.toMatch(/sign up|create account/i);
+		expect(container.textContent).not.toContain("ClinePass");
+		expect(container.textContent).not.toContain("Recommended");
+
+		await act(async () =>
+			container
+				.querySelector<HTMLButtonElement>(
+					'button[aria-label="Sign in to Cline"]',
+				)
+				?.click(),
+		);
+		expect(buttonByText("Sign in")).toBeDefined();
+	});
+
 	it("walks from welcome to the connect step", async () => {
 		await render();
 

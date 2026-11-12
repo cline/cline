@@ -244,7 +244,7 @@ function SetupOptionHeader({
 	title,
 }: {
 	accessory?: React.ReactNode;
-	description: React.ReactNode;
+	description?: React.ReactNode;
 	icon: React.ReactNode;
 	title: string;
 }) {
@@ -255,7 +255,11 @@ function SetupOptionHeader({
 			</span>
 			<div className="min-w-0 mt-1 max-[720px]:col-span-3 max-[720px]:col-start-1 max-[720px]:row-start-2 max-[720px]:mt-0">
 				<h4 className="text-lg font-semibold text-foreground">{title}</h4>
-				<div className="mt-2 text-sm text-muted-foreground">{description}</div>
+				{description ? (
+					<div className="mt-2 text-sm text-muted-foreground">
+						{description}
+					</div>
+				) : null}
 			</div>
 			{accessory ? (
 				<div className="mt-1 max-[720px]:col-start-3 max-[720px]:row-start-1 max-[720px]:mt-0">
@@ -339,6 +343,8 @@ function ConnectStep({
 	onSkip: () => void;
 }) {
 	const { user, refreshAccount } = useAccount();
+	// Any stage pauses new sign-ups: existing accounts can only sign in.
+	const signUpPaused = Boolean(useFeatureFlags().clineProviderStage);
 	const {
 		signIn: signInWithCline,
 		cancelSignIn: cancelSignInWithCline,
@@ -489,7 +495,8 @@ function ConnectStep({
 		}
 	}, [apiKey, onConnected, selectedProvider, selectedProviderId]);
 
-	const [selectedMethod, setSelectedMethod] = useState<SetupMethod>("cline");
+	const [chosenMethod, setSelectedMethod] = useState<SetupMethod>();
+	const selectedMethod = chosenMethod ?? (signUpPaused ? "api-key" : "cline");
 	const [clineKeyFormExpanded, setClineKeyFormExpanded] = useState(false);
 
 	return (
@@ -519,33 +526,37 @@ function ConnectStep({
 				<SetupOptionCard
 					id="cline"
 					onSelect={() => setSelectedMethod("cline")}
-					selectLabel="Sign in with Cline"
+					selectLabel={signUpPaused ? "Sign in to Cline" : "Sign in with Cline"}
 					selected={selectedMethod === "cline"}
 				>
 					<SetupOptionHeader
 						accessory={
-							<Badge
-								className="-mt-2 rounded-sm border-primary/30 bg-primary/10 px-1.5 !pt-[0.3rem] !pb-[0.2rem] text-primary-emphasis"
-								variant="outline"
-							>
-								Recommended
-							</Badge>
+							signUpPaused ? null : (
+								<Badge
+									className="-mt-2 rounded-sm border-primary/30 bg-primary/10 px-1.5 !pt-[0.3rem] !pb-[0.2rem] text-primary-emphasis"
+									variant="outline"
+								>
+									Recommended
+								</Badge>
+							)
 						}
 						description={
-							<ul className="flex flex-col gap-1">
-								{CLINE_SIGN_IN_BENEFITS.map((benefit) => (
-									<li className="flex gap-2" key={benefit}>
-										<Check
-											aria-hidden="true"
-											className="mt-0.5 size-3.5 shrink-0 text-primary"
-										/>
-										<span>{benefit}</span>
-									</li>
-								))}
-							</ul>
+							signUpPaused ? null : (
+								<ul className="flex flex-col gap-1">
+									{CLINE_SIGN_IN_BENEFITS.map((benefit) => (
+										<li className="flex gap-2" key={benefit}>
+											<Check
+												aria-hidden="true"
+												className="mt-0.5 size-3.5 shrink-0 text-primary"
+											/>
+											<span>{benefit}</span>
+										</li>
+									))}
+								</ul>
+							)
 						}
 						icon={<ClineLogo className="size-5" />}
-						title="Sign in with Cline"
+						title={signUpPaused ? "Sign in to Cline" : "Sign in with Cline"}
 					/>
 					{user ? (
 						<div className="mt-6 flex flex-wrap items-center justify-end gap-6">
@@ -592,7 +603,7 @@ function ConnectStep({
 								>
 									Cancel
 								</Button>
-							) : (
+							) : signUpPaused ? null : (
 								<Button
 									onClick={() => void openExternalUrl(CREATE_ACCOUNT_URL)}
 									size="md"
@@ -1011,6 +1022,7 @@ function ImportHistoryStep({
  * the composer.
  */
 function ClineModelsSummary() {
+	const { clineProviderStage } = useFeatureFlags();
 	const [freeModels, setFreeModels] = useState<
 		NonNullable<ClineRecommendedModelsResponse["free"]>
 	>([]);
@@ -1032,6 +1044,7 @@ function ClineModelsSummary() {
 		};
 	}, []);
 
+	if (clineProviderStage) return null;
 	return (
 		<div
 			className="mt-6 w-full rounded-xl border border-border bg-background p-5 text-left"
