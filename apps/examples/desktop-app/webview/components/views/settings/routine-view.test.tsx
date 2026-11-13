@@ -3,6 +3,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clineProviderCapabilities as realCapabilities } from "@/lib/cline-provider-stage";
 import { RoutineSchedulesContent } from "./routine-view";
 
 const { invoke, subscribe, flags } = vi.hoisted(() => ({
@@ -11,7 +12,10 @@ const { invoke, subscribe, flags } = vi.hoisted(() => ({
 	flags: { stage: undefined as { stage: "warning" | "removed" } | undefined },
 }));
 vi.mock("@/hooks/use-feature-flags", () => ({
-	useFeatureFlags: () => ({ clineProviderStage: flags.stage }),
+	useFeatureFlags: () => ({
+		clineProviderStage: flags.stage,
+		capabilities: realCapabilities(flags.stage),
+	}),
 }));
 vi.mock("@/lib/desktop-client", () => ({
 	desktopClient: { invoke, subscribe },

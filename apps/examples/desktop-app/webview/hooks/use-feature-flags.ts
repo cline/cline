@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { ClineProviderStage } from "@/lib/cline-provider-stage";
+import {
+	type ClineProviderStage,
+	clineProviderCapabilities,
+} from "@/lib/cline-provider-stage";
 import { desktopClient } from "@/lib/desktop-client";
 
 export type FeatureFlagValue =
@@ -19,6 +22,8 @@ type FeatureFlagsSnapshot = {
 
 export type FeatureFlagsState = {
 	clineProviderStage?: ClineProviderStage;
+	/** What the Cline provider stage allows; see clineProviderCapabilities. */
+	capabilities: ReturnType<typeof clineProviderCapabilities>;
 	flags: Record<string, FeatureFlagValue>;
 	loaded: boolean;
 	refresh: () => Promise<void>;
@@ -56,7 +61,13 @@ export function useFeatureFlags(): FeatureFlagsState {
 		};
 	}, [load]);
 
-	return { flags, loaded, clineProviderStage, refresh: load };
+	return {
+		flags,
+		loaded,
+		clineProviderStage,
+		capabilities: clineProviderCapabilities(clineProviderStage),
+		refresh: load,
+	};
 }
 
 export function isFeatureEnabled(

@@ -1,15 +1,14 @@
 import { NodeHubClient } from "@cline/core";
 import { HubCloudSessionClient } from "@cline/core/cloud";
-import { getClineProviderStage } from "../../utils/cline-provider-stage";
+import { getClineProviderCapabilities } from "../../utils/cline-provider-stage";
 import { ensureCliHubServer } from "../../utils/hub-runtime";
 
 /** Cloud sessions are experimental; `CLINE_CLOUD_SESSIONS=1` opts in. */
 export function isCloudSessionsEnabled(
 	env: NodeJS.ProcessEnv = process.env,
-	stage = getClineProviderStage(),
+	capabilities = getClineProviderCapabilities(),
 ): boolean {
-	// Any Cline provider stage stops new cloud sessions.
-	if (stage) return false;
+	if (!capabilities.canStartCloud) return false;
 	const value = env.CLINE_CLOUD_SESSIONS?.trim().toLowerCase();
 	return value === "1" || value === "true";
 }

@@ -1945,8 +1945,7 @@ const ModelSelector = memo(function ModelSelector({
 				// Keep the current list when the refresh fails.
 			});
 	}, [applyProviderModels, includeCloudModels, normalizedProvider]);
-	const { clineProviderStage } = useFeatureFlags();
-	const clineRemoved = clineProviderStage?.stage === "removed";
+	const clineRemoved = !useFeatureFlags().capabilities.canUseClineProvider;
 	const visibleProviderModels = useMemo(() => {
 		const next: Record<string, string[]> = {};
 		for (const providerId of enabledProviderIds) {

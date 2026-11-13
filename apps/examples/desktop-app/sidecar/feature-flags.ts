@@ -26,6 +26,7 @@ import { resolveClineDataDir } from "@cline/shared/storage";
 import {
 	CLINE_PROVIDER_STAGE_FLAG,
 	type ClineProviderStage,
+	clineProviderCapabilities,
 	resolveClineProviderStage,
 } from "../webview/lib/cline-provider-stage";
 
@@ -319,8 +320,11 @@ export function isCloudAgentsEnabled(options?: {
 	telemetry?: ITelemetryService;
 }): boolean {
 	const service = getDesktopFeatureFlagsService(options);
-	// Any Cline provider stage stops new cloud sessions, overriding the env too.
-	if (buildFeatureFlagsSnapshot(service).clineProviderStage) return false;
+	// The stage overrides the env too.
+	const { clineProviderStage } = buildFeatureFlagsSnapshot(service);
+	if (!clineProviderCapabilities(clineProviderStage).canStartCloud) {
+		return false;
+	}
 	const override = readCloudAgentsEnvOverride();
 	if (override !== undefined) return override;
 	return service.getBooleanFlagEnabled(FEATURE_FLAG_CODE_CLOUD_AGENTS);

@@ -8,6 +8,7 @@ import styled from "styled-components"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { PLATFORM_CONFIG, PlatformType } from "@/config/platform.config"
 import { useExtensionState } from "@/context/ExtensionStateContext"
+import { useClineProviderCapabilities } from "@/hooks/useClineProviderCapabilities"
 import { useProviderListings } from "@/hooks/useProviderListings"
 import { ClinePassHint } from "./ClinePassHint"
 import { OPENROUTER_MODEL_PICKER_Z_INDEX } from "./OpenRouterModelPicker"
@@ -93,8 +94,8 @@ const ApiOptions = ({
 	initialModelTab,
 }: ApiOptionsProps) => {
 	// Use full context state for immediate save payload
-	const { apiConfiguration, remoteConfigSettings, clineProviderStage } = useExtensionState()
-	const clineProviderRemoved = clineProviderStage?.stage === "removed"
+	const { apiConfiguration, remoteConfigSettings } = useExtensionState()
+	const clineProviderRemoved = !useClineProviderCapabilities().canUseClineProvider
 
 	const configuredProvider =
 		currentMode === "plan" ? apiConfiguration?.planModeApiProvider : apiConfiguration?.actModeApiProvider

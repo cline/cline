@@ -13,6 +13,7 @@ import { WorkspaceProvider } from "@/contexts/workspace-context";
 import { getInitialChatConfig } from "@/hooks/chat-session/constants";
 import { PromptDraftCache, usePromptDraft } from "@/hooks/use-prompt-draft";
 import type { ChatSessionStatus } from "@/lib/chat-schema";
+import { clineProviderCapabilities as realCapabilities } from "@/lib/cline-provider-stage";
 import { desktopClient } from "@/lib/desktop-client";
 import {
 	MODEL_SELECTION_STORAGE_KEY,
@@ -116,7 +117,10 @@ const stageFlags = vi.hoisted(() => ({
 	stage: undefined as { stage: "removed" } | undefined,
 }));
 vi.mock("@/hooks/use-feature-flags", () => ({
-	useFeatureFlags: () => ({ clineProviderStage: stageFlags.stage }),
+	useFeatureFlags: () => ({
+		clineProviderStage: stageFlags.stage,
+		capabilities: realCapabilities(stageFlags.stage),
+	}),
 }));
 afterEach(() => {
 	stageFlags.stage = undefined;

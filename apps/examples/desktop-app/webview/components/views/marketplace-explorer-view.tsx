@@ -600,11 +600,10 @@ export function MarketplaceExplorerView({
 	);
 	const [selectedTag, setSelectedTag] = useState<string | null>(null);
 	const [selectedKey, setSelectedKey] = useState<string | null>(null);
-	const { clineProviderStage } = useFeatureFlags();
+	const { capabilities } = useFeatureFlags();
 	const [connectorsEntitled, setConnectorsAvailable] = useState(false);
-	// The removed Cline provider stage hides connectors.
 	const connectorsAvailable =
-		connectorsEntitled && clineProviderStage?.stage !== "removed";
+		connectorsEntitled && capabilities.canUseConnectors;
 	const [connectorCount, setConnectorCount] = useState<number | null>(null);
 	useEffect(() => {
 		let cancelled = false;

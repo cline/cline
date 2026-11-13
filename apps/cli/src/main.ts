@@ -1047,18 +1047,21 @@ export async function runCli(): Promise<void> {
 		if (isClineProvider(provider)) {
 			const {
 				CLINE_PROVIDER_REMOVED_MESSAGE,
+				clineProviderCapabilities,
 				getClineProviderStage,
 				getClineProviderStageNotice,
 			} = await import("./utils/cline-provider-stage");
 			const stage = getClineProviderStage();
-			if (!isInteractive && stage?.stage === "removed") {
+			const capabilities = clineProviderCapabilities(stage);
+			if (!isInteractive && !capabilities.canUseClineProvider) {
 				writeErr(CLINE_PROVIDER_REMOVED_MESSAGE);
 				process.exitCode = 1;
 				return;
 			}
 			if (
 				!isInteractive &&
-				stage?.stage === "warning" &&
+				capabilities.showNotice &&
+				capabilities.canUseClineProvider &&
 				args.outputMode !== "json"
 			) {
 				writeDiagnostic(
@@ -1292,12 +1295,12 @@ export async function runCli(): Promise<void> {
 			) {
 				const { getClineCliMigrationNotice, markClineCliMigrationNoticeShown } =
 					await import("./kanban-migration/notice");
-				const { getClineProviderStage } = await import(
+				const { getClineProviderCapabilities } = await import(
 					"./utils/cline-provider-stage"
 				);
 				initialNotice = getClineCliMigrationNotice(undefined, process.env, {
 					activeProviderId: provider,
-					hideClinePass: Boolean(getClineProviderStage()),
+					hideClinePass: !getClineProviderCapabilities().canSignUp,
 				});
 				if (initialNotice) {
 					markInitialNoticeShown = (notice) => {

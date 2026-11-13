@@ -67,8 +67,7 @@ export function CustomizeView({
 }) {
 	// Connectors is the first tab; when the account cannot use them the tab
 	// explains why and offers sign-in. The removed Cline provider stage drops it.
-	const connectorsRemoved =
-		useFeatureFlags().clineProviderStage?.stage === "removed";
+	const connectorsRemoved = !useFeatureFlags().capabilities.canUseConnectors;
 	const [chosenTab, setTab] = useState<CustomizeTab>("integrations");
 	const tab =
 		connectorsRemoved && chosenTab === "integrations" ? "tools" : chosenTab;

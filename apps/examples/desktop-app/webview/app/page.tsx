@@ -471,9 +471,8 @@ function App() {
 	// the effect below reads the persisted state right after mount.
 	const [showOnboarding, setShowOnboarding] = useState(false);
 	const [whatsNew, setWhatsNew] = useState<WhatsNewRelease | null>(null);
-	// The removed Cline provider stage drops connectors, so skip their spotlight.
-	const connectorsRemoved =
-		useFeatureFlags().clineProviderStage?.stage === "removed";
+	// Skip the connectors spotlight once connectors are turned off.
+	const connectorsRemoved = !useFeatureFlags().capabilities.canUseConnectors;
 	const [commandBarOpen, setCommandBarOpen] = useState(false);
 	const [exportDiagnosticsOpen, setExportDiagnosticsOpen] = useState(false);
 	// The terminal panel is app-level so it stays open across session

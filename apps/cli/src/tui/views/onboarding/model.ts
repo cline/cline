@@ -4,7 +4,10 @@ import type {
 	ModelOperation,
 } from "@cline/shared";
 import { isChatProviderModel } from "../../../utils/chat-models";
-import type { ClineProviderStage } from "../../../utils/cline-provider-stage";
+import {
+	type ClineProviderStage,
+	clineProviderCapabilities,
+} from "../../../utils/cline-provider-stage";
 import type {
 	LocalCliStatus,
 	ProviderLocalCli,
@@ -132,7 +135,7 @@ export function getMainMenuOptions(options?: {
 	isClinePassEnabled?: boolean;
 	clineProviderStage?: ClineProviderStage;
 }): MenuOption[] {
-	if (options?.clineProviderStage) {
+	if (!clineProviderCapabilities(options?.clineProviderStage).canSignUp) {
 		// Provider setup first; existing Cline accounts can still sign in.
 		const [cline, ...rest] = MAIN_MENU.filter(
 			(option) => option.value !== "cline-pass",

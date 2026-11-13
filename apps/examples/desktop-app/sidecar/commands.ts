@@ -90,7 +90,10 @@ import {
 import { z } from "zod";
 import packageJson from "../package.json";
 import { CLINE_ACCOUNT_NOT_AUTHENTICATED_RESULT } from "../webview/lib/cline-account-state";
-import { assertClineProviderAvailable } from "../webview/lib/cline-provider-stage";
+import {
+	assertClineProviderAvailable,
+	clineProviderCapabilities,
+} from "../webview/lib/cline-provider-stage";
 import { MAX_RECORDED_AUDIO_BYTES } from "../webview/lib/voice-input-limits";
 import { resolveDesktopTelemetryUser } from "./client-context";
 import {
@@ -2403,7 +2406,9 @@ export async function handleCommand(
 			logger: ctx.logger,
 			telemetry: ctx.telemetry,
 		});
-		if (snapshot.clineProviderStage?.stage === "removed") {
+		if (
+			!clineProviderCapabilities(snapshot.clineProviderStage).canUseConnectors
+		) {
 			// The status check uninstalls saved connectors in this stage.
 			void getComposioStatus({ logger: ctx.logger }).catch(() => undefined);
 		}

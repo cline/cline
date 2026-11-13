@@ -1,3 +1,4 @@
+import { clineProviderCapabilities } from "@shared/cline-provider-stage"
 import { isClineManagedProvider } from "@shared/utils/cline"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -30,15 +31,14 @@ const ClineProviderStageNotice = () => {
 	const usesCline =
 		isClineManagedProvider(apiConfiguration?.planModeApiProvider) ||
 		isClineManagedProvider(apiConfiguration?.actModeApiProvider)
-	const stage = clineProviderStage?.stage
-
-	if (dismissed || !usesCline || (stage !== "warning" && stage !== "removed")) {
+	if (dismissed || !usesCline || !clineProviderCapabilities(clineProviderStage).showNotice) {
 		return null
 	}
 
+	const copy = DEFAULT_COPY[clineProviderStage?.stage === "removed" ? "removed" : "warning"]
 	const announcement = clineProviderStage?.announcement
-	const title = announcement?.title ?? DEFAULT_COPY[stage].title
-	const message = announcement?.message ?? DEFAULT_COPY[stage].message
+	const title = announcement?.title ?? copy.title
+	const message = announcement?.message ?? copy.message
 	const dismiss = () => {
 		dismissed = true
 		setDismissedVersion((version) => version + 1)

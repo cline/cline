@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getInitialChatConfig } from "@/hooks/chat-session/constants";
 import { useFeatureFlags } from "@/hooks/use-feature-flags";
+import { clineProviderCapabilities as realCapabilities } from "@/lib/cline-provider-stage";
 import {
 	EXECUTION_TARGET_STORAGE_KEY,
 	writeExecutionTargetToWindow,
@@ -16,7 +17,7 @@ import {
 } from "./environment-selector";
 
 vi.mock("@/hooks/use-feature-flags", () => ({
-	useFeatureFlags: vi.fn(() => ({})),
+	useFeatureFlags: vi.fn(() => ({ capabilities: realCapabilities(undefined) })),
 }));
 
 const profiles: RemoteEnvironmentProfile[] = [
@@ -200,6 +201,7 @@ describe("EnvironmentSelector", () => {
 	])("hides Cloud in any Cline provider stage (cloudEnabled: %s)", async (cloudEnabled) => {
 		vi.mocked(useFeatureFlags).mockReturnValue({
 			clineProviderStage: { stage: "paused" },
+			capabilities: realCapabilities({ stage: "paused" }),
 		} as ReturnType<typeof useFeatureFlags>);
 		await act(async () =>
 			root.render(
@@ -216,9 +218,9 @@ describe("EnvironmentSelector", () => {
 		expect(document.body.textContent).toContain("Local");
 		expect(document.body.textContent).not.toContain("Cloud");
 		expect(document.body.textContent).not.toContain("Coming soon");
-		vi.mocked(useFeatureFlags).mockReturnValue(
-			{} as ReturnType<typeof useFeatureFlags>,
-		);
+		vi.mocked(useFeatureFlags).mockReturnValue({
+			capabilities: realCapabilities(undefined),
+		} as ReturnType<typeof useFeatureFlags>);
 	});
 
 	it("selects Cloud from the environment menu when enabled", async () => {

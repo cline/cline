@@ -99,7 +99,7 @@ export function EnvironmentSelector({
 	const pendingEnvironmentId = switchingEnvironmentId ?? internalSwitchingId;
 	const busy = loading || pendingEnvironmentId !== null;
 	const cloudSelected = executionTarget === "cloud";
-	const { clineProviderStage } = useFeatureFlags();
+	const { capabilities } = useFeatureFlags();
 	const activeLabel = cloudSelected ? "Cloud" : model.activeLabel;
 	const ActiveIcon = cloudSelected
 		? Cloud
@@ -180,8 +180,8 @@ export function EnvironmentSelector({
 					) : null}
 				</DropdownMenuItem>
 
-				{/* New Cloud tasks stop in any Cline provider stage; hide the option entirely. */}
-				{clineProviderStage ? null : (
+				{/* Hide Cloud entirely, not "Coming soon", once new Cloud tasks stop. */}
+				{!capabilities.canStartCloud ? null : (
 					<>
 						<DropdownMenuSeparator />
 						<DropdownMenuItem

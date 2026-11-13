@@ -3,7 +3,7 @@ import type { ClineAccountOrganization } from "@cline/core";
 import type { ChoiceContext } from "@opentui-ui/dialog";
 import { useDialogKeyboard } from "@opentui-ui/dialog/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { getClineProviderStage } from "../../../utils/cline-provider-stage";
+import { getClineProviderCapabilities } from "../../../utils/cline-provider-stage";
 import open from "../../../utils/open";
 import {
 	type ClineAccountSnapshot,
@@ -263,8 +263,9 @@ export function AccountDialogContent(
 		status: "loading",
 		message: "Loading account details...",
 	});
-	// New Cline accounts are paused while a provider stage is active.
-	const [signInOnly] = useState(() => Boolean(getClineProviderStage()));
+	const [signInOnly] = useState(
+		() => !getClineProviderCapabilities().canSignUp,
+	);
 	const [view, setView] = useState<AccountView>("overview");
 	const [selectedAction, setSelectedAction] = useState(0);
 	const [selectedOrganization, setSelectedOrganization] = useState(0);

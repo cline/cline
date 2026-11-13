@@ -1,5 +1,5 @@
 import { VSCodeButton } from "@vscode/webview-ui-toolkit/react"
-import { useExtensionState } from "@/context/ExtensionStateContext"
+import { useClineProviderCapabilities } from "@/hooks/useClineProviderCapabilities"
 import VSCodeButtonLink from "../common/VSCodeButtonLink"
 import { StyledCreditDisplay } from "./StyledCreditDisplay"
 
@@ -12,7 +12,7 @@ type CreditBalanceProps = {
 }
 
 export const CreditBalance = ({ balance, fetchCreditBalance, creditUrl, lastFetchTime, isLoading }: CreditBalanceProps) => {
-	const { clineProviderStage } = useExtensionState()
+	const { canPurchase } = useClineProviderCapabilities()
 	return (
 		<div
 			className="w-full flex flex-col items-center"
@@ -30,7 +30,7 @@ export const CreditBalance = ({ balance, fetchCreditBalance, creditUrl, lastFetc
 				</VSCodeButton>
 			</div>
 
-			{!clineProviderStage && (
+			{canPurchase && (
 				<div className="w-full">
 					<VSCodeButtonLink className="w-full" href={creditUrl.href}>
 						Add Credits

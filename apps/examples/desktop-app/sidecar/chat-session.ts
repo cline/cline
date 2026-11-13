@@ -101,7 +101,6 @@ async function assertLocalProviderAvailable(
 		logger: ctx.logger,
 		telemetry: ctx.telemetry,
 	});
-	if (clineProviderStage?.stage !== "removed") return;
 	assertClineProviderAvailable(
 		clineProviderStage,
 		readAliasedString(await readConfig(), "provider", "providerId"),

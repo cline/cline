@@ -1,5 +1,6 @@
 import { StateManager } from "@/core/storage/StateManager"
 import { featureFlagsService } from "@/services/feature-flags"
+import { clineProviderCapabilities } from "@/shared/cline-provider-stage"
 import { FeatureFlag } from "@/shared/services/feature-flags/feature-flags"
 
 /**
@@ -20,7 +21,7 @@ function readCloudSessionsOverride(): boolean | undefined {
 /** Whether the `ext-cloud-sessions` rollout makes cloud sessions available to this user. */
 export function isCloudSessionsFeatureAvailable(): boolean {
 	// Any Cline provider stage stops new cloud tasks, overriding the dev override too.
-	if (featureFlagsService.getClineProviderStage()) {
+	if (!clineProviderCapabilities(featureFlagsService.getClineProviderStage()).canStartCloud) {
 		return false
 	}
 	return readCloudSessionsOverride() ?? featureFlagsService.getBooleanFlagEnabled(FeatureFlag.CLOUD_SESSIONS)

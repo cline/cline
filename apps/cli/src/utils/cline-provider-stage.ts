@@ -51,6 +51,31 @@ export function resolveClineProviderStage(
 	return state;
 }
 
+/**
+ * What each Cline provider stage allows. Call sites read these named
+ * capabilities instead of comparing stage strings, so changing a stage only
+ * touches this function.
+ */
+export function clineProviderCapabilities(
+	state: ClineProviderStage | undefined,
+) {
+	const stage = state?.stage;
+	return {
+		/** New Cline accounts, ClinePass promos and Cline-first onboarding. */
+		canSignUp: !stage,
+		/** Credit purchases and new organizations. */
+		canPurchase: !stage,
+		/** New Cloud tasks. */
+		canStartCloud: !stage,
+		/** The retirement notice for users on a Cline provider. */
+		showNotice: stage === "warning" || stage === "removed",
+		/** Cline providers in lists, onboarding sign-in and new or resumed tasks. */
+		canUseClineProvider: stage !== "removed",
+		/** Desktop connectors. */
+		canUseConnectors: stage !== "removed",
+	};
+}
+
 export function getClineProviderStage(
 	service = getCliFeatureFlagsService(),
 ): ClineProviderStage | undefined {
@@ -60,6 +85,11 @@ export function getClineProviderStage(
 		flags?.featureFlags?.[CLINE_PROVIDER_STAGE_FLAG],
 		flags?.featureFlagPayloads?.[CLINE_PROVIDER_STAGE_FLAG],
 	);
+}
+
+/** Capabilities for the cached CLI stage; see clineProviderCapabilities. */
+export function getClineProviderCapabilities(stage = getClineProviderStage()) {
+	return clineProviderCapabilities(stage);
 }
 
 export const CLINE_PROVIDER_REMOVED_MESSAGE =
@@ -77,7 +107,10 @@ export function isClineProviderRemoved(
 	providerId: string | undefined,
 	stage = getClineProviderStage(),
 ): boolean {
-	return stage?.stage === "removed" && isClineProvider(providerId ?? "");
+	return (
+		!clineProviderCapabilities(stage).canUseClineProvider &&
+		isClineProvider(providerId ?? "")
+	);
 }
 
 export function assertClineProviderAvailable(
@@ -107,10 +140,10 @@ export function getClineProviderStageNotice(
 	stage = getClineProviderStage(),
 ): CliMigrationNotice | undefined {
 	if (!isClineProvider(providerId)) return undefined;
-	if (stage?.stage !== "warning" && stage?.stage !== "removed") {
+	if (!stage || !clineProviderCapabilities(stage).showNotice) {
 		return undefined;
 	}
-	const copy = DEFAULT_COPY[stage.stage];
+	const copy = DEFAULT_COPY[stage.stage === "removed" ? "removed" : "warning"];
 	return {
 		id: `cline-cli-cline-provider-${stage.stage}`,
 		title: stage.announcement?.title ?? copy.title,

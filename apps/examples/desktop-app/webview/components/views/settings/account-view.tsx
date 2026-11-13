@@ -194,8 +194,7 @@ async function switchActiveAccount(
 // ---------------------------------------------------------------------------
 
 export function AccountView() {
-	// Any stage pauses new sign-ups, credit purchases, and new organizations.
-	const signUpPaused = Boolean(useFeatureFlags().clineProviderStage);
+	const { canSignUp, canPurchase } = useFeatureFlags().capabilities;
 	const [activeTab, setActiveTab] = useState<"overview" | "usage" | "billing">(
 		"overview",
 	);
@@ -545,7 +544,7 @@ export function AccountView() {
 						)}
 						{signingIn ? "Signing in" : "Sign in"}
 					</button>
-					{signingIn || !signUpPaused ? (
+					{signingIn || canSignUp ? (
 						<button
 							type="button"
 							disabled={cancelling}
@@ -629,7 +628,7 @@ export function AccountView() {
 		<PageFrame contentClassName="max-w-3xl">
 			<PageHeader
 				description={
-					user || signUpPaused
+					user || !canSignUp
 						? undefined
 						: "The latest models from Anthropic, OpenAI, Google, and more with one account. Pay as you go, or subscribe with ClinePass."
 				}
@@ -790,7 +789,7 @@ export function AccountView() {
 													: "Credits Balance"}
 											</h3>
 										</div>
-										{!signUpPaused && (
+										{canPurchase && (
 											<button
 												type="button"
 												onClick={() =>
@@ -830,7 +829,7 @@ export function AccountView() {
 											Organizations
 										</h3>
 									</div>
-									{!signUpPaused && (
+									{canPurchase && (
 										<button
 											type="button"
 											onClick={() =>

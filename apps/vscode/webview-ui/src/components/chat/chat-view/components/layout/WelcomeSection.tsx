@@ -20,6 +20,7 @@ import CreateWorktreeModal from "@/components/worktrees/CreateWorktreeModal"
 import { useClineAuth } from "@/context/ClineAuthContext"
 import { useExtensionState } from "@/context/ExtensionStateContext"
 import { useClinePassPromo } from "@/hooks/useClinePassPromo"
+import { useClineProviderCapabilities } from "@/hooks/useClineProviderCapabilities"
 import { AccountServiceClient, StateServiceClient, UiServiceClient, WorktreeServiceClient } from "@/services/grpc-client"
 import { convertBannerData } from "@/utils/bannerUtils"
 import { getCurrentPlatform } from "@/utils/platformUtils"
@@ -88,12 +89,12 @@ export const WelcomeSection: React.FC<WelcomeSectionProps> = ({
 		banners,
 		welcomeBanners,
 		cloudSessionsEnabled,
-		clineProviderStage,
 	} = useExtensionState()
+	const { canSignUp } = useClineProviderCapabilities()
 	// Stop Cline sign-up and switch nudges once a provider stage is set.
 	const isClineCommercialBanner = useCallback(
-		(banner: BannerCardData) => !!clineProviderStage && pushesClineProvider(banner),
-		[clineProviderStage],
+		(banner: BannerCardData) => !canSignUp && pushesClineProvider(banner),
+		[canSignUp],
 	)
 	const visibleWelcomeBanners = useMemo(
 		() => welcomeBanners?.filter((banner) => !isClineCommercialBanner(banner)),

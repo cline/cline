@@ -14,6 +14,7 @@ import WorkspaceTrustView from "./components/welcome/WorkspaceTrustView"
 import WorktreesView from "./components/worktrees/WorktreesView"
 import { useClineAuth } from "./context/ClineAuthContext"
 import { useExtensionState } from "./context/ExtensionStateContext"
+import { useClineProviderCapabilities } from "./hooks/useClineProviderCapabilities"
 import { Providers } from "./Providers"
 import { UiServiceClient } from "./services/grpc-client"
 
@@ -42,8 +43,8 @@ const AppContent = () => {
 		hideWorktrees,
 		closeMarketplaceView,
 		hideAnnouncement,
-		clineProviderStage,
 	} = useExtensionState()
+	const { canSignUp } = useClineProviderCapabilities()
 
 	const { clineUser, organizations, activeOrganization, accountSwitch, accountSwitchError } = useClineAuth()
 
@@ -78,7 +79,7 @@ const AppContent = () => {
 	}
 
 	if (showWelcome) {
-		return clineProviderStage ? <ProviderSetupView /> : <OnboardingView />
+		return canSignUp ? <OnboardingView /> : <ProviderSetupView />
 	}
 
 	if (untrustedWorkspacePath) {

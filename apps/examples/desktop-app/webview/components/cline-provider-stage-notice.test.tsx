@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ClineProviderStage } from "@/lib/cline-provider-stage";
+import { clineProviderCapabilities as realCapabilities } from "@/lib/cline-provider-stage";
 import {
 	ClineProviderStageNotice,
 	clearClineProviderStageDismissalForTesting,
@@ -12,7 +13,10 @@ const state = vi.hoisted(() => ({
 	stage: undefined as ClineProviderStage | undefined,
 }));
 vi.mock("@/hooks/use-feature-flags", () => ({
-	useFeatureFlags: () => ({ clineProviderStage: state.stage }),
+	useFeatureFlags: () => ({
+		clineProviderStage: state.stage,
+		capabilities: realCapabilities(state.stage),
+	}),
 }));
 const { openExternalUrl } = vi.hoisted(() => ({ openExternalUrl: vi.fn() }));
 vi.mock("@/lib/desktop-client", () => ({ openExternalUrl }));

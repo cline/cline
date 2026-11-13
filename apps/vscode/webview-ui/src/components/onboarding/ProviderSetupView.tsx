@@ -6,21 +6,16 @@ import { ClineAuthStatus } from "@/components/account/ClineAuthStatus"
 import { Button } from "@/components/ui/button"
 import { useClineSignIn } from "@/context/ClineAuthContext"
 import { useExtensionState } from "@/context/ExtensionStateContext"
+import { useClineProviderCapabilities } from "@/hooks/useClineProviderCapabilities"
 import { StateServiceClient } from "@/services/grpc-client"
 import { validateApiConfiguration } from "@/utils/validate"
 import { TabButton } from "../mcp/configuration/McpConfigurationView"
 import ApiOptions from "../settings/ApiOptions"
 
 const ProviderSetupView = () => {
-	const {
-		apiConfiguration,
-		clineProviderStage,
-		mode,
-		planActSeparateModelsSetting,
-		setShowWelcome,
-		hideAccount,
-		hideSettings,
-	} = useExtensionState()
+	const { apiConfiguration, mode, planActSeparateModelsSetting, setShowWelcome, hideAccount, hideSettings } =
+		useExtensionState()
+	const { canUseClineProvider } = useClineProviderCapabilities()
 	const { isLoginLoading, authStatusMessage, handleSignIn } = useClineSignIn()
 	const [currentMode, setCurrentMode] = useState<Mode>(mode)
 	const [isSubmitting, setIsSubmitting] = useState(false)
@@ -92,7 +87,7 @@ const ProviderSetupView = () => {
 					{isSubmitting ? "Saving..." : "Continue"}
 				</Button>
 				{/* Existing accounts still work until removal; the host closes onboarding on sign-in. */}
-				{clineProviderStage?.stage !== "removed" && (
+				{canUseClineProvider && (
 					<>
 						<Button disabled={isLoginLoading} onClick={handleSignIn} variant="secondary">
 							Sign in to Cline

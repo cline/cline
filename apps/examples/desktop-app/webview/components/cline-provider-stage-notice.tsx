@@ -42,17 +42,20 @@ export function ClineProviderStageNotice({
 	visible: boolean;
 	onConfigure: () => void;
 }) {
-	const { clineProviderStage } = useFeatureFlags();
+	const { clineProviderStage, capabilities } = useFeatureFlags();
 	const [, setDismissedVersion] = useState(0);
-	const stage = clineProviderStage?.stage;
 	if (
 		dismissed ||
 		!visible ||
 		!isClineManagedProvider(provider) ||
-		(stage !== "warning" && stage !== "removed")
+		!capabilities.showNotice
 	) {
 		return null;
 	}
+	const copy =
+		DEFAULT_COPY[
+			clineProviderStage?.stage === "removed" ? "removed" : "warning"
+		];
 	const announcement = clineProviderStage?.announcement;
 	const supportUrl = announcement?.supportUrl;
 	const dismiss = () => {
@@ -62,11 +65,9 @@ export function ClineProviderStageNotice({
 	return (
 		<Dialog open onOpenChange={(open) => !open && dismiss()}>
 			<DialogContent>
-				<DialogTitle>
-					{announcement?.title ?? DEFAULT_COPY[stage].title}
-				</DialogTitle>
+				<DialogTitle>{announcement?.title ?? copy.title}</DialogTitle>
 				<DialogDescription className="whitespace-pre-line">
-					{announcement?.message ?? DEFAULT_COPY[stage].message}
+					{announcement?.message ?? copy.message}
 				</DialogDescription>
 				{supportUrl && (
 					<a

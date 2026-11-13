@@ -17,7 +17,7 @@ import {
 	isClinePassLimitErrorMessage,
 	isClinePassSubscriptionError,
 } from "../../utils/cline-pass-errors";
-import { getClineProviderStage } from "../../utils/cline-provider-stage";
+import { getClineProviderCapabilities } from "../../utils/cline-provider-stage";
 import {
 	CLINE_CREDITS_DASHBOARD_URL,
 	isClineAccountCreditsErrorMessage,
@@ -279,8 +279,7 @@ function ClineCreditsClinePassErrorView(props: {
 }) {
 	const linkColor = props.theme.accents.act;
 	const subscriptionUrl = getCliSubscriptionUrl();
-	// Any provider stage stops credit and ClinePass purchases.
-	const canPurchase = !getClineProviderStage();
+	const { canPurchase } = getClineProviderCapabilities();
 	return (
 		<box flexDirection="row">
 			<text fg="red" content="* " />

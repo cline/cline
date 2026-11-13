@@ -605,8 +605,7 @@ export function RoutineSchedulesContent({
 	});
 	const minimumOnce = minimumOneTimeDateTime();
 
-	const { clineProviderStage } = useFeatureFlags();
-	const clineRemoved = clineProviderStage?.stage === "removed";
+	const clineRemoved = !useFeatureFlags().capabilities.canUseClineProvider;
 	// An edited schedule keeps its saved Cline provider so it is never switched silently.
 	const keptProvider = editingSchedule
 		? normalizeProviderId(createForm.provider)

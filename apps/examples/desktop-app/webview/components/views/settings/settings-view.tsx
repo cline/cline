@@ -450,11 +450,10 @@ export function SettingsView({
 	);
 
 	// Hidden only from the list; saved settings and credentials stay untouched.
-	const { clineProviderStage } = useFeatureFlags();
-	const visibleProviders =
-		clineProviderStage?.stage === "removed"
-			? providers.filter((provider) => !isClineManagedProvider(provider.id))
-			: providers;
+	const { capabilities } = useFeatureFlags();
+	const visibleProviders = capabilities.canUseClineProvider
+		? providers
+		: providers.filter((provider) => !isClineManagedProvider(provider.id));
 	// The detail panel is always open: with no explicit selection, default to
 	// the provider the chat uses, then the first connected one, then the first.
 	const effectiveSelectedProviderId =

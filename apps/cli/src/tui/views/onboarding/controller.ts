@@ -17,6 +17,7 @@ import {
 	getIndividualPlanFeatures,
 } from "../../../utils/cline-pass-errors";
 import {
+	clineProviderCapabilities,
 	getClineProviderStage,
 	isClineProviderRemoved,
 } from "../../../utils/cline-provider-stage";
@@ -156,7 +157,11 @@ export function useOnboardingController(props: OnboardingControllerProps) {
 		() =>
 			providers
 				// Still selectable in Settings; not offered as a provider here.
-				.filter((p) => !clineProviderStage || !isClineProvider(p.id))
+				.filter(
+					(p) =>
+						clineProviderCapabilities(clineProviderStage).canSignUp ||
+						!isClineProvider(p.id),
+				)
 				.map((p) => ({
 					key: p.id,
 					label: p.name,

@@ -39,5 +39,28 @@ export function resolveClineProviderStage(variant: unknown, payload: unknown): C
 	return state
 }
 
+/**
+ * What each Cline provider stage allows. Call sites read these named
+ * capabilities instead of comparing stage strings, so changing a stage only
+ * touches this function.
+ */
+export function clineProviderCapabilities(state: ClineProviderStage | undefined) {
+	const stage = state?.stage
+	return {
+		/** New Cline accounts, ClinePass promos and Cline-first onboarding. */
+		canSignUp: !stage,
+		/** Credit purchases and new organizations. */
+		canPurchase: !stage,
+		/** New Cloud tasks. */
+		canStartCloud: !stage,
+		/** The retirement notice for users on a Cline provider. */
+		showNotice: stage === "warning" || stage === "removed",
+		/** Cline providers in lists, onboarding sign-in and new or resumed tasks. */
+		canUseClineProvider: stage !== "removed",
+		/** Desktop connectors. */
+		canUseConnectors: stage !== "removed",
+	}
+}
+
 export const CLINE_PROVIDER_REMOVED_MESSAGE =
 	"Cline provider has been retired. Configure another provider in Settings → API Configuration before starting or resuming a task. Your saved settings and conversations have not been changed."

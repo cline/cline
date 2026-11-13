@@ -228,9 +228,8 @@ export function AboutContent({
 	const [changelogError, setChangelogError] = useState<string | null>(null);
 	const [whatsNewOpen, setWhatsNewOpen] = useState(false);
 	const latest = latestWhatsNew();
-	// The removed Cline provider stage drops connectors, so skip their spotlight.
-	const connectorsRemoved =
-		useFeatureFlags().clineProviderStage?.stage === "removed";
+	// Skip the connectors spotlight once connectors are turned off.
+	const connectorsRemoved = !useFeatureFlags().capabilities.canUseConnectors;
 	const whatsNew =
 		latest && "spotlight" in latest && connectorsRemoved ? undefined : latest;
 

@@ -343,10 +343,9 @@ function ConnectStep({
 	onSkip: () => void;
 }) {
 	const { user, refreshAccount } = useAccount();
-	const { clineProviderStage } = useFeatureFlags();
-	// Any stage pauses new sign-ups: existing accounts can only sign in.
-	const signUpPaused = Boolean(clineProviderStage);
-	const clineRemoved = clineProviderStage?.stage === "removed";
+	const { capabilities } = useFeatureFlags();
+	const signUpPaused = !capabilities.canSignUp;
+	const clineRemoved = !capabilities.canUseClineProvider;
 	const [chosenMethod, setSelectedMethod] = useState<SetupMethod>();
 	const selectedMethod = chosenMethod ?? (signUpPaused ? "api-key" : "cline");
 	const [clineKeyFormExpanded, setClineKeyFormExpanded] = useState(false);
@@ -1040,7 +1039,7 @@ function ImportHistoryStep({
  * the composer.
  */
 function ClineModelsSummary() {
-	const { clineProviderStage } = useFeatureFlags();
+	const { capabilities } = useFeatureFlags();
 	const [freeModels, setFreeModels] = useState<
 		NonNullable<ClineRecommendedModelsResponse["free"]>
 	>([]);
@@ -1062,7 +1061,7 @@ function ClineModelsSummary() {
 		};
 	}, []);
 
-	if (clineProviderStage) return null;
+	if (!capabilities.canSignUp) return null;
 	return (
 		<div
 			className="mt-6 w-full rounded-xl border border-border bg-background p-5 text-left"
