@@ -1,6 +1,8 @@
 import {
+	clineProviderCapabilities,
 	type FeatureFlag,
 	type FeatureFlagsContext,
+	resolveClineProviderStage,
 	FeatureFlag as SharedFeatureFlag,
 } from "@cline/shared";
 import { ProviderSettingsManager } from "../storage/provider-settings-manager";
@@ -40,19 +42,24 @@ export async function isClineConnectorsEnabled(): Promise<boolean> {
 	const flags = await readClineAccountFlags();
 	return (
 		flags?.[SharedFeatureFlag.CLINE_COMPOSIO_BETA] === true &&
-		flags?.[SharedFeatureFlag.CODE_CLINE_PROVIDER_STAGE] !== "removed"
+		stageAllowsConnectors(flags)
 	);
+}
+
+function stageAllowsConnectors(flags: Record<string, unknown>): boolean {
+	return clineProviderCapabilities(
+		resolveClineProviderStage(
+			flags[SharedFeatureFlag.CODE_CLINE_PROVIDER_STAGE],
+		),
+	).canUseConnectors;
 }
 
 /** True only when the flags were read and the stage is exactly "removed".
  * Unavailable flags are false, so destructive cleanup never runs on a failed fetch.
  */
 export async function isClineConnectorsRemoved(): Promise<boolean> {
-	return (
-		(await readClineAccountFlags())?.[
-			SharedFeatureFlag.CODE_CLINE_PROVIDER_STAGE
-		] === "removed"
-	);
+	const flags = await readClineAccountFlags();
+	return !!flags && !stageAllowsConnectors(flags);
 }
 
 /** The persisted Cline account's flags, or undefined when unavailable. */

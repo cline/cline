@@ -1,5 +1,10 @@
 export * from "./agent";
 export * from "./agents";
+export {
+	type ClineProviderStage,
+	clineProviderCapabilities,
+	resolveClineProviderStage,
+} from "./cline-provider-stage";
 export type {
 	ConnectorAuthorizationDecision,
 	ConnectorAuthorizationRequest,

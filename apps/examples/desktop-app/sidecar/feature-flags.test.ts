@@ -320,6 +320,9 @@ describe("Cline provider stage", () => {
 
 	it("requests the stage flag without mutating the shared registry", async () => {
 		const flagKeys = ["ext-cline-pass"];
+		mocks.getAllFlagsAndPayloads.mockResolvedValueOnce({
+			featureFlags: { "ext-cline-pass": true },
+		});
 		await wrappedProvider().getAllFlagsAndPayloads({ flagKeys });
 		expect(mocks.getAllFlagsAndPayloads).toHaveBeenCalledWith({
 			flagKeys: ["ext-cline-pass", "code-cline-provider-stage"],
@@ -328,10 +331,12 @@ describe("Cline provider stage", () => {
 	});
 
 	it("throws on an empty PostHog result so the last good cache is kept", async () => {
-		mocks.getAllFlagsAndPayloads.mockResolvedValueOnce({});
-		await expect(
-			wrappedProvider().getAllFlagsAndPayloads({ flagKeys: [] }),
-		).rejects.toThrow("no flags");
+		for (const empty of [{}, { featureFlags: {}, featureFlagPayloads: {} }]) {
+			mocks.getAllFlagsAndPayloads.mockResolvedValueOnce(empty);
+			await expect(
+				wrappedProvider().getAllFlagsAndPayloads({ flagKeys: [] }),
+			).rejects.toThrow("no flags");
+		}
 	});
 
 	it("reads the stage from the variant, not the payload", () => {
