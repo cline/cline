@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
 	configured: true,
+	stage: undefined as { stage: string } | undefined,
 	catalog: vi.fn(),
 	marketplace: vi.fn(),
 	connect: vi.fn(),
@@ -20,6 +21,9 @@ vi.mock("@/lib/use-composio-connections", () => ({
 		statusBySlug: new Map(),
 		connect: mocks.connect,
 	}),
+}));
+vi.mock("@/hooks/use-feature-flags", () => ({
+	useFeatureFlags: () => ({ clineProviderStage: mocks.stage }),
 }));
 vi.mock("@/lib/marketplace", () => ({
 	fetchMarketplaceCatalog: mocks.marketplace,
@@ -68,6 +72,7 @@ beforeEach(() => {
 		},
 	);
 	mocks.configured = true;
+	mocks.stage = undefined;
 	mocks.catalog.mockReset();
 	mocks.connect.mockReset();
 	mocks.catalog.mockResolvedValue({
@@ -105,6 +110,21 @@ describe("Marketplace directory", () => {
 		expect(
 			container.querySelector('input[aria-label="Search marketplace"]'),
 		).not.toBeNull();
+	});
+	it("hides connectors in the removed Cline provider stage", async () => {
+		mocks.stage = { stage: "removed" };
+		await render();
+		expect(connectorFilter()).toBeUndefined();
+		expect(container.textContent).not.toContain("Gmail");
+		expect(mocks.catalog).not.toHaveBeenCalled();
+	});
+	it.each([
+		"paused",
+		"warning",
+	])("keeps connectors in the %s stage", async (stage) => {
+		mocks.stage = { stage };
+		await render();
+		expect(connectorFilter()).toBeDefined();
 	});
 	it("shows the shared marketplace rows in All and the Connectors filter, with marketplace search and install", async () => {
 		await render();

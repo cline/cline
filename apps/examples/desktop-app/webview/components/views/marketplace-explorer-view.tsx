@@ -25,6 +25,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
+import { useFeatureFlags } from "@/hooks/use-feature-flags";
 import { fetchComposioStatus } from "@/lib/composio";
 import { desktopClient, openExternalUrl } from "@/lib/desktop-client";
 import {
@@ -599,7 +600,11 @@ export function MarketplaceExplorerView({
 	);
 	const [selectedTag, setSelectedTag] = useState<string | null>(null);
 	const [selectedKey, setSelectedKey] = useState<string | null>(null);
-	const [connectorsAvailable, setConnectorsAvailable] = useState(false);
+	const { clineProviderStage } = useFeatureFlags();
+	const [connectorsEntitled, setConnectorsAvailable] = useState(false);
+	// The removed Cline provider stage hides connectors.
+	const connectorsAvailable =
+		connectorsEntitled && clineProviderStage?.stage !== "removed";
 	const [connectorCount, setConnectorCount] = useState<number | null>(null);
 	useEffect(() => {
 		let cancelled = false;

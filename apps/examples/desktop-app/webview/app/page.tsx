@@ -73,6 +73,7 @@ import {
 } from "@/hooks/chat-session/constants";
 import { checkForUpdateAndNotify, useAppUpdate } from "@/hooks/use-app-update";
 import { useChatSession } from "@/hooks/use-chat-session";
+import { useFeatureFlags } from "@/hooks/use-feature-flags";
 import { useHubStartup } from "@/hooks/use-hub-startup";
 import { PromptDraftCache, usePromptDraft } from "@/hooks/use-prompt-draft";
 import { useRemoteEnvironmentBootstrap } from "@/hooks/use-remote-environment-bootstrap";
@@ -470,6 +471,9 @@ function App() {
 	// the effect below reads the persisted state right after mount.
 	const [showOnboarding, setShowOnboarding] = useState(false);
 	const [whatsNew, setWhatsNew] = useState<WhatsNewRelease | null>(null);
+	// The removed Cline provider stage drops connectors, so skip their spotlight.
+	const connectorsRemoved =
+		useFeatureFlags().clineProviderStage?.stage === "removed";
 	const [commandBarOpen, setCommandBarOpen] = useState(false);
 	const [exportDiagnosticsOpen, setExportDiagnosticsOpen] = useState(false);
 	// The terminal panel is app-level so it stays open across session
@@ -1440,7 +1444,7 @@ function App() {
 				/>
 			) : null}
 			<QuitHoldHandler bindings={keybindings} />
-			{whatsNew ? (
+			{whatsNew && !("spotlight" in whatsNew && connectorsRemoved) ? (
 				<WhatsNewDialog
 					onOpenChange={(open) => {
 						if (!open) {
