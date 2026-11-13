@@ -252,9 +252,9 @@ describe("OnboardingView", () => {
 	});
 
 	it.each([
-		["warning", true],
-		["removed", false],
-	])("offers Cline sign-in in the %s stage: %s", async (stage, offered) => {
+		"warning",
+		"removed",
+	])("offers Cline sign-in in the %s stage", async (stage) => {
 		const original = invoke.getMockImplementation();
 		invoke.mockImplementation(async (command: string, ...args: unknown[]) =>
 			command === "get_feature_flags"
@@ -264,8 +264,8 @@ describe("OnboardingView", () => {
 		await render();
 		await act(async () => buttonByText("Get started").click());
 		expect(
-			container.querySelector('[data-onboarding-option="cline"]') !== null,
-		).toBe(offered);
+			container.querySelector('[data-onboarding-option="cline"]'),
+		).not.toBeNull();
 		expect(
 			container
 				.querySelector('[data-onboarding-option="api-key"]')
@@ -544,6 +544,37 @@ describe("OnboardingView", () => {
 		).toBe("cline");
 	});
 
+	it("lets a signed-in user stay signed in but requires another provider in the removed stage", async () => {
+		window.localStorage.setItem(
+			MODEL_SELECTION_STORAGE_KEY,
+			JSON.stringify({ lastProvider: "anthropic", lastModelByProvider: {} }),
+		);
+		invoke.mockImplementation(async (command: string) => {
+			if (command === "cline_account") {
+				return { email: "dev@example.com", displayName: "Dev" };
+			}
+			if (command === "list_provider_catalog") {
+				return { providers: [makeProvider()], settingsPath: "/tmp/p.json" };
+			}
+			if (command === "get_feature_flags") {
+				return { flags: {}, clineProviderStage: { stage: "removed" } };
+			}
+			return {};
+		});
+		const onComplete = await render();
+		await act(async () => buttonByText("Get started").click());
+
+		expect(container.textContent).toContain("Signed in as");
+		expect(container.textContent).toContain("Choose a provider to continue.");
+		expect(() => buttonByText("Continue")).toThrow();
+		expect(onComplete).not.toHaveBeenCalled();
+		expect(
+			parseModelSelectionStorage(
+				window.localStorage.getItem(MODEL_SELECTION_STORAGE_KEY),
+			).lastProvider,
+		).toBe("anthropic");
+	});
+
 	it("skips the GitHub step silently when the integration is already connected", async () => {
 		invoke.mockImplementation(async (command: string) => {
 			if (command === "cline_account") {
@@ -751,6 +782,57 @@ describe("OnboardingView", () => {
 			buttonByText("Start building").click();
 		});
 		expect(onComplete).toHaveBeenCalledTimes(1);
+	});
+
+	it("saves a Cline API key in the removed stage without completing onboarding", async () => {
+		const original = invoke.getMockImplementation();
+		invoke.mockImplementation(async (command: string, ...args: unknown[]) =>
+			command === "get_feature_flags"
+				? { flags: {}, clineProviderStage: { stage: "removed" } }
+				: original?.(command, ...args),
+		);
+		const onComplete = await render();
+		await act(async () => buttonByText("Get started").click());
+		await act(async () => buttonByText("Use a Cline API key").click());
+		const keyInput = container.querySelector<HTMLInputElement>(
+			'input[aria-label="Cline API key"]',
+		);
+
+		invoke.mockImplementation(async (command: string) => {
+			if (command === "get_feature_flags") {
+				return { flags: {}, clineProviderStage: { stage: "removed" } };
+			}
+			if (command === "save_provider_settings") {
+				return { providerId: "cline", enabled: true };
+			}
+			if (command === "cline_account") {
+				return { email: "dev@example.com", displayName: "Dev" };
+			}
+			return {};
+		});
+		await act(async () => {
+			const setter = Object.getOwnPropertyDescriptor(
+				window.HTMLInputElement.prototype,
+				"value",
+			)?.set;
+			setter?.call(keyInput, "cline_key_123");
+			keyInput?.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		await act(async () => buttonByText("Connect").click());
+
+		expect(container.textContent).toContain("Set up Cline");
+		expect(container.textContent).not.toContain("Connect GitHub");
+		expect(
+			container
+				.querySelector('[data-onboarding-option="api-key"]')
+				?.getAttribute("data-selected"),
+		).toBe("true");
+		expect(onComplete).not.toHaveBeenCalled();
+		expect(
+			parseModelSelectionStorage(
+				window.localStorage.getItem(MODEL_SELECTION_STORAGE_KEY),
+			).lastProvider,
+		).not.toBe("cline");
 	});
 
 	it("rejects an invalid Cline API key and rolls back the saved key", async () => {
