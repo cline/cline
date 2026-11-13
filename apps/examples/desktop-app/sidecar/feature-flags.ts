@@ -165,9 +165,12 @@ export function getDesktopFeatureFlagsService(options?: {
 						// Desktop-only flag, so it is not in the shared registry.
 						flagKeys: [...(options.flagKeys ?? []), CLINE_PROVIDER_STAGE_FLAG],
 					});
-					// PostHog reports fetch failures as `{}`; throwing keeps the last
-					// good cache instead of caching an empty result.
-					if (provider.enabled && !result?.featureFlags) {
+					// PostHog reports fetch failures as `{}` or empty flag maps; throwing
+					// keeps the last good cache instead of caching an empty result.
+					if (
+						provider.enabled &&
+						!Object.keys(result?.featureFlags ?? {}).length
+					) {
 						throw new Error("Feature flag fetch returned no flags");
 					}
 					return result;

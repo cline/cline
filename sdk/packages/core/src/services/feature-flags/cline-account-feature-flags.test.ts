@@ -25,6 +25,7 @@ vi.mock("@cline/core/services/feature-flags/posthog", () => ({
 import {
 	isClineAccountFeatureEnabled,
 	isClineConnectorsEnabled,
+	isClineConnectorsRemoved,
 } from "./cline-account-feature-flags";
 
 const flag = FeatureFlag.CLINE_COMPOSIO_BETA;
@@ -77,6 +78,18 @@ describe("Cline account beta flags", () => {
 			featureFlags: { [flag]: true, "code-cline-provider-stage": stage },
 		});
 		expect(await isClineConnectorsEnabled()).toBe(enabled);
+	});
+
+	it("reports removed only for an explicit removed stage, not a failed fetch", async () => {
+		mocks.getAllFlagsAndPayloads.mockRejectedValue(new Error("offline"));
+		expect(await isClineConnectorsRemoved()).toBe(false);
+		expect(await isClineConnectorsEnabled()).toBe(false);
+
+		mocks.accountId = "account-2"; // fresh evaluation
+		mocks.getAllFlagsAndPayloads.mockResolvedValue({
+			featureFlags: { [flag]: true, "code-cline-provider-stage": "removed" },
+		});
+		expect(await isClineConnectorsRemoved()).toBe(true);
 	});
 
 	it("keeps connectors off without the beta even outside the removed stage", async () => {

@@ -1076,6 +1076,7 @@ export { ensureLoginShellPath } from "./remote/shell-path";
 export {
 	isClineAccountFeatureEnabled,
 	isClineConnectorsEnabled,
+	isClineConnectorsRemoved,
 } from "./services/feature-flags/cline-account-feature-flags";
 export {
 	applyClineFeaturedModels,

@@ -24,11 +24,17 @@ vi.mock("./cline-auth", async () => ({
 	getClineAccountId: () => identity.accountId,
 }));
 
-const beta = vi.hoisted(() => ({ enabled: true, removed: false }));
+const beta = vi.hoisted(() => ({
+	enabled: true,
+	removed: false,
+	unavailable: false,
+}));
 vi.mock("@cline/core", async () => ({
 	...(await vi.importActual<typeof import("@cline/core")>("@cline/core")),
 	isClineAccountFeatureEnabled: async () => beta.enabled,
-	isClineConnectorsEnabled: async () => beta.enabled && !beta.removed,
+	isClineConnectorsEnabled: async () =>
+		!beta.unavailable && beta.enabled && !beta.removed,
+	isClineConnectorsRemoved: async () => !beta.unavailable && beta.removed,
 }));
 
 const proxy = vi.hoisted(() => ({
@@ -113,6 +119,7 @@ beforeEach(() => {
 	identity.accountId = "account-a";
 	beta.enabled = true;
 	beta.removed = false;
+	beta.unavailable = false;
 	vi.clearAllMocks();
 	__resetComposioCachesForTesting();
 	// Sensible defaults; individual tests override.
@@ -445,6 +452,38 @@ describe("getComposioStatus", () => {
 		expect(readStateFile(dir).toolkits).toEqual({});
 		await expect(connectComposioToolkit("gmail")).rejects.toThrow();
 		expect(proxy.initiateConnection).not.toHaveBeenCalled();
+	});
+
+	it("does not uninstall connectors when the stage flags are unavailable", async () => {
+		const dir = useTempDataDir();
+		writeState(dir, {
+			toolkits: { gmail: { connectedAccountId: "ca_gmail" } },
+		});
+		beta.unavailable = true;
+		const status = await getComposioStatus({ refresh: true });
+
+		expect(status).toEqual({ configured: false, integrations: [] });
+		expect(proxy.deleteConnection).not.toHaveBeenCalled();
+		expect(readStateFile(dir).toolkits?.gmail?.connectedAccountId).toBe(
+			"ca_gmail",
+		);
+	});
+
+	it("stops uninstalling when the account changes mid-way", async () => {
+		const dir = useTempDataDir();
+		writeState(dir, {
+			toolkits: {
+				gmail: { connectedAccountId: "ca_gmail" },
+				github: { connectedAccountId: "ca_github" },
+			},
+		});
+		beta.removed = true;
+		proxy.deleteConnection.mockImplementationOnce(async () => {
+			identity.accountId = "account-b";
+		});
+		await getComposioStatus({ refresh: true });
+
+		expect(proxy.deleteConnection).toHaveBeenCalledTimes(1);
 	});
 
 	it("keeps a connector whose revocation failed in the removed stage and retries it", async () => {

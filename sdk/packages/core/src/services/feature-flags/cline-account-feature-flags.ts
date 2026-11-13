@@ -44,6 +44,17 @@ export async function isClineConnectorsEnabled(): Promise<boolean> {
 	);
 }
 
+/** True only when the flags were read and the stage is exactly "removed".
+ * Unavailable flags are false, so destructive cleanup never runs on a failed fetch.
+ */
+export async function isClineConnectorsRemoved(): Promise<boolean> {
+	return (
+		(await readClineAccountFlags())?.[
+			SharedFeatureFlag.CODE_CLINE_PROVIDER_STAGE
+		] === "removed"
+	);
+}
+
 /** The persisted Cline account's flags, or undefined when unavailable. */
 async function readClineAccountFlags(): Promise<
 	Record<string, unknown> | undefined

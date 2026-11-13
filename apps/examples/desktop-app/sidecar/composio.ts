@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import {
 	isClineAccountFeatureEnabled,
 	isClineConnectorsEnabled,
+	isClineConnectorsRemoved,
 	resolveComposioConnectionStatePath,
 } from "@cline/core";
 import { type BasicLogger, FeatureFlag } from "@cline/shared";
@@ -362,11 +363,14 @@ async function isConnectorsAvailable(
 		return false;
 	}
 	if (!(await isClineConnectorsEnabled())) {
-		// Removed Cline provider stage: uninstall everything, as if the user
-		// clicked Uninstall on each connector.
 		scope.configuredCache = null;
 		scope.catalogCache = null;
-		await uninstallAllConnectors(scope, options?.ctx);
+		// Removed Cline provider stage: uninstall everything, as if the user
+		// clicked Uninstall on each connector. Revocation cannot be undone, so
+		// it needs an explicit "removed", never just unavailable flags.
+		if (await isClineConnectorsRemoved()) {
+			await uninstallAllConnectors(scope, options?.ctx);
+		}
 		return false;
 	}
 	if (getClineAccountId() !== scope.accountId) return false;
@@ -435,6 +439,9 @@ async function uninstallAllConnectors(
 ): Promise<void> {
 	updateComposioState(scope, (s) => abandonPendingConnections(scope, s, ctx));
 	for (const toolkit of Object.keys(readComposioState(scope).toolkits ?? {})) {
+		// disconnectComposioToolkit resolves the current account itself, so stop
+		// if the user switched accounts while an earlier revocation was awaiting.
+		if (getClineAccountId() !== scope.accountId) return;
 		await disconnectComposioToolkit(toolkit, ctx?.logger).catch((error) =>
 			ctx?.logger?.log?.(
 				`composio uninstall ${toolkit} failed: ${formatConnectorsError(error)}`,
