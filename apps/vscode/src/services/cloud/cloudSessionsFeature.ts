@@ -19,6 +19,10 @@ function readCloudSessionsOverride(): boolean | undefined {
 
 /** Whether the `ext-cloud-sessions` rollout makes cloud sessions available to this user. */
 export function isCloudSessionsFeatureAvailable(): boolean {
+	// Any Cline provider stage stops new cloud tasks, overriding the dev override too.
+	if (featureFlagsService.getClineProviderStage()) {
+		return false
+	}
 	return readCloudSessionsOverride() ?? featureFlagsService.getBooleanFlagEnabled(FeatureFlag.CLOUD_SESSIONS)
 }
 
@@ -26,7 +30,7 @@ export function isCloudSessionsFeatureAvailable(): boolean {
 export function isCloudSessionsFeatureEnabled(): boolean {
 	const override = readCloudSessionsOverride()
 	if (override !== undefined) {
-		return override
+		return override && isCloudSessionsFeatureAvailable()
 	}
 	return isCloudSessionsFeatureAvailable() && StateManager.get().getGlobalSettingsKey("cloudSessionsEnabled")
 }

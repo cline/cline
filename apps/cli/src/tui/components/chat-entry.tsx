@@ -279,7 +279,8 @@ function ClineCreditsClinePassErrorView(props: {
 }) {
 	const linkColor = props.theme.accents.act;
 	const subscriptionUrl = getCliSubscriptionUrl();
-	const showClinePass = !getClineProviderStage();
+	// Any provider stage stops credit and ClinePass purchases.
+	const canPurchase = !getClineProviderStage();
 	return (
 		<box flexDirection="row">
 			<text fg="red" content="* " />
@@ -295,21 +296,21 @@ function ClineCreditsClinePassErrorView(props: {
 					fg={props.defaultFg}
 					selectable
 					content={
-						showClinePass
+						canPurchase
 							? "You have run out of Cline credits. Add credits in the dashboard or purchase and switch to ClinePass to continue."
-							: "You have run out of Cline credits. Add credits in the dashboard to continue."
+							: "You have run out of Cline credits. Configure another provider with /settings to continue."
 					}
 				/>
-				<box flexDirection="row">
-					<text fg="gray">Purchase Credits: </text>
-					<text fg={linkColor} selectable>
-						<a href={CLINE_CREDITS_DASHBOARD_URL}>
-							{CLINE_CREDITS_DASHBOARD_URL}
-						</a>
-					</text>
-				</box>
-				{showClinePass && (
+				{canPurchase && (
 					<>
+						<box flexDirection="row">
+							<text fg="gray">Purchase Credits: </text>
+							<text fg={linkColor} selectable>
+								<a href={CLINE_CREDITS_DASHBOARD_URL}>
+									{CLINE_CREDITS_DASHBOARD_URL}
+								</a>
+							</text>
+						</box>
 						<box flexDirection="row">
 							<text fg="gray">Purchase ClinePass: </text>
 							<text fg={linkColor} selectable>

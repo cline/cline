@@ -446,4 +446,16 @@ describe("cloud agents gate", () => {
 		process.env.CLINE_CODE_CLOUD_AGENTS = "0";
 		expect(isCloudAgentsEnabled()).toBe(false);
 	});
+
+	it("is disabled by any Cline provider stage, even with the env override", async () => {
+		const { isCloudAgentsEnabled } = await import("./feature-flags");
+		mocks.getBooleanFlagEnabled.mockReturnValue(true);
+		process.env.CLINE_CODE_CLOUD_AGENTS = "1";
+		for (const stage of ["paused", "warning", "removed", "unknown"]) {
+			mocks.getCacheSnapshot.mockReturnValue({
+				flagsPayload: { featureFlags: { "code-cline-provider-stage": stage } },
+			});
+			expect(isCloudAgentsEnabled()).toBe(false);
+		}
+	});
 });

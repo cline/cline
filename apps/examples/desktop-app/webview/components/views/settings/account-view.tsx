@@ -194,7 +194,7 @@ async function switchActiveAccount(
 // ---------------------------------------------------------------------------
 
 export function AccountView() {
-	// Any stage pauses new sign-ups: existing accounts can only sign in.
+	// Any stage pauses new sign-ups, credit purchases, and new organizations.
 	const signUpPaused = Boolean(useFeatureFlags().clineProviderStage);
 	const [activeTab, setActiveTab] = useState<"overview" | "usage" | "billing">(
 		"overview",
@@ -790,20 +790,22 @@ export function AccountView() {
 													: "Credits Balance"}
 											</h3>
 										</div>
-										<button
-											type="button"
-											onClick={() =>
-												void openExternalUrl(
-													activeOrganization
-														? ORGANIZATION_CREDITS_URL
-														: USER_CREDITS_URL,
-												)
-											}
-											className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground transition-colors"
-										>
-											<Plus className="h-3.5 w-3.5" />
-											Credit
-										</button>
+										{!signUpPaused && (
+											<button
+												type="button"
+												onClick={() =>
+													void openExternalUrl(
+														activeOrganization
+															? ORGANIZATION_CREDITS_URL
+															: USER_CREDITS_URL,
+													)
+												}
+												className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground transition-colors"
+											>
+												<Plus className="h-3.5 w-3.5" />
+												Credit
+											</button>
+										)}
 									</div>
 									<div className="flex items-baseline gap-2">
 										<span className="text-3xl font-bold text-foreground">
@@ -828,16 +830,18 @@ export function AccountView() {
 											Organizations
 										</h3>
 									</div>
-									<button
-										type="button"
-										onClick={() =>
-											void openExternalUrl(CREATE_ORGANIZATION_URL)
-										}
-										className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground "
-									>
-										<Plus className="h-3.5 w-3.5" />
-										Create
-									</button>
+									{!signUpPaused && (
+										<button
+											type="button"
+											onClick={() =>
+												void openExternalUrl(CREATE_ORGANIZATION_URL)
+											}
+											className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground "
+										>
+											<Plus className="h-3.5 w-3.5" />
+											Create
+										</button>
+									)}
 								</div>
 								<div className="flex flex-col gap-2">
 									{renderAccountRow({

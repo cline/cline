@@ -318,9 +318,10 @@ export function isCloudAgentsEnabled(options?: {
 	logger?: BasicLogger;
 	telemetry?: ITelemetryService;
 }): boolean {
+	const service = getDesktopFeatureFlagsService(options);
+	// Any Cline provider stage stops new cloud sessions, overriding the env too.
+	if (buildFeatureFlagsSnapshot(service).clineProviderStage) return false;
 	const override = readCloudAgentsEnvOverride();
 	if (override !== undefined) return override;
-	return getDesktopFeatureFlagsService(options).getBooleanFlagEnabled(
-		FEATURE_FLAG_CODE_CLOUD_AGENTS,
-	);
+	return service.getBooleanFlagEnabled(FEATURE_FLAG_CODE_CLOUD_AGENTS);
 }
