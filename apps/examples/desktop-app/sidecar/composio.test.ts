@@ -24,10 +24,11 @@ vi.mock("./cline-auth", async () => ({
 	getClineAccountId: () => identity.accountId,
 }));
 
-const beta = vi.hoisted(() => ({ enabled: true }));
+const beta = vi.hoisted(() => ({ enabled: true, removed: false }));
 vi.mock("@cline/core", async () => ({
 	...(await vi.importActual<typeof import("@cline/core")>("@cline/core")),
 	isClineAccountFeatureEnabled: async () => beta.enabled,
+	isClineConnectorsEnabled: async () => beta.enabled && !beta.removed,
 }));
 
 const proxy = vi.hoisted(() => ({
@@ -111,6 +112,7 @@ function makeAvailable(connections: unknown[] = []): void {
 beforeEach(() => {
 	identity.accountId = "account-a";
 	beta.enabled = true;
+	beta.removed = false;
 	vi.clearAllMocks();
 	__resetComposioCachesForTesting();
 	// Sensible defaults; individual tests override.
@@ -418,6 +420,48 @@ describe("getComposioStatus", () => {
 		expect(
 			status.integrations.find((e) => e.toolkit === "googlecalendar")?.status,
 		).toBe("not_connected");
+	});
+
+	it("uninstalls every connector in the removed Cline provider stage", async () => {
+		const dir = useTempDataDir();
+		writeState(dir, {
+			toolkits: {
+				gmail: { connectedAccountId: "ca_gmail" },
+				github: { connectedAccountId: "ca_github" },
+			},
+		});
+		beta.removed = true;
+		const status = await getComposioStatus({ refresh: true });
+
+		expect(status).toEqual({ configured: false, integrations: [] });
+		expect(proxy.deleteConnection).toHaveBeenCalledWith(
+			"ca_gmail",
+			expect.objectContaining({ accountId: "account-a" }),
+		);
+		expect(proxy.deleteConnection).toHaveBeenCalledWith(
+			"ca_github",
+			expect.objectContaining({ accountId: "account-a" }),
+		);
+		expect(readStateFile(dir).toolkits).toEqual({});
+		await expect(connectComposioToolkit("gmail")).rejects.toThrow();
+		expect(proxy.initiateConnection).not.toHaveBeenCalled();
+	});
+
+	it("keeps a connector whose revocation failed in the removed stage and retries it", async () => {
+		const dir = useTempDataDir();
+		writeState(dir, {
+			toolkits: { gmail: { connectedAccountId: "ca_gmail" } },
+		});
+		beta.removed = true;
+		proxy.deleteConnection.mockRejectedValueOnce(new Error("offline"));
+		await getComposioStatus();
+		expect(readStateFile(dir).toolkits?.gmail?.connectedAccountId).toBe(
+			"ca_gmail",
+		);
+
+		await getComposioStatus();
+		expect(proxy.deleteConnection).toHaveBeenCalledTimes(2);
+		expect(readStateFile(dir).toolkits).toEqual({});
 	});
 
 	it("removes a locally-stored toolkit the proxy no longer lists (revoked remotely)", async () => {

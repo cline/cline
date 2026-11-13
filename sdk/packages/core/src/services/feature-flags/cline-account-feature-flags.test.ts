@@ -22,7 +22,10 @@ vi.mock("@cline/core/services/feature-flags/posthog", () => ({
 	},
 }));
 
-import { isClineAccountFeatureEnabled } from "./cline-account-feature-flags";
+import {
+	isClineAccountFeatureEnabled,
+	isClineConnectorsEnabled,
+} from "./cline-account-feature-flags";
 
 const flag = FeatureFlag.CLINE_COMPOSIO_BETA;
 
@@ -62,6 +65,25 @@ describe("Cline account beta flags", () => {
 			featureFlagPayloads: { [flag]: true },
 		});
 		expect(await isClineAccountFeatureEnabled(flag)).toBe(false);
+	});
+
+	it.each([
+		[undefined, true],
+		["paused", true],
+		["warning", true],
+		["removed", false],
+	])("allows connectors in the %s desktop provider stage: %s", async (stage, enabled) => {
+		mocks.getAllFlagsAndPayloads.mockResolvedValue({
+			featureFlags: { [flag]: true, "code-cline-provider-stage": stage },
+		});
+		expect(await isClineConnectorsEnabled()).toBe(enabled);
+	});
+
+	it("keeps connectors off without the beta even outside the removed stage", async () => {
+		mocks.getAllFlagsAndPayloads.mockResolvedValue({
+			featureFlags: { [flag]: false, "code-cline-provider-stage": "paused" },
+		});
+		expect(await isClineConnectorsEnabled()).toBe(false);
 	});
 
 	it("evaluates by account ID and shares concurrent evaluations", async () => {

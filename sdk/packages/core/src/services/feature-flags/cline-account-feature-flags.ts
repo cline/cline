@@ -1,4 +1,8 @@
-import type { FeatureFlag, FeatureFlagsContext } from "@cline/shared";
+import {
+	type FeatureFlag,
+	type FeatureFlagsContext,
+	FeatureFlag as SharedFeatureFlag,
+} from "@cline/shared";
 import { ProviderSettingsManager } from "../storage/provider-settings-manager";
 import { FeatureFlagsService } from "./FeatureFlagsService";
 
@@ -28,11 +32,27 @@ function getAccountId(): string | undefined {
 export async function isClineAccountFeatureEnabled(
 	flag: FeatureFlag,
 ): Promise<boolean> {
+	return (await readClineAccountFlags())?.[flag] === true;
+}
+
+/** Connectors need the beta grant and end in the desktop "removed" provider stage. */
+export async function isClineConnectorsEnabled(): Promise<boolean> {
+	const flags = await readClineAccountFlags();
+	return (
+		flags?.[SharedFeatureFlag.CLINE_COMPOSIO_BETA] === true &&
+		flags?.[SharedFeatureFlag.CODE_CLINE_PROVIDER_STAGE] !== "removed"
+	);
+}
+
+/** The persisted Cline account's flags, or undefined when unavailable. */
+async function readClineAccountFlags(): Promise<
+	Record<string, unknown> | undefined
+> {
 	const accountId = getAccountId();
 	const apiKey = process.env.TELEMETRY_SERVICE_API_KEY;
 	if (!accountId || !apiKey) {
 		current = undefined;
-		return false;
+		return undefined;
 	}
 	if (current?.accountId !== accountId || current.apiKey !== apiKey) {
 		current = {
@@ -74,14 +94,11 @@ export async function isClineAccountFeatureEnabled(
 			evaluation.pending = undefined;
 		});
 		await evaluation.pending;
-		return (
-			current === evaluation &&
-			getAccountId() === accountId &&
-			evaluation.service.getCacheSnapshot().flagsPayload?.featureFlags?.[
-				flag
-			] === true
-		);
+		if (current !== evaluation || getAccountId() !== accountId) {
+			return undefined;
+		}
+		return evaluation.service.getCacheSnapshot().flagsPayload?.featureFlags;
 	} catch {
-		return false;
+		return undefined;
 	}
 }

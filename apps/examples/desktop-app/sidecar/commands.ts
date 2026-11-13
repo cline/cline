@@ -2403,6 +2403,10 @@ export async function handleCommand(
 			logger: ctx.logger,
 			telemetry: ctx.telemetry,
 		});
+		if (snapshot.clineProviderStage?.stage === "removed") {
+			// The status check uninstalls saved connectors in this stage.
+			void getComposioStatus({ logger: ctx.logger }).catch(() => undefined);
+		}
 		return {
 			...snapshot,
 			cloudAgents: isCloudAgentsEnabled({
