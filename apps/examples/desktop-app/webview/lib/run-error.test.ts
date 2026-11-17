@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { formatRunError } from "./run-error";
+import {
+	CLINE_PASS_SUBSCRIBERS_ONLY_MESSAGE,
+	formatRunError,
+	withoutClinePassOffer,
+} from "./run-error";
 
 describe("formatRunError", () => {
 	it.each([
@@ -38,4 +42,21 @@ it("uses neutral guidance when restored errors have no auth metadata", () => {
 	expect(text).toContain("your provider's authentication method");
 	expect(text).not.toContain("Settings");
 	expect(formatRunError(text, "claude-code")).toBe(text);
+});
+
+describe("ClinePass offer once purchases stop", () => {
+	const sdkError =
+		"No access to ClinePass subscription models yet. Subscribe to ClinePass, the low cost open weights model coding plan: https://app.cline.bot/dashboard/subscription?personal=true";
+	it("keeps the subscribe text while purchases are open", () => {
+		expect(formatRunError(sdkError, "cline-pass")).toContain("Subscribe");
+	});
+	it("replaces it with no link once purchases stop", () => {
+		const text = formatRunError(sdkError, "cline-pass", undefined, false);
+		expect(text).toBe(CLINE_PASS_SUBSCRIBERS_ONLY_MESSAGE);
+		expect(text).not.toContain("http");
+		expect(withoutClinePassOffer(sdkError, false)).toBe(text);
+	});
+	it("leaves other errors unchanged", () => {
+		expect(withoutClinePassOffer("Unauthorized", false)).toBe("Unauthorized");
+	});
 });

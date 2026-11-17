@@ -129,6 +129,7 @@ function MessageMedia({
 // re-rendering (and re-running their Markdown pipeline) per flush.
 export const MessageBubble = memo(function MessageBubble({
 	agentRole,
+	canPurchase = true,
 	message,
 	runCount,
 	isStreaming = false,
@@ -184,6 +185,8 @@ export const MessageBubble = memo(function MessageBubble({
 	/** Pulls the bubble closer to the working rows (tool calls/run summary)
 	 * directly above it, which it answers. */
 	followsWorkingRows?: boolean;
+	/** False once the Cline provider stage stops purchases. */
+	canPurchase?: boolean;
 	/** Opens the page where the credentials of a failed turn's provider can
 	 * be fixed (Settings → Account for Cline, Settings → Providers otherwise). */
 	onFixCredentials?: (target: "account" | "models") => void;
@@ -208,6 +211,7 @@ export const MessageBubble = memo(function MessageBubble({
 		message.meta?.providerId,
 		message.meta?.providerAuth,
 		message.meta?.messageKind,
+		canPurchase,
 	);
 	const credentialAction =
 		isError &&

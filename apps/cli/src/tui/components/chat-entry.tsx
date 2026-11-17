@@ -7,6 +7,7 @@ import type React from "react";
 import { useEffect, useState } from "react";
 import "opentui-spinner/react";
 import {
+	CLI_CLINE_PASS_SUBSCRIBERS_ONLY_MESSAGE,
 	getClineOrgIndividualInferenceSubscriptionMessage,
 	getClinePassLimitDetailMessage,
 	getCliSubscriptionUrl,
@@ -347,11 +348,12 @@ function ClinePassSubscriptionErrorView(props: {
 	theme: ResolvedTheme;
 }) {
 	const subscriptionUrl = getCliSubscriptionUrl();
+	const { canPurchase } = getClineProviderCapabilities();
 	const [planFeatures, setPlanFeatures] = useState<string[]>([]);
 	const planAccent = props.theme.accents.plan;
 
 	useEffect(() => {
-		if (!props.loadIndividualSubscriptionPlans) {
+		if (!canPurchase || !props.loadIndividualSubscriptionPlans) {
 			return;
 		}
 		let isMounted = true;
@@ -369,7 +371,7 @@ function ClinePassSubscriptionErrorView(props: {
 		return () => {
 			isMounted = false;
 		};
-	}, [props.loadIndividualSubscriptionPlans]);
+	}, [canPurchase, props.loadIndividualSubscriptionPlans]);
 
 	return (
 		<box flexDirection="row">
@@ -385,7 +387,11 @@ function ClinePassSubscriptionErrorView(props: {
 				<text
 					fg={props.defaultFg}
 					selectable
-					content="No access to ClinePass subscription models yet. Subscribe to ClinePass, the low cost open weights model coding plan."
+					content={
+						canPurchase
+							? "No access to ClinePass subscription models yet. Subscribe to ClinePass, the low cost open weights model coding plan."
+							: CLI_CLINE_PASS_SUBSCRIBERS_ONLY_MESSAGE
+					}
 				/>
 				{planFeatures.length > 0 && (
 					<box flexDirection="column" marginTop={1}>
@@ -398,18 +404,22 @@ function ClinePassSubscriptionErrorView(props: {
 						))}
 					</box>
 				)}
-				<box flexDirection="row">
-					<text fg="gray">Subscribe: </text>
-					<text fg={props.theme.accents.act} selectable>
-						<a href={subscriptionUrl}>Open subscription page</a>
-					</text>
-				</box>
-				<box flexDirection="row">
-					<text fg="gray">URL: </text>
-					<text fg={props.theme.accents.act} selectable>
-						<a href={subscriptionUrl}>{subscriptionUrl}</a>
-					</text>
-				</box>
+				{canPurchase && (
+					<>
+						<box flexDirection="row">
+							<text fg="gray">Subscribe: </text>
+							<text fg={props.theme.accents.act} selectable>
+								<a href={subscriptionUrl}>Open subscription page</a>
+							</text>
+						</box>
+						<box flexDirection="row">
+							<text fg="gray">URL: </text>
+							<text fg={props.theme.accents.act} selectable>
+								<a href={subscriptionUrl}>{subscriptionUrl}</a>
+							</text>
+						</box>
+					</>
+				)}
 			</box>
 		</box>
 	);

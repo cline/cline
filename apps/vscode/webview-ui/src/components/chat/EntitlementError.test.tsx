@@ -6,8 +6,14 @@ const mockAuth: { clineUser: { appBaseUrl?: string } | null } = {
 	clineUser: null,
 }
 
+const mockCapabilities = { canPurchase: true }
+
 vi.mock("@/context/ClineAuthContext", () => ({
 	useClineAuth: () => mockAuth,
+}))
+
+vi.mock("@/hooks/useClineProviderCapabilities", () => ({
+	useClineProviderCapabilities: () => mockCapabilities,
 }))
 
 const getSubscribeHref = () => screen.getByRole("link", { name: /get clinepass/i }).getAttribute("href")
@@ -17,6 +23,19 @@ describe("EntitlementError", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
 		mockAuth.clineUser = null
+		mockCapabilities.canPurchase = true
+	})
+
+	it("offers no subscription once purchases stop", () => {
+		mockCapabilities.canPurchase = false
+		mockAuth.clineUser = { appBaseUrl: "https://app.cline.bot" }
+		const detail = "No access to ClinePass subscription models yet. Subscribe to ClinePass: https://app.cline.bot/x"
+		render(<EntitlementError message={detail} />)
+		expect(querySubscribeLink()).toBeNull()
+		expect(screen.queryByText(detail)).toBeNull()
+		expect(screen.queryByText(/subscribe to clinepass/i)).toBeNull()
+		expect(screen.getByText(/only available to existing subscribers/)).toBeInTheDocument()
+		expect(screen.getByText("Retry Request")).toBeInTheDocument()
 	})
 
 	it("shows friendly copy with the backend detail as muted support text", () => {

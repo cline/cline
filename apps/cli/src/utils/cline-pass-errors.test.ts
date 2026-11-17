@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	CLI_CLINE_PASS_SUBSCRIBERS_ONLY_MESSAGE,
 	formatCliErrorMessage,
 	getCliClineFreeModelLimitMessage,
 	getCliClinePassLimitMessage,
@@ -12,6 +13,7 @@ import {
 	isClinePassLimitErrorMessage,
 	isClinePassSubscriptionError,
 } from "./cline-pass-errors";
+import { clineProviderCapabilities } from "./cline-provider-stage";
 
 describe("cline-pass-errors", () => {
 	it("recognizes both raw and formatted ClinePass subscription messages", () => {
@@ -28,6 +30,16 @@ describe("cline-pass-errors", () => {
 		expect(isClinePassSubscriptionError(formatted)).toBe(true);
 		expect(formatCliErrorMessage(new Error(sdkFormatted))).toBe(formatted);
 		expect(formatCliErrorMessage(new Error(formatted))).toBe(formatted);
+	});
+
+	it("offers no ClinePass subscription once purchases stop", () => {
+		const message = getCliNotSubscribedMessage(
+			clineProviderCapabilities({ stage: "paused" }),
+		);
+		expect(message).toBe(CLI_CLINE_PASS_SUBSCRIBERS_ONLY_MESSAGE);
+		expect(message.toLowerCase()).not.toContain("subscribe to clinepass");
+		expect(message).not.toContain("http");
+		expect(isClinePassSubscriptionError(message)).toBe(true);
 	});
 
 	it("recognizes and formats organization account individual subscription errors", () => {
