@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAccount } from "@/contexts/account-context";
+import { useFeatureFlags } from "@/hooks/use-feature-flags";
 import { useOAuthUserCode } from "@/hooks/use-oauth-user-code";
 import { fetchComposioToolkitCatalog } from "@/lib/composio";
 import {
@@ -756,6 +757,7 @@ function ConnectorsUnavailable({
 	refreshing: boolean;
 }) {
 	const { user, accountReady, refreshAccount } = useAccount();
+	const { canSignUp } = useFeatureFlags().capabilities;
 	const [signingIn, setSigningIn] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const deviceUserCode = useOAuthUserCode(signingIn);
@@ -838,15 +840,17 @@ function ConnectorsUnavailable({
 							)}
 							{signingIn ? "Waiting for browser…" : "Sign in"}
 						</Button>
-						<Button
-							onClick={() => void openExternalUrl(CREATE_ACCOUNT_URL)}
-							size="sm"
-							type="button"
-							variant="outline"
-						>
-							Create account
-							<ExternalLink className="size-4" />
-						</Button>
+						{canSignUp && (
+							<Button
+								onClick={() => void openExternalUrl(CREATE_ACCOUNT_URL)}
+								size="sm"
+								type="button"
+								variant="outline"
+							>
+								Create account
+								<ExternalLink className="size-4" />
+							</Button>
+						)}
 					</div>
 				)}
 				{signingIn && deviceUserCode ? (
