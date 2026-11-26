@@ -239,6 +239,30 @@ if (!dryRun) {
 	await verifyPublishedDependencies(hostSdkDependencies);
 }
 
+// Every platform binary embeds third-party code and the Bun runtime; never publish one without its notices.
+for (const name of Object.keys(binaries)) {
+	const notices = join(
+		cliDir,
+		"dist",
+		name.replace("@cline/", ""),
+		"THIRD_PARTY_NOTICES.txt",
+	);
+	if (!existsSync(notices)) {
+		console.error(
+			`${name} has no THIRD_PARTY_NOTICES.txt; rebuild it with script/build.ts before publishing.`,
+		);
+		process.exit(1);
+	}
+}
+
+const wrapperNotices = join(cliDir, "dist", "THIRD_PARTY_NOTICES.txt");
+if (!existsSync(wrapperNotices)) {
+	console.error(
+		"dist/THIRD_PARTY_NOTICES.txt is missing; rebuild with script/build.ts before publishing.",
+	);
+	process.exit(1);
+}
+
 // Step 1: Publish platform-specific packages (in parallel)
 console.log("\nPublishing platform packages...");
 const platformTasks = Object.keys(binaries)
@@ -271,6 +295,9 @@ const licenseFrom = join(cliDir, "../../LICENSE");
 if (existsSync(licenseFrom)) {
 	await $`cp ${licenseFrom} ${join(mainPkgDir, "LICENSE")}`;
 }
+
+// One notices file for every platform binary, including the copy postinstall caches in bin/.cline.
+await $`cp ${wrapperNotices} ${join(mainPkgDir, "THIRD_PARTY_NOTICES.txt")}`;
 
 // Copy README.md so the npm registry listing has the same landing page
 // as the repo. The published wrapper package is generated fresh in

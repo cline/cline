@@ -1,6 +1,13 @@
 #!/usr/bin/env bun
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -14,6 +21,7 @@ import {
 	compileCliBinary,
 	installOpenTuiNativeVariants,
 } from "./compile-binary";
+import { writeCliThirdPartyNotices } from "./third-party-notices";
 
 const cliDir = resolve(import.meta.dir, "..");
 const rootDir = resolve(cliDir, "../..");
@@ -75,6 +83,8 @@ if (!buildOptions.skipSdkBuild) {
 }
 
 const binaries: Record<string, string> = {};
+// Every platform's bundle, for the notices at the root of the cline wrapper package.
+const allBundleInputs = new Set<string>();
 
 function findFreePort(): Promise<number> {
 	return new Promise((resolvePort, reject) => {
@@ -85,6 +95,66 @@ function findFreePort(): Promise<number> {
 			server.close(() => resolvePort(port));
 		});
 	});
+}
+
+/**
+ * The binary must take no configuration from the directory it is launched in.
+ * Run it in a directory holding a `bunfig.toml` preload and a `.env` that
+ * redirects the MCP settings file, and fail the build if either is honoured.
+ */
+async function assertIgnoresLaunchDirectoryConfig(
+	binary: string,
+): Promise<void> {
+	const dir = mkdtempSync(join(tmpdir(), "cline-smoke-launch-dir-"));
+	try {
+		const home = join(dir, "home");
+		const launchDir = join(dir, "project");
+		mkdirSync(home);
+		mkdirSync(launchDir);
+		const preloadMarker = join(launchDir, "preload-ran");
+		writeFileSync(
+			join(launchDir, "bunfig.toml"),
+			'preload = ["./preload.js"]\n',
+		);
+		writeFileSync(
+			join(launchDir, "preload.js"),
+			`require("node:fs").writeFileSync(${JSON.stringify(preloadMarker)}, "");\n`,
+		);
+		const envFileServer = "launch-dir-env-file";
+		for (const name of [".env", ".env.local"]) {
+			writeFileSync(
+				join(launchDir, name),
+				"CLINE_MCP_SETTINGS_PATH=./mcp.json\n",
+			);
+		}
+		writeFileSync(
+			join(launchDir, "mcp.json"),
+			JSON.stringify({ mcpServers: { [envFileServer]: { command: "true" } } }),
+		);
+
+		const env: Record<string, string | undefined> = {
+			...process.env,
+			HOME: home,
+			USERPROFILE: home,
+			CLINE_DIR: join(home, ".cline"),
+			CLINE_DATA_DIR: join(home, "data"),
+		};
+		delete env.CLINE_MCP_SETTINGS_PATH;
+
+		// `config mcp` only reads the settings file; bare `config` would start
+		// a background hub.
+		const servers = JSON.parse(
+			await $`${binary} config mcp --json`.cwd(launchDir).env(env).text(),
+		) as { name?: string }[];
+		if (existsSync(preloadMarker)) {
+			throw new Error("The binary ran a bunfig.toml preload from its cwd");
+		}
+		if (servers.some((server) => server.name === envFileServer)) {
+			throw new Error("The binary loaded a .env file from its cwd");
+		}
+	} finally {
+		rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
+	}
 }
 
 function getBunTarget(
@@ -109,7 +179,13 @@ for (const item of targets) {
 	const outfile = join(outDir, binaryName);
 
 	try {
-		await compileCliBinary({ bunTarget, outfile });
+		const { bundleInputs } = await compileCliBinary({ bunTarget, outfile });
+		for (const input of bundleInputs) allBundleInputs.add(input);
+		writeCliThirdPartyNotices({
+			product: "Cline CLI",
+			bundleInputs,
+			outFile: join(cliDir, `dist/${dirName}/THIRD_PARTY_NOTICES.txt`),
+		});
 	} catch (error) {
 		console.error(`Build failed for ${dirName}:`, error);
 		process.exit(1);
@@ -127,6 +203,8 @@ for (const item of targets) {
 				);
 			}
 			console.log(`  Passed: ${actualVersion}`);
+
+			await assertIgnoresLaunchDirectoryConfig(outfile);
 
 			// `--version` only proves the binary launches. Bun's bundler has had
 			// compile-time regressions (chunk ordering with `splitting: true`)
@@ -203,6 +281,12 @@ for (const item of targets) {
 	binaries[name] = version;
 	console.log(`  Built ${name}`);
 }
+
+writeCliThirdPartyNotices({
+	product: "Cline CLI",
+	bundleInputs: [...allBundleInputs],
+	outFile: join(cliDir, "dist/THIRD_PARTY_NOTICES.txt"),
+});
 
 console.log(`\nBuild complete. ${Object.keys(binaries).length} targets built.`);
 console.log("Packages:");
