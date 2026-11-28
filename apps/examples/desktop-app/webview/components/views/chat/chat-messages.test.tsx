@@ -1511,6 +1511,51 @@ describe("ChatMessages follow-up questions", () => {
 
 		expect(onAnswerAskQuestion).toHaveBeenCalledWith("request-1", "Continue");
 	});
+
+	it("reports a typed draft before the answer is submitted", async () => {
+		const onAnswerAskQuestion = vi.fn();
+		const onAskQuestionActivity = vi.fn();
+		await renderMessages(
+			[
+				{
+					content: "Help me choose",
+					createdAt: 1,
+					id: "user-1",
+					role: "user",
+					sessionId: "session-1",
+				},
+			],
+			{
+				onAnswerAskQuestion,
+				onAskQuestionActivity,
+				pendingAskQuestions: [
+					{
+						createdAt: "2026-07-31T00:00:00.000Z",
+						options: ["Continue", "Stop"],
+						question: "Continue this task?",
+						requestId: "request-1",
+						sessionId: "session-1",
+					},
+				],
+			},
+		);
+
+		const input = container.querySelector<HTMLInputElement>(
+			".cline-ui-agent-ask-question__custom",
+		);
+		await act(async () => {
+			if (!input) return;
+			const setValue = Object.getOwnPropertyDescriptor(
+				HTMLInputElement.prototype,
+				"value",
+			)?.set;
+			setValue?.call(input, "Still writing");
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+
+		expect(onAskQuestionActivity).toHaveBeenCalledWith("request-1");
+		expect(onAnswerAskQuestion).not.toHaveBeenCalled();
+	});
 });
 
 describe("ChatMessages image attachments", () => {

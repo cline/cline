@@ -122,6 +122,7 @@ import {
 	getEnvironmentContext,
 	getEnvironmentContexts,
 	getRuntimeBinding,
+	noteSidecarAskQuestionActivity,
 	resolveSidecarAskQuestion,
 	sendEventToClient,
 } from "./context";
@@ -2512,6 +2513,14 @@ export async function handleCommand(
 		}
 		broadcastEvent(ctx, "ask_question_answered", { requestId });
 		return true;
+	}
+	if (command === "note_ask_question_activity") {
+		const requestId = String(args?.requestId ?? "").trim();
+		if (!requestId) {
+			throw new Error("requestId is required");
+		}
+		// Typing must not fail the composer when the prompt already closed.
+		return noteSidecarAskQuestionActivity(ctx, requestId);
 	}
 
 	// ── Session discovery ─────────────────────────────────────────────
