@@ -168,7 +168,7 @@ describe("resolveProviderRequestHeaders", () => {
 					config: { "x-config": "config" },
 				},
 			}),
-		).toEqual({ "x-config": "config" });
+		).toEqual({ "User-Agent": "Cline/0.2.0", "x-config": "config" });
 
 		expect(
 			resolveProviderRequestHeaders({
@@ -182,7 +182,43 @@ describe("resolveProviderRequestHeaders", () => {
 					session: { "x-session": "session" },
 				},
 			}),
-		).toEqual({ "x-session": "session" });
+		).toEqual({ "User-Agent": "Cline/0.2.0", "x-session": "session" });
+	});
+
+	it("identifies Cline to every other provider by the client version", () => {
+		for (const providerId of ["openai-compatible", "bedrock", "vertex"]) {
+			expect(
+				resolveProviderRequestHeaders({
+					providerId,
+					defaultSource: "cli",
+					coreVersion: "0.2.0",
+					client: { version: "3.0.76" },
+				}),
+			).toEqual({ "User-Agent": "Cline/3.0.76" });
+		}
+
+		expect(
+			resolveProviderRequestHeaders({
+				providerId: "openai-compatible",
+				defaultSource: "cli",
+				coreVersion: "0.2.0",
+				client: { version: "  " },
+			}),
+		).toEqual({ "User-Agent": "Cline/0.2.0" });
+	});
+
+	it("keeps a user configured User-Agent in any letter case", () => {
+		for (const name of ["User-Agent", "user-agent", "USER-AGENT"]) {
+			expect(
+				resolveProviderRequestHeaders({
+					providerId: "openai-compatible",
+					defaultSource: "cli",
+					coreVersion: "0.2.0",
+					client: { version: "3.0.76" },
+					headers: { config: { [name]: "my-proxy/1.0" } },
+				}),
+			).toEqual({ [name]: "my-proxy/1.0" });
+		}
 	});
 
 	it("identifies Go conversations and the client while preserving custom headers", () => {

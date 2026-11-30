@@ -166,7 +166,7 @@ describe("buildSdkProviderConfig", () => {
 		})
 	})
 
-	it("does not attach Cline surface headers to other providers, but keeps their stored headers", () => {
+	it("sends only the Cline User-Agent to other providers, alongside their stored headers", () => {
 		mocks.providerSettingsManager.getProviderSettings.mockReturnValue({
 			provider: "anthropic",
 			apiKey: "sk-ant",
@@ -181,7 +181,10 @@ describe("buildSdkProviderConfig", () => {
 			"act",
 		)
 
-		expect(providerConfig.headers).toEqual({ "x-custom": "kept" })
+		expect(providerConfig.headers).toEqual({
+			"User-Agent": `Cline/${extensionVersion}`,
+			"x-custom": "kept",
+		})
 	})
 
 	it("omits timeoutMs for Ollama when no explicit timeout is configured", () => {

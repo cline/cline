@@ -145,6 +145,17 @@ function buildOpenAICodexRequestHeaders(
 	};
 }
 
+function resolveClineUserAgent(
+	input: ResolveProviderRequestHeadersInput,
+): string {
+	return `Cline/${trimNonEmpty(input.client?.version) ?? input.coreVersion}`;
+}
+
+function hasHeader(headers: Record<string, string>, name: string): boolean {
+	const target = name.toLowerCase();
+	return Object.keys(headers).some((key) => key.toLowerCase() === target);
+}
+
 function resolveRequiredProviderHeaders(
 	input: ResolveProviderRequestHeadersInput,
 ): Record<string, string> | undefined {
@@ -152,7 +163,7 @@ function resolveRequiredProviderHeaders(
 		const sessionId = trimNonEmpty(input.sessionId);
 		return {
 			...(sessionId ? { "x-opencode-session": sessionId } : {}),
-			"User-Agent": `Cline/${trimNonEmpty(input.client?.version) ?? input.coreVersion}`,
+			"User-Agent": resolveClineUserAgent(input),
 		};
 	}
 	return (
@@ -178,6 +189,8 @@ export function resolveProviderRequestHeaders(
 			...requiredHeaders,
 		};
 	}
-	const headers = resolveDefaultProviderHeaders(input.headers);
-	return headers ? { ...headers } : undefined;
+	const headers = resolveDefaultProviderHeaders(input.headers) ?? {};
+	return hasHeader(headers, "User-Agent")
+		? { ...headers }
+		: { "User-Agent": resolveClineUserAgent(input), ...headers };
 }
