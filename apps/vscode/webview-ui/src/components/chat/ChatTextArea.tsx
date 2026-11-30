@@ -1540,6 +1540,7 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 							}
 							textAreaRef.current = el
 						}}
+						spellCheck={false}
 						style={{
 							width: "100%",
 							boxSizing: "border-box",
