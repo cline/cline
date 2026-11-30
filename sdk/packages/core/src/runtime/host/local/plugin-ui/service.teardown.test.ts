@@ -5,6 +5,7 @@ import {
 	createHarness,
 	deferred,
 	PLUGIN,
+	readyState,
 	SLOT,
 	skip,
 } from "./service.fixtures";
@@ -411,5 +412,45 @@ describe("PluginUiService", () => {
 			epoch: restarted.epoch,
 		});
 		expect(harness.store.owner("s1", SLOT)).toBe(PLUGIN);
+	});
+
+	it("answers actions a same-id restart overtook with the replacement's state and no epoch", async () => {
+		const harness = createHarness();
+		const used = deferred<PluginUiActionReply>();
+		const old = harness.start("s1", {
+			onAction: (action) =>
+				action.verb === "use" ? used.promise : { outcome: "ok" },
+		});
+		const running = harness.invoke("s1", {
+			verb: "use",
+			input: "key",
+			revision: "r1",
+			itemId: "fix",
+		});
+		const queued = harness.invoke("s1", skip);
+		await vi.advanceTimersByTimeAsync(0);
+
+		const restarted = harness.start("s1");
+		harness.service.record("s1", restarted.epoch, {
+			plugin: PLUGIN,
+			slot: SLOT,
+			state: readyState("r2"),
+		});
+		used.resolve({ outcome: "ok" });
+		await vi.advanceTimersByTimeAsync(0);
+
+		const replacement = expect.objectContaining({
+			epoch: restarted.epoch,
+			state: expect.objectContaining({ revision: "r2" }),
+		});
+		expect(await running).toEqual({ outcome: "ok", state: replacement });
+		expect(await queued).toEqual({
+			outcome: "unavailable",
+			state: replacement,
+		});
+		expect(old.onAction.mock.calls.map(([action]) => action.verb)).toEqual([
+			"use",
+		]);
+		expect(restarted.onAction).not.toHaveBeenCalled();
 	});
 });

@@ -279,7 +279,9 @@ export class PluginUiService implements PluginUiHostApi {
 		const { deadline, system } = options;
 		if (deadline?.expired) return undefined;
 		if (!this.mayProceed(chain, sessionId, options)) {
-			return system ? undefined : { outcome: "unavailable" };
+			return system
+				? undefined
+				: this.reply(sessionId, slot, { outcome: "unavailable" }, chain);
 		}
 		const logger = session.config.logger ?? this.options.logger;
 		try {
@@ -300,7 +302,9 @@ export class PluginUiService implements PluginUiHostApi {
 		}
 		if (deadline?.expired) return undefined;
 		if (!this.mayProceed(chain, sessionId, options)) {
-			return system ? undefined : { outcome: "unavailable" };
+			return system
+				? undefined
+				: this.reply(sessionId, slot, { outcome: "unavailable" }, chain);
 		}
 		try {
 			const handler = resolveSlotHandler(
@@ -415,10 +419,13 @@ export class PluginUiService implements PluginUiHostApi {
 	}
 
 	/**
-	 * Adds the slot's current envelope and the session's epoch while the
-	 * session is resident and the chain the reply belongs to is still its
-	 * open chain. Before residency the store holds setup state back from
-	 * every renderer, so a reply must not leak it either.
+	 * Adds the slot's current envelope while the session is resident with an
+	 * open chain, and the session's epoch when the reply belongs to that
+	 * chain. A reply a same-id restart overtook still carries what the
+	 * replacement shows, so a renderer does not read it as an empty slot, but
+	 * not an epoch its action never reached. Before residency the store holds
+	 * setup state back from every renderer, so a reply must not leak it
+	 * either.
 	 */
 	private reply(
 		sessionId: string,
@@ -426,16 +433,22 @@ export class PluginUiService implements PluginUiHostApi {
 		result: PluginUiInvokeResult,
 		chain = this.chains.get(sessionId),
 	): PluginUiInvokeResult {
+		const open = this.chains.get(sessionId);
 		if (
 			!chain ||
-			chain.closing ||
-			!this.isCurrent(chain, sessionId) ||
+			!open ||
+			open.closing ||
+			!this.isCurrent(open, sessionId) ||
 			!this.options.sessions(sessionId)
 		) {
 			return result;
 		}
 		const state = slot ? this.store.current(sessionId, slot) : undefined;
-		return { ...result, ...(state ? { state } : {}), epoch: chain.epoch };
+		return {
+			...result,
+			...(state ? { state } : {}),
+			...(chain === open ? { epoch: open.epoch } : {}),
+		};
 	}
 
 	private loggerFor(sessionId: string): BasicLogger | undefined {

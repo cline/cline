@@ -244,6 +244,20 @@ describe("skip and refresh", () => {
 		]);
 	});
 
+	it("keeps a restarted session's tray when a reply its restart overtook brings that envelope", () => {
+		const restarted = envelope(nextSet, 1, { epoch: EPOCH + 1 });
+		const local = readyOnScreen(
+			stateEvent(restarted),
+			reply({ outcome: "unavailable", state: restarted }),
+		);
+
+		expect(local.envelope).toEqual(restarted);
+		expect(readyView(local).rows.map((row) => row.item.id)).toEqual([
+			"commit",
+			"reply-review",
+		]);
+	});
+
 	it("shows a loading set while every row is pending a skip", () => {
 		const local = readyOnScreen(
 			...readyThree.items.map(

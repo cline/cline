@@ -729,7 +729,10 @@ the viewer (`"local"` unless `viewerId` is passed) and replies
 
 `state` is the slot's envelope after the action, and `epoch` the session's
 current epoch; both are present only while the session is resident and not
-closing. Renderers send `{ verb: "attach", surface }` whenever they bind and
+closing. An action a same-id restart overtook is answered with the
+replacement's `state` and no `epoch`, so a renderer keeps the newer set and
+does not count an attach the replacement never saw. Renderers send
+`{ verb: "attach", surface }` whenever they bind and
 `{ verb: "detach" }` when they unbind. Session teardown queues a `detach` for
 every remaining viewer, counting `viewers` down to 0, and waits up to 2 s for
 them and the action in flight. Detaches still queued behind a slower handler

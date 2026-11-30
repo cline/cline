@@ -170,7 +170,12 @@ export interface PluginUiInvokeResult<S extends PluginUiSlot = PluginUiSlot> {
 	reason?: "stale" | "unsendable";
 	/** The slot's current envelope after the action (pending pushes flushed first). Renderers apply it whatever the outcome. */
 	state?: PluginUiStateEnvelope<S>;
-	/** The session's current epoch, on every reply for a resident session whose chain is not closing, whatever the outcome. */
+	/**
+	 * The session's current epoch, on every reply for a resident session whose
+	 * chain is not closing, whatever the outcome. Left out when a same-id
+	 * restart replaced the session the action was sent to; `state` is then
+	 * the replacement's.
+	 */
 	epoch?: number;
 }
 
