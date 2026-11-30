@@ -155,14 +155,13 @@ export async function runCli(): Promise<void> {
 	const cliArgs = process.argv.slice(2);
 	const isFullTTY =
 		process.stdin.isTTY === true && process.stdout.isTTY === true;
-	// Ask before loading anything from a folder the user has not trusted yet.
-	// Only when someone is there to answer: piped and CI runs proceed.
+	// Checked before loading anything from the folder Cline starts in.
 	const confirmWorkspaceTrust = async (cwd?: string): Promise<boolean> => {
-		if (!isFullTTY) {
-			return true;
-		}
 		const { ensureWorkspaceTrusted } = await import("./utils/workspace-trust");
-		return ensureWorkspaceTrusted(resolveWorkspaceRoot(cwd ?? process.cwd()));
+		return ensureWorkspaceTrusted(
+			resolveWorkspaceRoot(cwd ?? process.cwd()),
+			isFullTTY,
+		);
 	};
 	const configDir = resolveConfigDirArg(cliArgs);
 	const { setClineDir, setHomeDir } = await import("@cline/shared/storage");
