@@ -77,6 +77,7 @@ type HistoryListContentProps = HistoryListActions & {
 	footerText?: string;
 	title?: string;
 	loadRows?: boolean;
+	limit?: number;
 	refreshRows?: () => Promise<SessionHistoryRecord[]>;
 	refreshIntervalMs?: number;
 	registerKeyHandler?: (
@@ -94,6 +95,7 @@ function HistoryListContent({
 	footerText,
 	title = "Session History",
 	loadRows = false,
+	limit,
 	refreshRows,
 	refreshIntervalMs = DEFAULT_REFRESH_INTERVAL_MS,
 	registerKeyHandler,
@@ -119,9 +121,9 @@ function HistoryListContent({
 	};
 
 	useEffect(() => {
-		const loadInitialRows = () => listSessions(50, { hydrate: true });
+		const loadInitialRows = () => listSessions(limit, { hydrate: true });
 		const loadRefreshRows =
-			refreshRows ?? (() => listSessions(50, { hydrate: false }));
+			refreshRows ?? (() => listSessions(limit, { hydrate: false }));
 		let disposed = false;
 		let refreshInFlight = false;
 		let interval: ReturnType<typeof setInterval> | undefined;
@@ -185,7 +187,7 @@ function HistoryListContent({
 				clearInterval(interval);
 			}
 		};
-	}, [initialRows, loadRows, refreshIntervalMs, refreshRows]);
+	}, [initialRows, loadRows, limit, refreshIntervalMs, refreshRows]);
 
 	const safeSelected = Math.min(selected, Math.max(0, rows.length - 1));
 	const titleMaxLen = Math.max(20, width - 44);
@@ -501,9 +503,9 @@ function HistoryListContent({
 
 export function HistoryDialogContent(
 	props: ChoiceContext<string> &
-		Pick<HistoryListActions, "onExport" | "onDelete">,
+		Pick<HistoryListActions, "onExport" | "onDelete"> & { limit?: number },
 ) {
-	const { resolve, dismiss, dialogId, onExport, onDelete } = props;
+	const { resolve, dismiss, dialogId, onExport, onDelete, limit } = props;
 	const [keyHandler, setKeyHandler] = useState<
 		((key: HistoryKeyEvent | undefined) => void) | undefined
 	>();
@@ -519,6 +521,7 @@ export function HistoryDialogContent(
 	return (
 		<HistoryListContent
 			loadRows
+			limit={limit}
 			onResolve={resolve}
 			onDismiss={dismiss}
 			onExport={onExport}

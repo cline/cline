@@ -47,9 +47,25 @@ describe("registerHistoryCommand", () => {
 		await program.parseAsync(["history"], { from: "user" });
 
 		expect(setStartupTarget).toHaveBeenCalledOnce();
-		expect(setStartupTarget).toHaveBeenCalledWith("history");
+		expect(setStartupTarget).toHaveBeenCalledWith({
+			kind: "history",
+			limit: 50,
+		});
 		expect(historyMocks.runHistoryList).not.toHaveBeenCalled();
 		expect(setExitCode).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["1", 1],
+		["0", 0],
+		["invalid", undefined],
+	])("passes limit %s to the interactive history picker", async (value, limit) => {
+		const { program, setStartupTarget } = createHarness(true);
+
+		await program.parseAsync(["history", "--limit", value], { from: "user" });
+
+		expect(setStartupTarget).toHaveBeenCalledWith({ kind: "history", limit });
+		expect(historyMocks.runHistoryList).not.toHaveBeenCalled();
 	});
 
 	it("keeps explicit JSON output non-interactive even when a TTY is attached", async () => {

@@ -856,7 +856,10 @@ export async function runInteractive(
 		},
 	});
 
-	if (!loadDeferredInitialMessages && options?.startupTarget !== "history") {
+	if (
+		!loadDeferredInitialMessages &&
+		options?.startupTarget?.kind !== "history"
+	) {
 		setTimeout(() => {
 			void sessionRuntime.ensureReady().catch((error) => {
 				if (sessionRuntime.isShutdownRequested() || startupErrorReported) {

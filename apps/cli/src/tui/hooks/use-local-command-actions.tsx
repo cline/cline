@@ -59,63 +59,67 @@ export function useLocalCommandActions(input: {
 		onExit,
 	} = input;
 
-	const openHistory = useCallback(async () => {
-		const sessionId = await dialog.choice<string>({
-			size: "large",
-			style: { maxHeight: termHeight - 2 },
-			content: (ctx: ChoiceContext<string>) => (
-				<HistoryDialogContent
-					{...ctx}
-					onExport={onExportHistorySession}
-					onDelete={onDeleteHistorySession}
-				/>
-			),
-		});
-		if (sessionId) {
-			try {
-				await withLoadingDialog(dialog, "Loading session...", async () => {
-					const result = await onResumeSession(sessionId);
-					const { messages } = result;
-					const entries = hydrateSessionMessages(messages);
-					if (entries.length === 0) {
-						session.appendEntry({
-							kind: "error",
-							text: `Session ${sessionId} has no messages to resume.`,
-						});
-					} else {
-						session.clearEntries();
-						// replaceEntries rather than appendEntry: appendEntry
-						// stamps unstamped entries with the CURRENT mode, which
-						// would lock hydrated history to the resume-time accent.
-						session.replaceEntries(entries);
-						if (typeof result.currentContextSize === "number") {
-							session.setLastTotalTokens(result.currentContextSize);
+	const openHistory = useCallback(
+		async (limit?: number) => {
+			const sessionId = await dialog.choice<string>({
+				size: "large",
+				style: { maxHeight: termHeight - 2 },
+				content: (ctx: ChoiceContext<string>) => (
+					<HistoryDialogContent
+						{...ctx}
+						limit={limit}
+						onExport={onExportHistorySession}
+						onDelete={onDeleteHistorySession}
+					/>
+				),
+			});
+			if (sessionId) {
+				try {
+					await withLoadingDialog(dialog, "Loading session...", async () => {
+						const result = await onResumeSession(sessionId);
+						const { messages } = result;
+						const entries = hydrateSessionMessages(messages);
+						if (entries.length === 0) {
+							session.appendEntry({
+								kind: "error",
+								text: `Session ${sessionId} has no messages to resume.`,
+							});
+						} else {
+							session.clearEntries();
+							// replaceEntries rather than appendEntry: appendEntry
+							// stamps unstamped entries with the CURRENT mode, which
+							// would lock hydrated history to the resume-time accent.
+							session.replaceEntries(entries);
+							if (typeof result.currentContextSize === "number") {
+								session.setLastTotalTokens(result.currentContextSize);
+							}
+							if (typeof result.totalCost === "number") {
+								session.setLastTotalCost(result.totalCost);
+							}
+							session.setHasSubmitted(true);
+							setAppView("chat");
 						}
-						if (typeof result.totalCost === "number") {
-							session.setLastTotalCost(result.totalCost);
-						}
-						session.setHasSubmitted(true);
-						setAppView("chat");
-					}
-				});
-			} catch (error) {
-				session.appendEntry({
-					kind: "error",
-					text: `Failed to resume session: ${error instanceof Error ? error.message : String(error)}`,
-				});
+					});
+				} catch (error) {
+					session.appendEntry({
+						kind: "error",
+						text: `Failed to resume session: ${error instanceof Error ? error.message : String(error)}`,
+					});
+				}
 			}
-		}
-		refocusTextarea();
-	}, [
-		dialog,
-		onDeleteHistorySession,
-		onExportHistorySession,
-		onResumeSession,
-		refocusTextarea,
-		session,
-		setAppView,
-		termHeight,
-	]);
+			refocusTextarea();
+		},
+		[
+			dialog,
+			onDeleteHistorySession,
+			onExportHistorySession,
+			onResumeSession,
+			refocusTextarea,
+			session,
+			setAppView,
+			termHeight,
+		],
+	);
 
 	const openHelp = useCallback(async () => {
 		await dialog.choice<void>({
