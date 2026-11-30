@@ -416,6 +416,30 @@ describe("pathless session starts", () => {
 	});
 });
 
+describe("untrusted workspace starts", () => {
+	it("refuses to start a local session in an untrusted folder", async () => {
+		const dataDir = mkdtempSync(join(tmpdir(), "cline-untrusted-start-"));
+		process.env.CLINE_DATA_DIR = dataDir;
+		const start = vi.fn();
+		const ctx = {
+			liveSessions: new Map(),
+			...localRuntimeContext({ start }),
+		} as unknown as SidecarContext;
+		try {
+			await expect(
+				handleChatSessionCommand(ctx, {
+					action: "start",
+					config: { provider: "cline", model: "m", cwd: "/untrusted/project" },
+				}),
+			).rejects.toThrow("Workspace is not trusted: /untrusted/project");
+			expect(start).not.toHaveBeenCalled();
+		} finally {
+			delete process.env.CLINE_DATA_DIR;
+			rmSync(dataDir, { recursive: true, force: true });
+		}
+	});
+});
+
 describe("environment-bound session attach", () => {
 	it("does not fall through to another host when the requested environment lacks the session", async () => {
 		const sessionId = "same-session-id";
@@ -3316,7 +3340,6 @@ describe("mistake-limit prompt", () => {
 			config: {
 				provider: "cline",
 				model: "anthropic/claude-sonnet-4.6",
-				cwd: "/tmp/ws",
 			},
 		});
 		expect(start).toHaveBeenCalledTimes(1);

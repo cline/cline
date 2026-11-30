@@ -40,6 +40,7 @@ import {
 	formatUserCommandBlock,
 	type SessionPluginIssue,
 } from "@cline/shared";
+import { isWorkspaceTrusted } from "@cline/shared/storage";
 import {
 	deleteMaterializedAttachments,
 	discardAllTrackedAttachments,
@@ -1016,6 +1017,21 @@ async function handleStart(
 		readEnvironmentId(request.config),
 	);
 	const manager = binding.sessionManager;
+	// The webview shows the trust prompt; this keeps a session from starting in
+	// an untrusted local folder if that prompt is ever bypassed.
+	const workspacePath = String(
+		request.config.cwd ??
+			request.config.workspaceRoot ??
+			request.config.workspace_root ??
+			"",
+	).trim();
+	if (
+		binding.kind === "local" &&
+		workspacePath &&
+		!isWorkspaceTrusted(workspacePath)
+	) {
+		throw new Error(`Workspace is not trusted: ${workspacePath}`);
+	}
 	const config =
 		binding.kind === "ssh"
 			? await withRemoteProviderCredentials(request.config)
