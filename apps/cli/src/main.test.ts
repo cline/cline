@@ -1240,7 +1240,7 @@ describe("runCli lightweight command dispatch", () => {
 			expect.anything(),
 			"sess_123",
 			expect.objectContaining({
-				startupTarget: "chat",
+				startupTarget: { kind: "chat" },
 			}),
 		);
 	});
@@ -1253,7 +1253,7 @@ describe("runCli lightweight command dispatch", () => {
 			url: "https://app.cline.bot/dashboard/subscription?personal=true",
 			openLabel: "Open ClinePass",
 		});
-		process.argv = ["bun", "src/index.ts", "history"];
+		process.argv = ["bun", "src/index.ts", "history", "--limit", "1"];
 
 		const { runCli } = await import("./main");
 
@@ -1269,7 +1269,7 @@ describe("runCli lightweight command dispatch", () => {
 			undefined,
 			expect.objectContaining({
 				initialPrompt: undefined,
-				startupTarget: "history",
+				startupTarget: { kind: "history", limit: 1 },
 			}),
 		);
 	});

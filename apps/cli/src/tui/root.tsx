@@ -92,7 +92,7 @@ function isChatBackedStartupTarget(
 	target: TuiStartupTarget | undefined,
 ): boolean {
 	// History is a dialog layered over chat, so dismissing it should reveal chat.
-	return target === "chat" || target === "history";
+	return target?.kind === "chat" || target?.kind === "history";
 }
 
 function App(props: TuiProps) {
@@ -841,10 +841,11 @@ function App(props: TuiProps) {
 	const startupActionsRef = useRef({ openConfig, openHistory });
 	startupActionsRef.current = { openConfig, openHistory };
 	useEffect(() => {
-		if (props.startupTarget === "config") {
+		const target = props.startupTarget;
+		if (target?.kind === "config") {
 			void startupActionsRef.current.openConfig();
-		} else if (props.startupTarget === "history") {
-			void startupActionsRef.current.openHistory();
+		} else if (target?.kind === "history") {
+			void startupActionsRef.current.openHistory(target.limit);
 		}
 	}, [props.startupTarget]);
 

@@ -12,7 +12,14 @@
 // Run with: bun run test:e2e:tuistory
 // ---------------------------------------------------------------------------
 
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { launchTerminal, type Session } from "tuistory";
@@ -128,6 +135,54 @@ describe("cli tuistory e2e", () => {
 		expect(screen).toContain("What can I do for you?");
 		expect(screen).toContain("○ Plan ● Act (Tab)");
 		expect(screen).toContain("Auto-approve all enabled (Shift+Tab)");
+	});
+
+	it("limits the interactive history picker to the requested number of sessions", async () => {
+		const env = createCliEnv();
+		const sessionsDir = env.CLINE_SESSION_DATA_DIR;
+		if (!sessionsDir) throw new Error("Missing the test session directory");
+		const writeSession = (id: string, prompt: string, date: string) => {
+			const dir = path.join(sessionsDir, id);
+			mkdirSync(dir, { recursive: true });
+			writeFileSync(
+				path.join(dir, `${id}.json`),
+				JSON.stringify({
+					version: 1,
+					session_id: id,
+					source: "cli",
+					pid: 0,
+					started_at: date,
+					status: "completed",
+					interactive: true,
+					provider: "anthropic",
+					model: "claude-sonnet-4-6",
+					cwd: cliRoot,
+					workspace_root: cliRoot,
+					enable_tools: false,
+					enable_spawn: false,
+					enable_teams: false,
+					prompt,
+				}),
+			);
+		};
+		writeSession(
+			"recent",
+			"Most recent saved task",
+			"2026-02-02T12:00:00.000Z",
+		);
+		writeSession("older", "Older saved task", "2026-02-01T12:00:00.000Z");
+
+		const session = await launchCli(["history", "--limit", "1"], env);
+		await session.waitForText("Most recent saved task", {
+			timeout: UI_TIMEOUT_MS,
+		});
+		expect(await session.text()).not.toContain("Older saved task");
+
+		writeSession("newer", "Newly saved task", "2026-02-03T12:00:00.000Z");
+		await session.waitForText("Newly saved task", { timeout: UI_TIMEOUT_MS });
+		const refreshedScreen = await session.text();
+		expect(refreshedScreen).not.toContain("Most recent saved task");
+		expect(refreshedScreen).not.toContain("Older saved task");
 	});
 
 	it("toggles plan/act mode with Tab", async () => {

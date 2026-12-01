@@ -144,7 +144,7 @@ function writePromptArgError(args: string[]): void {
 function startupTargetTakesPrecedenceOverMigrationNotice(
 	target: TuiStartupTarget | undefined,
 ): boolean {
-	return target === "config" || target === "history";
+	return target?.kind === "config" || target?.kind === "history";
 }
 
 export async function runCli(): Promise<void> {
@@ -270,7 +270,7 @@ export async function runCli(): Promise<void> {
 				ctx.exitCode = code;
 			},
 			() => {
-				ctx.startupTarget = "config";
+				ctx.startupTarget = { kind: "config" };
 			},
 		);
 		return configCmd;
@@ -733,7 +733,7 @@ export async function runCli(): Promise<void> {
 			return;
 		}
 		resumeSessionId = sessionId;
-		startupTarget = "chat";
+		startupTarget = { kind: "chat" };
 		process.env.CLINE_HOOK_AGENT_RESUME = "1";
 	} else {
 		delete process.env.CLINE_HOOK_AGENT_RESUME;
