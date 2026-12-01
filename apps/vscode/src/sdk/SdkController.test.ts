@@ -897,3 +897,151 @@ describe("cloud tasks stay in the cloud", () => {
 		expect(mode(undefined)).toBe("plan")
 	})
 })
+
+describe("reset flows supersede the previous session's history entry", () => {
+	// A two-prompt thread: the first prompt started the task, the second is the
+	// message the user edits to trigger Reset Chat / Reset Code (#15878).
+	const clineMessages = [
+		{ ts: 1, type: "say", say: "task", text: "fix the login bug" },
+		{ ts: 2, type: "say", say: "text", text: "done" },
+		{ ts: 3, type: "say", say: "user_feedback", text: "continue" },
+	]
+	const sdkMessages = [
+		{ role: "user", content: "fix the login bug" },
+		{ role: "assistant", content: "done" },
+		{ role: "user", content: "continue" },
+	]
+
+	function makeController(overrides: Record<string, unknown> = {}) {
+		const oldHost = {
+			get: vi.fn(async () => ({
+				cwd: "/repo",
+				metadata: { checkpoint: { history: [{ ref: "checkpoint-b", createdAt: 1, runCount: 2 }] } },
+			})),
+			readLiveMessages: vi.fn().mockResolvedValue(sdkMessages),
+			readMessages: vi.fn().mockResolvedValue(sdkMessages),
+			restore: vi.fn().mockResolvedValue({}),
+		}
+		const taskHistory = {
+			findHistoryItem: vi.fn(async () => undefined),
+			updateTaskHistoryItem: vi.fn(async () => undefined),
+			deleteHistoryRecord: vi.fn(async () => undefined),
+		}
+		const controller = Object.assign(Object.create(SdkController.prototype), {
+			task: { taskId: "task-a", messageStateHandler: { getClineMessages: () => clineMessages } },
+			sessions: {
+				trackSessionStart: (operation: () => Promise<unknown>) => operation(),
+				getActiveSession: () => ({ sessionId: "task-a", isRunning: false, sdkHost: oldHost }),
+				startNewSession: vi.fn(async () => ({
+					startResult: { sessionId: "task-b" },
+					sdkHost: { send: vi.fn() },
+				})),
+				restoreActiveSession: vi.fn(async () => ({ sessionId: "task-b", startResult: { sessionId: "task-b" } })),
+				fireAndForgetSend: vi.fn(),
+			},
+			taskHistory,
+			getWorkspaceRoot: async () => "/repo",
+			stateManager: { getGlobalSettingsKey: () => "act" },
+			sessionConfigBuilder: { build: async () => ({ providerId: "anthropic", apiKey: "key", modelId: "model" }) },
+			resolveContextMentions: async (text: string) => text,
+			interactions: { clearPending: vi.fn() },
+			turnStateTracker: { set: vi.fn() },
+			messageTranslatorState: { clearTurnOutcome: vi.fn() },
+			resetMessageTranslatorAndFence: vi.fn(),
+			messages: { replaceMessages: vi.fn() },
+			postStateToWebview: vi.fn(async () => undefined),
+			...overrides,
+		})
+		return { controller, taskHistory }
+	}
+
+	it("Reset Chat updates the thread's entry and removes the superseded session's record", async () => {
+		const { controller, taskHistory } = makeController()
+
+		await SdkController.prototype.editMessageAndRegenerate.call(controller as never, {
+			messageTs: 3,
+			text: "continue, edited",
+			restoreWorkspace: false,
+		})
+
+		expect(taskHistory.updateTaskHistoryItem).toHaveBeenCalledWith(
+			expect.objectContaining({ id: "task-b", task: "fix the login bug" }),
+		)
+		// The pre-reset session's record would otherwise linger in History with
+		// the same title as the replacement's (#15878).
+		expect(taskHistory.deleteHistoryRecord).toHaveBeenCalledWith("task-a")
+		expect(taskHistory.deleteHistoryRecord).not.toHaveBeenCalledWith("task-b")
+	})
+
+	it("Reset Code updates the thread's entry and removes the superseded session's record", async () => {
+		const { controller, taskHistory } = makeController()
+
+		await SdkController.prototype.editMessageAndRegenerate.call(controller as never, {
+			messageTs: 3,
+			text: "continue, edited",
+			restoreWorkspace: true,
+		})
+
+		expect(taskHistory.updateTaskHistoryItem).toHaveBeenCalledWith(
+			expect.objectContaining({ id: "task-b", task: "fix the login bug" }),
+		)
+		expect(taskHistory.deleteHistoryRecord).toHaveBeenCalledWith("task-a")
+		expect(taskHistory.deleteHistoryRecord).not.toHaveBeenCalledWith("task-b")
+	})
+
+	it("checkpoint restore updates the thread's entry and removes the superseded session's record", async () => {
+		const { controller, taskHistory } = makeController()
+
+		await SdkController.prototype.restoreCheckpoint.call(controller as never, {
+			checkpointRunCount: 2,
+			restoreType: "taskAndWorkspace",
+		})
+
+		expect(taskHistory.updateTaskHistoryItem).toHaveBeenCalledWith(
+			expect.objectContaining({ id: "task-b", task: "fix the login bug" }),
+		)
+		expect(taskHistory.deleteHistoryRecord).toHaveBeenCalledWith("task-a")
+		expect(taskHistory.deleteHistoryRecord).not.toHaveBeenCalledWith("task-b")
+	})
+
+	it("keeps the history record when the restore reuses the session id", async () => {
+		const oldHost = {
+			get: vi.fn(async () => ({ cwd: "/repo" })),
+			readLiveMessages: vi.fn().mockResolvedValue(sdkMessages),
+			readMessages: vi.fn().mockResolvedValue(sdkMessages),
+		}
+		const restoreActiveSession = vi.fn(async () => ({ sessionId: "task-a", startResult: { sessionId: "task-a" } }))
+		const { controller, taskHistory } = makeController({
+			sessions: {
+				trackSessionStart: (operation: () => Promise<unknown>) => operation(),
+				getActiveSession: () => ({ sessionId: "task-a", isRunning: false, sdkHost: oldHost }),
+				restoreActiveSession,
+				fireAndForgetSend: vi.fn(),
+			},
+		})
+
+		await SdkController.prototype.restoreCheckpoint.call(controller as never, {
+			checkpointRunCount: 2,
+			restoreType: "task",
+		})
+
+		expect(taskHistory.updateTaskHistoryItem).toHaveBeenCalledWith(expect.objectContaining({ id: "task-a" }))
+		expect(taskHistory.deleteHistoryRecord).not.toHaveBeenCalled()
+	})
+
+	it("still completes the reset when removing the superseded record fails", async () => {
+		const { controller, taskHistory } = makeController()
+		taskHistory.deleteHistoryRecord.mockRejectedValue(new Error("delete failed"))
+		const postStateToWebview = controller.postStateToWebview as ReturnType<typeof vi.fn>
+
+		await expect(
+			SdkController.prototype.editMessageAndRegenerate.call(controller as never, {
+				messageTs: 3,
+				text: "continue, edited",
+				restoreWorkspace: false,
+			}),
+		).resolves.toBeUndefined()
+		expect(taskHistory.deleteHistoryRecord).toHaveBeenCalledWith("task-a")
+		expect(postStateToWebview).toHaveBeenCalled()
+	})
+})

@@ -1916,6 +1916,7 @@ export class Controller {
 
 			const newHistoryItem = createHistoryItemFromSession(startResult.sessionId, historyTitle, config.modelId, cwd)
 			await this.taskHistory.updateTaskHistoryItem(newHistoryItem)
+			await this.deleteSupersededHistoryRecord(sourceSessionId, startResult.sessionId)
 
 			const visibleMessages = clineMessages.slice(0, targetIndex)
 			if (visibleMessages.length > 0) {
@@ -2027,6 +2028,7 @@ export class Controller {
 
 		const newHistoryItem = createHistoryItemFromSession(restored.sessionId, historyTitle, config?.modelId ?? "", cwd)
 		await this.taskHistory.updateTaskHistoryItem(newHistoryItem)
+		await this.deleteSupersededHistoryRecord(activeSession.sessionId, restored.sessionId)
 
 		const visibleMessages = currentMessages.slice(0, target.index)
 		if (visibleMessages.length > 0) {
@@ -2040,6 +2042,29 @@ export class Controller {
 			sessionId: restored.sessionId,
 		}
 		await this.postStateToWebview()
+	}
+
+	/**
+	 * Resets (Reset Chat / Reset Code / checkpoint restore) supersede the
+	 * source session with a replacement that carries the truncated
+	 * conversation under a new session id, so the source's history record
+	 * would linger next to the replacement's record with the same title and
+	 * read as a duplicate thread (#15878). Removing it makes the thread's
+	 * History entry the updated one instead of a duplicate. Runs after the
+	 * replacement is live, so a failed reset keeps the original record, and a
+	 * failed cleanup only degrades to the pre-fix duplication.
+	 */
+	private async deleteSupersededHistoryRecord(sourceSessionId: string, replacementSessionId: string): Promise<void> {
+		// A host that restores in place reuses the id — the record IS the
+		// updated entry, and cloud records are owned by the control plane.
+		if (sourceSessionId === replacementSessionId || isCloudSessionId(sourceSessionId)) {
+			return
+		}
+		try {
+			await this.taskHistory.deleteHistoryRecord(sourceSessionId)
+		} catch (error) {
+			Logger.warn(`[SdkController] Failed to remove superseded session ${sourceSessionId} from history:`, error)
+		}
 	}
 
 	/**
