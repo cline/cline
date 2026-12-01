@@ -123,7 +123,29 @@ interface StripImagesResult {
 	mediaChanged: boolean;
 }
 
-function pushAiSdkMessage(result: AiSdkMessage[], message: AiSdkMessage): void {
+function isPlainTextPart(
+	part: AiSdkMessagePart | undefined,
+): part is { type: "text"; text: string } {
+	return (
+		part?.type === "text" &&
+		typeof part.text === "string" &&
+		!("providerOptions" in part && part.providerOptions !== undefined)
+	);
+}
+
+function toUserMessageParts(
+	content: string | AiSdkMessagePart[],
+): AiSdkMessagePart[] {
+	return typeof content === "string"
+		? [{ type: "text", text: content }]
+		: [...content];
+}
+
+function pushAiSdkMessage(
+	result: AiSdkMessage[],
+	message: AiSdkMessage,
+	options?: { mergeConsecutiveUserMessages?: boolean },
+): void {
 	const previous = result[result.length - 1];
 	if (
 		message.role === "tool" &&
@@ -132,6 +154,35 @@ function pushAiSdkMessage(result: AiSdkMessage[], message: AiSdkMessage): void {
 		Array.isArray(message.content)
 	) {
 		previous.content.push(...message.content);
+		return;
+	}
+
+	if (
+		options?.mergeConsecutiveUserMessages &&
+		message.role === "user" &&
+		previous?.role === "user"
+	) {
+		if (
+			typeof previous.content === "string" &&
+			typeof message.content === "string"
+		) {
+			previous.content = `${previous.content}\n\n${message.content}`;
+			return;
+		}
+		const prevParts = toUserMessageParts(previous.content);
+		const nextParts = toUserMessageParts(message.content);
+		const lastPrev = prevParts[prevParts.length - 1];
+		const firstNext = nextParts[0];
+		if (isPlainTextPart(lastPrev) && isPlainTextPart(firstNext)) {
+			prevParts[prevParts.length - 1] = {
+				type: "text",
+				text: `${lastPrev.text}\n\n${firstNext.text}`,
+			};
+			prevParts.push(...nextParts.slice(1));
+		} else {
+			prevParts.push(...nextParts);
+		}
+		previous.content = prevParts;
 		return;
 	}
 
@@ -650,6 +701,12 @@ export function formatMessagesForAiSdk(
 		 * time only — stored conversation history is never mutated.
 		 */
 		supportedInputModalities?: readonly string[];
+		/**
+		 * When true, adjacent user messages are consolidated into a single user
+		 * turn (preserving order and parts) for providers/templates that require
+		 * strict user/assistant role alternation (e.g. Mistral / vLLM).
+		 */
+		mergeConsecutiveUserMessages?: boolean;
 	},
 ): AiSdkMessage[] {
 	const toolCallArgKey = options?.assistantToolCallArgKey ?? "input";
@@ -699,42 +756,58 @@ export function formatMessagesForAiSdk(
 					? takePendingAssistantMedia()
 					: [];
 			if (movedAssistantMedia.length > 0) {
-				result.push({
-					role: message.role,
-					content: [
-						{
-							type: "text",
-							text:
-								contentParts.trim().length > 0
-									? sanitizeSurrogates(contentParts)
-									: EMPTY_CONTENT_TEXT,
-						},
-						...movedAssistantMedia,
-					],
-				});
+				pushAiSdkMessage(
+					result,
+					{
+						role: message.role,
+						content: [
+							{
+								type: "text",
+								text:
+									contentParts.trim().length > 0
+										? sanitizeSurrogates(contentParts)
+										: EMPTY_CONTENT_TEXT,
+							},
+							...movedAssistantMedia,
+						],
+					},
+					options,
+				);
 				continue;
 			}
 			if (contentParts.trim().length === 0) {
-				result.push({
-					role: message.role,
-					content: [{ type: "text", text: EMPTY_CONTENT_TEXT }],
-				});
+				pushAiSdkMessage(
+					result,
+					{
+						role: message.role,
+						content: [{ type: "text", text: EMPTY_CONTENT_TEXT }],
+					},
+					options,
+				);
 				continue;
 			}
-			result.push({
-				role: message.role,
-				content: sanitizeSurrogates(contentParts),
-			});
+			pushAiSdkMessage(
+				result,
+				{
+					role: message.role,
+					content: sanitizeSurrogates(contentParts),
+				},
+				options,
+			);
 			continue;
 		}
 
 		const messageParts: AiSdkMessagePart[] = [];
 		const toolResultParts: AiSdkMessagePart[] = [];
 		if (contentParts.length === 0) {
-			result.push({
-				role: message.role,
-				content: [{ type: "text", text: EMPTY_CONTENT_TEXT }],
-			});
+			pushAiSdkMessage(
+				result,
+				{
+					role: message.role,
+					content: [{ type: "text", text: EMPTY_CONTENT_TEXT }],
+				},
+				options,
+			);
 			continue;
 		}
 
@@ -862,10 +935,18 @@ export function formatMessagesForAiSdk(
 			});
 		}
 		if (messageParts.length > 0) {
-			pushAiSdkMessage(result, { role: message.role, content: messageParts });
+			pushAiSdkMessage(
+				result,
+				{ role: message.role, content: messageParts },
+				options,
+			);
 		}
 		if (hasToolResults) {
-			pushAiSdkMessage(result, { role: "tool", content: toolResultParts });
+			pushAiSdkMessage(
+				result,
+				{ role: "tool", content: toolResultParts },
+				options,
+			);
 		}
 	}
 
@@ -873,10 +954,14 @@ export function formatMessagesForAiSdk(
 		// Tool results must stay contiguous with their assistant tool calls. If
 		// there was no later user turn to receive generated images, append one
 		// synthetic user turn after the complete tool-result sequence.
-		pushAiSdkMessage(result, {
-			role: "user",
-			content: takePendingAssistantMedia(),
-		});
+		pushAiSdkMessage(
+			result,
+			{
+				role: "user",
+				content: takePendingAssistantMedia(),
+			},
+			options,
+		);
 	}
 
 	return result;
