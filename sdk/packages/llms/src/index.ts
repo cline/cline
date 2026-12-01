@@ -139,6 +139,7 @@ export {
 	type ProviderRequestHeaderLayers,
 	type ResolveProviderRequestHeadersInput,
 	resolveProviderRequestHeaders,
+	resolveProviderRequestHeadersWithUserAgent,
 } from "./providers/request-headers";
 export {
 	type ClineProvider,
