@@ -151,11 +151,6 @@ function resolveClineUserAgent(
 	return `Cline/${trimNonEmpty(input.client?.version) ?? input.coreVersion}`;
 }
 
-function hasHeader(headers: Record<string, string>, name: string): boolean {
-	const target = name.toLowerCase();
-	return Object.keys(headers).some((key) => key.toLowerCase() === target);
-}
-
 function resolveRequiredProviderHeaders(
 	input: ResolveProviderRequestHeadersInput,
 ): Record<string, string> | undefined {
@@ -189,8 +184,20 @@ export function resolveProviderRequestHeaders(
 			...requiredHeaders,
 		};
 	}
-	const headers = resolveDefaultProviderHeaders(input.headers) ?? {};
-	return hasHeader(headers, "User-Agent")
-		? { ...headers }
-		: { "User-Agent": resolveClineUserAgent(input), ...headers };
+	const headers = resolveDefaultProviderHeaders(input.headers);
+	return headers ? { ...headers } : undefined;
+}
+
+export function resolveProviderRequestHeadersWithUserAgent(
+	input: ResolveProviderRequestHeadersInput,
+): Record<string, string> {
+	const isUserAgent = (key: string) => key.toLowerCase() === "user-agent";
+	const entries = Object.entries(resolveProviderRequestHeaders(input) ?? {});
+	if (entries.some(([key, value]) => isUserAgent(key) && value.trim())) {
+		return Object.fromEntries(entries);
+	}
+	return {
+		"User-Agent": resolveClineUserAgent(input),
+		...Object.fromEntries(entries.filter(([key]) => !isUserAgent(key))),
+	};
 }

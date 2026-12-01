@@ -1,7 +1,7 @@
 import type { GatewayProviderConfig } from "@cline/shared";
 import { describe, expect, it } from "vitest";
 import { createGateway } from "../gateway";
-import { resolveProviderRequestHeaders } from "../request-headers";
+import { resolveProviderRequestHeadersWithUserAgent } from "../request-headers";
 
 async function wireHeaders(
 	config: Omit<GatewayProviderConfig, "fetch" | "headers">,
@@ -15,7 +15,7 @@ async function wireHeaders(
 			headers: { "content-type": "application/json" },
 		});
 	}) as typeof fetch;
-	const headers = resolveProviderRequestHeaders({
+	const headers = resolveProviderRequestHeadersWithUserAgent({
 		providerId: config.providerId,
 		defaultSource: "cli",
 		coreVersion: "0.2.0",

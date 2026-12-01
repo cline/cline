@@ -187,6 +187,24 @@ describe("buildSdkProviderConfig", () => {
 		})
 	})
 
+	it("keeps a stored User-Agent in any letter case for other providers", () => {
+		mocks.providerSettingsManager.getProviderSettings.mockReturnValue({
+			provider: "anthropic",
+			apiKey: "sk-ant",
+			headers: { "uSeR-aGeNt": "LocalProxy/1.0", "x-trace": "fixture" },
+		})
+
+		const providerConfig = buildSdkProviderConfig(
+			{
+				actModeApiProvider: "anthropic",
+				actModeApiModelId: "claude-sonnet-5",
+			},
+			"act",
+		)
+
+		expect(providerConfig.headers).toEqual({ "uSeR-aGeNt": "LocalProxy/1.0", "x-trace": "fixture" })
+	})
+
 	it("omits timeoutMs for Ollama when no explicit timeout is configured", () => {
 		mocks.providerSettingsManager.getProviderSettings.mockReturnValue(undefined)
 

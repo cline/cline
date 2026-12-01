@@ -8,7 +8,7 @@
 // there is no second source of truth.
 
 import { CORE_BUILD_VERSION, SessionSource } from "@cline/core"
-import { type ApiHandler, createHandler, type ProviderConfig, resolveProviderRequestHeaders } from "@cline/llms"
+import { type ApiHandler, createHandler, type ProviderConfig, resolveProviderRequestHeadersWithUserAgent } from "@cline/llms"
 import type { ApiConfiguration } from "@shared/api"
 import { ClineClient } from "@shared/cline"
 import { Logger } from "@shared/services/Logger"
@@ -43,11 +43,8 @@ import { getProviderSettingsManager } from "./provider-migration"
  * is omitted rather than sent empty (the pre-SDK extension sent an empty value
  * here, so nothing server-side depends on it).
  */
-function resolveRequestHeaders(
-	providerId: string,
-	client: Partial<HostClientContext> | undefined,
-): Record<string, string> | undefined {
-	return resolveProviderRequestHeaders({
+function resolveRequestHeaders(providerId: string, client: Partial<HostClientContext> | undefined): Record<string, string> {
+	return resolveProviderRequestHeadersWithUserAgent({
 		providerId,
 		source: SessionSource.VSCODE,
 		defaultSource: SessionSource.VSCODE,
@@ -137,7 +134,7 @@ export function buildSdkProviderConfig(
 		modelId: modelId ?? "",
 		apiKey: apiKey ?? "",
 		baseUrl,
-		...(headers ? { headers } : {}),
+		headers,
 		...(vertexProviderConfig ?? {}),
 		// Proxy-aware fetch (see .clinerules/network.md); local model servers get
 		// the variant without undici's idle timeouts.

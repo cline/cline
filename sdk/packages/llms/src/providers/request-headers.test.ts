@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { resolveProviderRequestHeaders } from "./request-headers";
+import {
+	resolveProviderRequestHeaders,
+	resolveProviderRequestHeadersWithUserAgent,
+} from "./request-headers";
 
 function jwtWithPayload(payload: Record<string, unknown>): string {
 	return `header.${Buffer.from(JSON.stringify(payload), "utf8").toString("base64url")}.sig`;
@@ -168,7 +171,7 @@ describe("resolveProviderRequestHeaders", () => {
 					config: { "x-config": "config" },
 				},
 			}),
-		).toEqual({ "User-Agent": "Cline/0.2.0", "x-config": "config" });
+		).toEqual({ "x-config": "config" });
 
 		expect(
 			resolveProviderRequestHeaders({
@@ -182,43 +185,28 @@ describe("resolveProviderRequestHeaders", () => {
 					session: { "x-session": "session" },
 				},
 			}),
-		).toEqual({ "User-Agent": "Cline/0.2.0", "x-session": "session" });
+		).toEqual({ "x-session": "session" });
 	});
 
-	it("identifies Cline to every other provider by the client version", () => {
-		for (const providerId of ["openai-compatible", "bedrock", "vertex"]) {
-			expect(
-				resolveProviderRequestHeaders({
-					providerId,
-					defaultSource: "cli",
-					coreVersion: "0.2.0",
-					client: { version: "3.0.76" },
-				}),
-			).toEqual({ "User-Agent": "Cline/3.0.76" });
-		}
+	it("leaves the User-Agent default out so a later stored layer is not shadowed", () => {
+		const base = {
+			providerId: "openai-compatible",
+			defaultSource: "cli",
+			coreVersion: "0.2.0",
+			client: { version: "3.0.76" },
+		};
+		const hubHeaders = resolveProviderRequestHeaders(base);
+		expect(hubHeaders).toBeUndefined();
 
 		expect(
-			resolveProviderRequestHeaders({
-				providerId: "openai-compatible",
-				defaultSource: "cli",
-				coreVersion: "0.2.0",
-				client: { version: "  " },
+			resolveProviderRequestHeadersWithUserAgent({
+				...base,
+				headers: {
+					stored: { "uSeR-aGeNt": "LocalProxy/1.0", "x-trace": "fixture" },
+					config: hubHeaders,
+				},
 			}),
-		).toEqual({ "User-Agent": "Cline/0.2.0" });
-	});
-
-	it("keeps a user configured User-Agent in any letter case", () => {
-		for (const name of ["User-Agent", "user-agent", "USER-AGENT"]) {
-			expect(
-				resolveProviderRequestHeaders({
-					providerId: "openai-compatible",
-					defaultSource: "cli",
-					coreVersion: "0.2.0",
-					client: { version: "3.0.76" },
-					headers: { config: { [name]: "my-proxy/1.0" } },
-				}),
-			).toEqual({ [name]: "my-proxy/1.0" });
-		}
+		).toEqual({ "uSeR-aGeNt": "LocalProxy/1.0", "x-trace": "fixture" });
 	});
 
 	it("identifies Go conversations and the client while preserving custom headers", () => {
@@ -244,5 +232,84 @@ describe("resolveProviderRequestHeaders", () => {
 				"x-session": "kept",
 			});
 		}
+	});
+});
+
+describe("resolveProviderRequestHeadersWithUserAgent", () => {
+	it("identifies Cline to every other provider by the client version", () => {
+		for (const providerId of ["openai-compatible", "bedrock", "vertex"]) {
+			expect(
+				resolveProviderRequestHeadersWithUserAgent({
+					providerId,
+					defaultSource: "cli",
+					coreVersion: "0.2.0",
+					client: { version: "3.0.76" },
+				}),
+			).toEqual({ "User-Agent": "Cline/3.0.76" });
+		}
+
+		expect(
+			resolveProviderRequestHeadersWithUserAgent({
+				providerId: "openai-compatible",
+				defaultSource: "cli",
+				coreVersion: "0.2.0",
+				client: { version: "  " },
+			}),
+		).toEqual({ "User-Agent": "Cline/0.2.0" });
+	});
+
+	it.each([
+		"stored",
+		"config",
+		"session",
+	] as const)("keeps a %s User-Agent in any letter case", (layer) => {
+		for (const name of ["User-Agent", "user-agent", "uSeR-aGeNt"]) {
+			expect(
+				resolveProviderRequestHeadersWithUserAgent({
+					providerId: "openai-compatible",
+					defaultSource: "cli",
+					coreVersion: "0.2.0",
+					client: { version: "3.0.76" },
+					headers: { [layer]: { [name]: "my-proxy/1.0", "x-trace": "kept" } },
+				}),
+			).toEqual({ [name]: "my-proxy/1.0", "x-trace": "kept" });
+		}
+	});
+
+	it("adds the default under stored headers that carry no User-Agent", () => {
+		expect(
+			resolveProviderRequestHeadersWithUserAgent({
+				providerId: "openai-compatible",
+				defaultSource: "cli",
+				coreVersion: "0.2.0",
+				client: { version: "3.0.76" },
+				headers: { stored: { "x-trace": "fixture" } },
+			}),
+		).toEqual({ "User-Agent": "Cline/3.0.76", "x-trace": "fixture" });
+	});
+
+	it("replaces a blank User-Agent with the default", () => {
+		for (const value of ["", "   "]) {
+			expect(
+				resolveProviderRequestHeadersWithUserAgent({
+					providerId: "openai-compatible",
+					defaultSource: "cli",
+					coreVersion: "0.2.0",
+					client: { version: "3.0.76" },
+					headers: { stored: { "user-agent": value, "x-trace": "fixture" } },
+				}),
+			).toEqual({ "User-Agent": "Cline/3.0.76", "x-trace": "fixture" });
+		}
+	});
+
+	it("keeps the required User-Agent for providers that set one", () => {
+		expect(
+			resolveProviderRequestHeadersWithUserAgent({
+				providerId: "cline",
+				defaultSource: "cli",
+				coreVersion: "0.2.0",
+				client: { version: "3.0.76" },
+			}),
+		).toMatchObject({ "User-Agent": "Cline/3.0.76" });
 	});
 });
