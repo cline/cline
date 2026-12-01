@@ -138,4 +138,19 @@ Tool names not listed in `toolPolicies` default to enabled and auto-approved.
 
 ## MCP Tools
 
-Tools work along side MCP. `ClineCore` can load MCP settings through its runtime/config extension path. MCP tools are registered alongside built-in and custom tools when MCP support is enabled for the session.
+`ClineCore` can load MCP settings through its runtime/config extension path. MCP tools are registered alongside built-in and custom tools when MCP support is enabled for the session, and they follow the same `toolPolicies`.
+
+Each MCP tool is described by an `McpToolDescriptor`:
+
+```typescript
+import type { McpToolDescriptor } from "@cline/sdk"
+
+const tool: McpToolDescriptor = {
+  name: "get_file_text",
+  description: "Read a file from the repository",
+  inputSchema: { type: "object", properties: { path: { type: "string" } } },
+  annotations: { title: "Read file", readOnlyHint: true },
+}
+```
+
+`annotations` is optional and carries the server's MCP `ToolAnnotations` claim: `title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`, and `openWorldHint`. Cline keeps only a string `title` and boolean hints; values of another type are discarded. A missing hint means the server said nothing—it does not mean the tool is safe. Hints are informational and do not change approval; approval comes from `toolPolicies`.

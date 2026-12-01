@@ -29,6 +29,7 @@ Arguments:
 Options:
   -V, --version                 Output the version number
   -p, --plan                    Run in plan mode
+  -y, --yolo                    Auto-approve a limited tool set for unsupervised runs (benchmarks, CI). DANGEROUS: use only in sandboxed environments.
   --json                        Output messages as JSON instead of styled text
   --auto-approve <boolean>      Set tool auto-approval for all tools (default: true). With a prompt, false runs in act mode instead of yolo.
   -c, --cwd <path>              Working directory
@@ -76,6 +77,8 @@ Commands:
 |--------|-------------|
 | `-V, --version` | Output the version number |
 | `-p, --plan` | Run in plan mode |
+| `-a, --act` | Run in Act mode. Hidden from `--help` because Act is the default; pass it with a prompt to keep the Act tool set instead of the yolo default |
+| `-y, --yolo` | Auto-approve tools and use the reduced yolo tool set: `read_files`, `run_commands`, `editor`, and `submit_and_exit`. Yolo drops `search_codebase`, `fetch_web_content`, `ask_question`, the provider `web_search` tool, `spawn_agent`, and the team tools. Prompt runs use yolo mode by default; pass `--act` or `--auto-approve false` to opt out |
 | `--json` | Output messages as JSON instead of styled text |
 | `--auto-approve <boolean>` | Set tool auto-approval for all tools (default: `true`; with a prompt, `false` runs in act mode instead of yolo; in [ACP mode](/usage/acp#auto-approving-tools) the default is `false`) |
 | `-t, --timeout <seconds>` | Optional timeout in seconds (default: `0` for no timeout) |
@@ -94,11 +97,28 @@ Commands:
 | `-k, --key <api-key>` | API key for this run. The CLI also saves it as the provider's key |
 | `-P, --provider <id>` | Provider id (default: `cline`) |
 | `-s, --system <system-prompt>` | Override the default system prompt |
-| `-z, --zen` | Start a session that runs in the background hub |
+| `-z, --zen` | Dispatch the prompt to the background hub and exit. The hub runs it yolo-style: tools auto-approved, `spawn_agent` and team tools off. Requires a prompt (argument or piped stdin); cannot be combined with `--tui` or `--data-dir` |
 | `--worktree` | Create a detached git worktree under `~/.cline/worktrees/` and run the task there |
 | `--update` | Check for updates and install if available |
 | `--kanban` | Run the Kanban app |
 | `-h, --help` | Display help for command |
+
+## Modes and Auto-Approval
+
+A one-shot run—a prompt argument, or a prompt piped on stdin—starts in yolo mode unless you pass a mode flag, Plan was the last mode selected in the TUI, or tool auto-approval is turned off in settings. `--auto-approve false` also keeps a one-shot run in Act mode instead of promoting it to yolo.
+
+| Mode | Built-in tools | Approval |
+|---|---|---|
+| `--plan` | Read-only: `read_files`, `search_codebase`, `run_commands` (file edits blocked), `fetch_web_content`, `ask_question`, `spawn_agent`, and team tools; `skills` when configured | Auto-approved by default |
+| `--act` | Act tool set: search, web fetch, questions, file editing (`editor`, or `apply_patch` for GPT/Codex models and all `openai-native` models), `spawn_agent`, and team tools, plus `skills` when configured | Auto-approved by default; `--auto-approve false` prompts |
+| `--yolo` | `read_files`, `run_commands`, `editor`, and `submit_and_exit`; no `search_codebase`, `fetch_web_content`, `ask_question`, provider `web_search`, `spawn_agent`, or team tools | Auto-approved; use only in sandboxed environments |
+| `--zen` | Dispatches to the hub as a yolo-style run, with spawn and team tools off | Auto-approved |
+
+MCP tools from configured servers load in every mode and follow the same auto-approval setting.
+
+In the interactive TUI, turning auto-approval off still lets read-only tools run without a prompt: `ask_followup_question`, `ask_question`, `fetch_web_content`, `read_files`, `search_codebase`, `skills`, and `submit_and_exit`. Every other tool asks for approval.
+
+Approval prompts read from stdin, so they need an interactive terminal. When stdin or stdout is not a TTY (CI, or piped/redirected output), a tool that needs approval is rejected instead of prompting; keep auto-approval on, or use a `PreToolUse` hook to block tools you don't want to run unattended ([example](/customization/clineignore#enforcing-clineignore-with-a-hook)).
 
 ## Commands
 
@@ -112,6 +132,16 @@ cline "your prompt here"
 cline "Run tests and fix failures"
 echo "prompt" | cline
 ```
+
+#### Background runs with `--zen`
+
+`cline --zen "<prompt>"` hands the task to the local hub and exits instead of streaming the run. Because no one is at the keyboard after the CLI exits, the hub runs it yolo-style: tool calls are auto-approved and `spawn_agent` and team tools are off. The CLI prints the session ID and exits; if the Cline menubar app is running, it shows a system notification when the task finishes. Otherwise, find the session later with `cline history`.
+
+```bash
+cline --zen "update the changelog and open a draft commit"
+```
+
+`--zen` requires a prompt (an argument or piped stdin) and cannot be combined with `--tui` or `--data-dir` (sandbox runs need a local backend that exits with the CLI). With `--json`, a successful dispatch prints `{"type":"zen_dispatched","sessionId":...,"hubUrl":...,"workspaceRoot":...}`; a failed dispatch prints `{"type":"zen_error","sessionId":...,"message":...}`.
 
 ### `auth [options] [provider]`
 
@@ -328,6 +358,7 @@ cline kanban
 | `CLINE_SANDBOX_DATA_DIR` | Sandbox session storage directory |
 | `CLINE_SANDBOX` | Enable sandbox mode |
 | `CLINE_HOOKS_DIR` | Additional hooks directory |
+| `CLINE_TOOL_APPROVAL_MODE` | Where tool approvals are routed: `desktop` sends them to the desktop app's file-based approval IPC; unset uses the terminal prompt |
 | `CLINE_LOG_PATH` | CLI log file (default: `~/.cline/data/logs/cline.log`). `cline doctor log` opens it |
 | `CLINE_BUILD_ENV` | Set to `development` for debug features |
 | `CLINE_DEBUG_PORT_BASE` | Base port for Node.js inspector |
@@ -347,7 +378,9 @@ When you give Cline a task with `--json`, the CLI prints one JSON object per lin
 | `agent_event` | An event from the agent, in `event`. `event.type` is one of the [agent events](/sdk/reference/events#agentevent): `content_start`, `content_update`, `content_end`, `iteration_start`, `iteration_end`, `usage`, `notice`, `done` or `error` |
 | `hook_event` | A lifecycle hook ran (`hookEventName`, `agentId`, `taskId`) |
 | `team_event` | An event from an [agent team](/cli/agent-teams), in `event` |
+| `run_start` | Printed with `--verbose` before the first turn: `providerId`, `modelId`, `catalog`, `thinking`, `mode`, `sessionId` |
 | `run_result` | The run finished: `finishReason`, `iterations`, `usage`, `durationMs`, `model` and the final `text`. A stopped run has `finishReason` `aborted` |
+| `run_abort_requested` | A SIGINT or SIGTERM asked the run to stop, before the run settles (`reason`: `sigint` or `sigterm`) |
 | `run_aborted` | Follows `run_result` when you or another client stopped the run (`reason`, `message`) |
 
 Errors, including a `--timeout` that stops the run, are printed to stderr as `{"type":"error","message":...}`. Other line types can appear, such as `run_start` with `--verbose`, so have scripts skip types they don't use.

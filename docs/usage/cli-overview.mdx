@@ -48,11 +48,33 @@ See: [Headless Mode](#headless-mode)
 
 ### Autonomous execution
 
-For fully unattended runs, use auto-approval:
+One-shot runs (`cline "task"`, or a prompt piped on stdin) start in yolo mode: Cline auto-approves tools and exits when the turn finishes.
+
+Yolo runs use the local backend and a smaller built-in tool set than Act mode:
+
+| Available in yolo | Not available in yolo |
+|---|---|
+| `read_files`, `run_commands`, `editor`, `submit_and_exit` | `search_codebase`, `fetch_web_content`, `ask_question` |
+
+Yolo also turns off the provider's `web_search` tool, `spawn_agent`, and the team tools. MCP tools from your configured servers still load and run without approval.
 
 ```bash
-cline --auto-approve true "run tests and fix failures"
+cline "run tests and fix failures"
 ```
+
+To keep the Act tool set in a one-shot run, pass `--act`. Auto-approval stays on by default, so the run still executes without prompts:
+
+```bash
+cline --act "run tests and fix failures"
+```
+
+To answer approval prompts yourself instead, turn auto-approval off in an interactive terminal:
+
+```bash
+cline --auto-approve false "run tests and fix failures"
+```
+
+Approval prompts read from stdin, so they need a terminal. When stdin or stdout is not a TTY (CI, or piped/redirected output), a tool that needs approval is rejected instead of prompting. In those environments, keep auto-approval on.
 
 Mode selection also works in headless runs:
 
@@ -60,8 +82,14 @@ Mode selection also works in headless runs:
 # plan-first
 cline -p "design migration plan"
 
-# act immediately (default)
+# yolo (default for one-shot runs)
 cline "apply migration"
+
+# act tool set, still auto-approved
+cline --act "apply migration"
+
+# act mode with approval prompts (interactive terminal)
+cline --auto-approve false "apply migration"
 ```
 
 <Warning>
@@ -94,6 +122,8 @@ Source of truth: [CLI Reference](/cli/cli-reference)
 | Flag | Purpose |
 |---|---|
 | `-p, --plan` | Start in Plan mode |
+| `-a, --act` | Run in Act mode with the Act tool set (hidden from `--help`) |
+| `-y, --yolo` | Use the reduced yolo tool set with auto-approval (default for one-shot runs) |
 | `--auto-approve <boolean>` | Global tool auto-approval (`true`/`false`, default `true`) |
 | `-m, --model <model>` | Override model for this run |
 | `-P, --provider <id>` | Override provider for this run |

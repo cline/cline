@@ -130,6 +130,16 @@ In MCP settings you can:
 - Set request timeouts
 - Remove servers
 
+## Tool annotations
+
+MCP servers can describe each tool with an `annotations` object: a `title` plus the `readOnlyHint`, `destructiveHint`, `idempotentHint`, and `openWorldHint` booleans. Cline reads these hints from the server's tool list.
+
+- A tool whose server declares `readOnlyHint: true` shows a **read-only** badge in the MCP tab's tools list.
+- Tools without a declared hint show no badge. A missing hint means the server said nothing about the tool; it does not mean the tool is safe.
+- Cline does not approve, block, or filter tools based on these hints yet. They are informational, and a hint is the server's claim, not a guarantee.
+
+Annotation values of the wrong type are ignored. For example, a server that sends `readOnlyHint: "true"` (a string) does not get the read-only badge.
+
 ## Security basics
 
 - Only install servers you trust
