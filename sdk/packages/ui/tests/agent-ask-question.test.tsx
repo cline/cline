@@ -109,6 +109,72 @@ describe("AgentAskQuestion", () => {
 		);
 	});
 
+	it("reports custom answer edits while the user is still typing", async () => {
+		const onAnswer = vi.fn();
+		const onCompose = vi.fn();
+		await act(async () =>
+			root.render(
+				<AgentAskQuestion
+					items={[
+						{
+							id: "request-1",
+							options: ["Continue", "Stop"],
+							question: "Continue this task?",
+						},
+					]}
+					onAnswer={onAnswer}
+					onCompose={onCompose}
+				/>,
+			),
+		);
+
+		const input = container.querySelector<HTMLInputElement>(
+			".cline-ui-agent-ask-question__custom",
+		);
+		await act(async () => {
+			if (!input) return;
+			const setValue = Object.getOwnPropertyDescriptor(
+				HTMLInputElement.prototype,
+				"value",
+			)?.set;
+			setValue?.call(input, "Still writing");
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+
+		expect(onCompose).toHaveBeenCalledWith("request-1");
+		expect(onAnswer).not.toHaveBeenCalled();
+	});
+
+	it("reports multiple-choice selection changes before submit", async () => {
+		const onCompose = vi.fn();
+		const onAnswers = vi.fn();
+		await act(async () =>
+			root.render(
+				<AgentAskQuestion
+					items={[
+						{
+							id: "request-1",
+							multiple: true,
+							options: ["First", "Second"],
+							question: "Choose",
+						},
+					]}
+					onAnswer={() => {}}
+					onAnswers={onAnswers}
+					onCompose={onCompose}
+				/>,
+			),
+		);
+
+		const option = [...container.querySelectorAll("button")].find((button) =>
+			button.textContent?.includes("First"),
+		);
+		await act(async () => option?.click());
+
+		expect(onCompose).toHaveBeenCalledWith("request-1");
+		expect(onAnswers).not.toHaveBeenCalled();
+	});
+
 	it("hides the custom answer field for multiple-choice items", async () => {
 		await act(async () =>
 			root.render(

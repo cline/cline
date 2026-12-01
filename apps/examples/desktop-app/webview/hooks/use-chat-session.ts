@@ -3782,6 +3782,19 @@ export function useChatSession(environmentId: string) {
 		[environmentId],
 	);
 
+	const noteAskQuestionActivity = useCallback(
+		(requestId: string) => {
+			// A missed ping only shortens the idle window. Don't surface it.
+			void desktopClient
+				.invoke("note_ask_question_activity", {
+					environmentId,
+					requestId,
+				})
+				.catch(() => {});
+		},
+		[environmentId],
+	);
+
 	const restoreCheckpoint = useCallback(
 		async (checkpointRunCount: number) => {
 			const activeSessionId = activeSessionIdRef.current;
@@ -4449,6 +4462,7 @@ export function useChatSession(environmentId: string) {
 		approveToolApproval,
 		rejectToolApproval,
 		answerAskQuestion,
+		noteAskQuestionActivity,
 		restoreCheckpoint,
 		forkSession,
 		proceedWhileRunning,
