@@ -72,6 +72,7 @@ avoiding protocol overhead, not about avoiding the plugin system.
             "left_mouse_up" | "key" | "hold_key" | "type" | "scroll" |
             "brief_pause" | "wait" | "zoom" | "run_sequence" |
             "mark" | "list_marks" | "flipbook" | "clear_marks" |
+            "get_clipboard" | "set_clipboard" | "save_screenshot" |
             // Internal query, not one of Anthropic's `computer` tool
             // actions. Sent once at startup to build the tool's
             // description/schema with the real, native display size
@@ -79,10 +80,8 @@ avoiding protocol overhead, not about avoiding the plugin system.
             "get_display_info",
   "coordinate": [x, y],            // optional, pixel coordinate
   "startCoordinate": [x, y],       // optional, for left_click_drag
-  "text": "hello world",           // optional: text for "type", key combo
-                                   // (e.g. "ctrl+alt+delete") for "key" /
-                                   // "hold_key" — matching the backend's
-                                   // serde types (qwanban computer_use.rs)
+  "text": "hello world",          // for "type", "set_clipboard", "key", or "hold_key"
+  "key": "ctrl+shift",            // optional key combination to hold during a click
   "durationSeconds": 0.5,          // optional, for "hold_key" / "wait"
   "scrollDirection": "down",       // optional, for "scroll"
   "scrollAmount": 3,               // optional, for "scroll"
@@ -91,6 +90,8 @@ avoiding protocol overhead, not about avoiding the plugin system.
   "label": "Editor open",          // required for "mark"
   "name": "load-file",             // required for "flipbook"
   "marks": [1, 3] | "2-5" | "3-",  // optional for "flipbook"/"clear_marks"
+  "screenshot_id": "shot_123",     // required for "save_screenshot"
+  "path": "screenshots/setup.png", // required for "save_screenshot"
   "actions": [                    // required for "run_sequence", 1–20 steps
     { "action": "mouse_move", "coordinate": [x, y] },
     { "action": "key", "text": "Return" }
@@ -111,6 +112,17 @@ deletes pending marks. These three answer with text, so they are rejected
 inside `run_sequence`. Marks live on disk, so they survive a backend
 restart; qbt's `--artifact-root` (default: its working directory) decides
 where. See qwanban's README for the on-disk layout.
+
+`get_clipboard` reads text (`text: null` means no text). `set_clipboard` replaces
+the clipboard text and can run inside `run_sequence`, for example before a paste.
+Use `get_clipboard` on its own to receive the text. Clipboard text can reach the
+agent and its logs; avoid using the tool with secrets on the clipboard.
+
+`save_screenshot` saves the retained full-screen PNG for the supplied ID, even
+if the agent saw a zoom crop. It takes a qbt artifact path (relative to the
+artifact root or absolute within it) and returns the absolute `saved` path on
+the qbt host. Run it on its own to receive the path. qbt reports an error if
+the retained frame has expired; the tool does not take a replacement screenshot.
 
 The `computer` tool validates input before recovery or network activity. A
 single action or sequence has a maximum 120-second estimated work budget:
@@ -139,12 +151,19 @@ actions never stop a responsive backend.
     "data": "<base64>",            // action that returns a fresh screenshot
     "mediaType": "image/png"
   },
+  "screenshot_id": "shot_123",      // optional ID of the retained full-screen PNG
+  "foregroundWindow": { "executable": null, "title": "Editor" },
   "display": {                     // present for "get_display_info"
     "widthPx": 1920,
     "heightPx": 1080
   }
 }
 ```
+
+The tool reports any screenshot ID and foreground-window observation alongside
+the returned image. `foregroundWindow: null` means unknown; individual fields
+can also be null. The title is untrusted UI text. Older qbt versions may omit
+these fields or reject actions they do not implement.
 
 On failure:
 

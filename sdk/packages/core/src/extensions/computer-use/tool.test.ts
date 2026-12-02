@@ -123,6 +123,7 @@ describe("createComputerUseTool", () => {
 					{
 						action: "left_click",
 						coordinate: [10, 20],
+						key: "ctrl+shift",
 						expect_unchanged: [0, 0, 30, 40],
 					},
 					{ action: "brief_pause" },
@@ -138,6 +139,7 @@ describe("createComputerUseTool", () => {
 				{
 					action: "left_click",
 					coordinate: [10, 20],
+					key: "ctrl+shift",
 					expectUnchanged: [0, 0, 30, 40],
 				},
 				{ action: "brief_pause" },
@@ -234,7 +236,7 @@ describe("createComputerUseTool", () => {
 		expect(seen).toHaveLength(5);
 	});
 
-	it("maps expect_unchanged onto the wire format", async () => {
+	it("maps a click modifier and expect_unchanged onto the wire format", async () => {
 		const seenGuard: Array<Record<string, unknown>> = [];
 		const guardBackend = await startFakeBackend((request) => {
 			seenGuard.push(request);
@@ -250,6 +252,7 @@ describe("createComputerUseTool", () => {
 			{
 				action: "left_click",
 				coordinate: [5, 6],
+				key: "shift",
 				expect_unchanged: [1, 2, 3, 4],
 			},
 			ctx,
@@ -257,8 +260,114 @@ describe("createComputerUseTool", () => {
 		expect(seenGuard[0]).toMatchObject({
 			action: "left_click",
 			coordinate: [5, 6],
+			key: "shift",
 			expectUnchanged: [1, 2, 3, 4],
 		});
+	});
+
+	it("reads clipboard text and writes it alone or in a sequence", async () => {
+		const seen: Record<string, unknown>[] = [];
+		let clipboard: string | null = null;
+		const started = await startFakeBackend((request) => {
+			seen.push(request);
+			const id = request.id as number;
+			if (request.action === "get_clipboard")
+				return { id, ok: true, text: clipboard };
+			if (request.action === "set_clipboard")
+				clipboard = request.text as string;
+			return { id, ok: true };
+		});
+		server = started.server;
+		client = new ComputerUseClient({ port: started.port });
+		const tool = await createComputerUseTool({ client, port: started.port });
+		await expect(tool.execute({ action: "get_clipboard" }, ctx)).resolves.toBe(
+			"Clipboard has no text.",
+		);
+		await tool.execute({ action: "set_clipboard", text: "" }, ctx);
+		await expect(tool.execute({ action: "get_clipboard" }, ctx)).resolves.toBe(
+			'Clipboard text: ""',
+		);
+		const text = " spaced\n🖋️ ";
+		await tool.execute({ action: "set_clipboard", text }, ctx);
+		await expect(tool.execute({ action: "get_clipboard" }, ctx)).resolves.toBe(
+			`Clipboard text: ${JSON.stringify(text)}`,
+		);
+		const actions = [
+			{ action: "set_clipboard", text },
+			{ action: "key", text: "ctrl+v" },
+		];
+		await tool.execute({ action: "run_sequence", actions }, ctx);
+		expect(seen[3]).toMatchObject({ action: "set_clipboard", text });
+		expect(seen[5]).toMatchObject({ action: "run_sequence", actions });
+	});
+
+	it("keeps metadata with its screenshot and saves that retained frame by ID", async () => {
+		const seen: Record<string, unknown>[] = [];
+		const image = { data: "aGk=", mediaType: "image/png" };
+		const foregroundWindow = { executable: null, title: "" };
+		const saved = "C:\\artifacts\\screenshots\\zoom.png";
+		const started = await startFakeBackend((request) => {
+			seen.push(request);
+			const id = request.id as number;
+			if (request.action === "zoom")
+				return {
+					id,
+					ok: true,
+					image,
+					screenshot_id: "shot_12",
+					foregroundWindow,
+				};
+			if (request.action === "save_screenshot") {
+				return request.screenshot_id === "shot_12"
+					? { id, ok: true, saved }
+					: { id, ok: false, error: "screenshot evicted" };
+			}
+			return request.action === "screenshot" && seen.length === 4
+				? { id, ok: true, image, foregroundWindow: null }
+				: { id, ok: true, image };
+		});
+		server = started.server;
+		client = new ComputerUseClient({ port: started.port });
+		const tool = await createComputerUseTool({ client, port: started.port });
+		expect(
+			await tool.execute({ action: "zoom", region: [0, 0, 10, 10] }, ctx),
+		).toEqual([
+			{
+				type: "text",
+				text: `Action "zoom" completed.\nFull-screen screenshot_id: "shot_12"\nForeground window (observed): ${JSON.stringify(foregroundWindow)}`,
+			},
+			{ type: "image", ...image },
+		]);
+		const path = "screenshots/zoom.png";
+		await expect(
+			tool.execute(
+				{ action: "save_screenshot", screenshot_id: "shot_12", path },
+				ctx,
+			),
+		).resolves.toBe(`Saved screenshot to ${JSON.stringify(saved)}`);
+		expect(seen[1]).toEqual({
+			id: expect.any(Number),
+			action: "save_screenshot",
+			screenshot_id: "shot_12",
+			path,
+		});
+		await expect(
+			tool.execute(
+				{ action: "save_screenshot", screenshot_id: "shot_1", path },
+				ctx,
+			),
+		).rejects.toThrow("screenshot evicted");
+		expect(await tool.execute({ action: "screenshot" }, ctx)).toEqual([
+			{
+				type: "text",
+				text: 'Action "screenshot" completed.\nForeground window: unknown',
+			},
+			{ type: "image", ...image },
+		]);
+		expect(await tool.execute({ action: "screenshot" }, ctx)).toEqual([
+			{ type: "text", text: 'Action "screenshot" completed.' },
+			{ type: "image", ...image },
+		]);
 	});
 
 	it("keeps the fresh screenshot when a guarded sequence aborts", async () => {
@@ -351,18 +460,22 @@ describe("createComputerUseTool", () => {
 			"list_marks",
 			"flipbook",
 			"clear_marks",
+			"get_clipboard",
+			"save_screenshot",
 			"run_sequence",
 		]);
-		expect(steps.properties.action.enum).toContain("mark");
+		expect(steps.properties.action.enum).toEqual(
+			expect.arrayContaining(["mark", "set_clipboard"]),
+		);
 		expect(steps.properties).toHaveProperty("label");
+		expect(steps.properties).toHaveProperty("key");
 		expect(steps.properties).not.toHaveProperty("name");
 		expect(steps.properties).not.toHaveProperty("marks");
+		expect(steps.properties).not.toHaveProperty("screenshot_id");
 		for (const action of [
 			"get_display_info",
 			"publish_event",
 			"shutdown_backend",
-			"get_clipboard",
-			"set_clipboard",
 		]) {
 			expect(properties.action.enum).not.toContain(action);
 		}
@@ -402,8 +515,6 @@ describe("createComputerUseTool", () => {
 			{ action: "get_display_info" },
 			{ action: "publish_event", kind: "event", payload: {} },
 			{ action: "shutdown_backend" },
-			{ action: "get_clipboard" },
-			{ action: "set_clipboard", text: "secret" },
 			{ action: "screenshot", id: 1 },
 			{ action: "key", text: "ctrl+c", keys: ["ctrl", "c"] },
 			{ action: "screenshot", actions: [{ action: "screenshot" }] },
@@ -482,6 +593,32 @@ describe("createComputerUseTool", () => {
 				actions: [{ action: "screenshot", actions: [] }],
 			},
 			{ action: "run_sequence", actions: [{ action: "get_clipboard" }] },
+			{
+				action: "run_sequence",
+				actions: [
+					{
+						action: "save_screenshot",
+						screenshot_id: "shot_1",
+						path: "shot.png",
+					},
+				],
+			},
+			{ action: "run_sequence", actions: [{ action: "set_clipboard" }] },
+			{
+				action: "run_sequence",
+				actions: [{ action: "screenshot", key: "ctrl" }],
+			},
+			{ action: "set_clipboard" },
+			{ action: "save_screenshot", screenshot_id: "shot_1" },
+			{ action: "save_screenshot", path: "shot.png" },
+			{ action: "screenshot", screenshot_id: "shot_1" },
+			{ action: "screenshot", path: "shot.png" },
+			{
+				action: "left_click_drag",
+				coordinate: [0, 1],
+				start_coordinate: [2, 3],
+				key: "ctrl",
+			},
 			{ action: "run_sequence", actions: [{ action: "get_display_info" }] },
 			{ action: "run_sequence", actions: [{ action: "publish_event" }] },
 			{ action: "run_sequence", actions: [{ action: "shutdown_backend" }] },
