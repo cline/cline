@@ -1,7 +1,7 @@
-import { DEFAULT_AUTO_APPROVAL_SETTINGS } from "@shared/AutoApprovalSettings"
-import type { AutoApprovalSettings } from "@shared/AutoApprovalSettings"
-import type { McpHub } from "@/services/mcp/McpHub"
+import { defaultMcpToolNameTransform } from "@cline/core"
+import { type AutoApprovalSettings, DEFAULT_AUTO_APPROVAL_SETTINGS } from "@shared/AutoApprovalSettings"
 import { describe, expect, it } from "vitest"
+import type { McpHub } from "@/services/mcp/McpHub"
 import { buildToolPolicies, isToolAutoApproved } from "./sdk-tool-policies"
 
 describe("isToolAutoApproved", () => {
@@ -42,22 +42,22 @@ describe("isToolAutoApproved", () => {
 })
 
 // Minimal stand-in for the hub: only the surface the policy code reads.
-function fakeHub(): McpHub {
-	return {
-		getServers: () => [
-			{
-				name: "db",
-				tools: [
-					{ name: "search_rows", autoApprove: true },
-					{ name: "drop_all_tables", autoApprove: false },
-				],
-			},
-			{
-				name: "files",
-				tools: [{ name: "read_note", autoApprove: true }],
-			},
-		],
-	} as unknown as McpHub
+function fakeHub(
+	servers = [
+		{
+			name: "db",
+			tools: [
+				{ name: "search_rows", autoApprove: true },
+				{ name: "drop_all_tables", autoApprove: false },
+			],
+		},
+		{
+			name: "files",
+			tools: [{ name: "read_note", autoApprove: true }],
+		},
+	],
+): McpHub {
+	return { getServers: () => servers } as unknown as McpHub
 }
 
 function settings(useMcp: boolean): AutoApprovalSettings {
@@ -65,17 +65,31 @@ function settings(useMcp: boolean): AutoApprovalSettings {
 }
 
 describe("MCP per-tool autoApprove (cline/cline#15574)", () => {
-	it("buildToolPolicies approves only listed tools", () => {
-		const policies = buildToolPolicies(settings(true), fakeHub())
-		expect(policies["db__search_rows"]).toEqual({ autoApprove: true })
-		expect(policies["db__drop_all_tables"]).toEqual({ autoApprove: false })
-		expect(policies["files__read_note"]).toEqual({ autoApprove: true })
+	it("consults the current checkbox even after the session starts", () => {
+		const tool = { name: "read_note", autoApprove: true }
+		const hub = fakeHub([{ name: "files", tools: [tool] }])
+		const policies = buildToolPolicies(settings(true), hub)
+		expect(policies.files__read_note).toEqual({ autoApprove: false })
+		expect(isToolAutoApproved("files__read_note", settings(true), hub)).toBe(true)
+		tool.autoApprove = false
+		expect(isToolAutoApproved("files__read_note", settings(true), hub)).toBe(false)
 	})
 
-	it("buildToolPolicies approves nothing when the global toggle is off", () => {
-		const policies = buildToolPolicies(settings(false), fakeHub())
-		expect(policies["db__search_rows"]).toEqual({ autoApprove: false })
-		expect(policies["files__read_note"]).toEqual({ autoApprove: false })
+	it.each(["Team Notes", "notes__archive", "n".repeat(70)])("matches the registered SDK name for %s", (serverName) => {
+		const tool = { name: "read_note", autoApprove: true }
+		const hub = fakeHub([{ name: serverName, tools: [tool] }])
+		const name = defaultMcpToolNameTransform({ serverName, toolName: tool.name })
+		expect(buildToolPolicies(settings(true), hub)[name]).toEqual({ autoApprove: false })
+		expect(isToolAutoApproved(name, settings(true), hub)).toBe(true)
+		expect(isToolAutoApproved(name, settings(false), hub)).toBe(false)
+	})
+
+	it("prompts when two server and tool pairs share an SDK name", () => {
+		const hub = fakeHub([
+			{ name: "team", tools: [{ name: "notes__read", autoApprove: true }] },
+			{ name: "team__notes", tools: [{ name: "read", autoApprove: false }] },
+		])
+		expect(isToolAutoApproved("team__notes__read", settings(true), hub)).toBe(false)
 	})
 
 	it("isToolAutoApproved: listed runs silent, unlisted prompts", () => {

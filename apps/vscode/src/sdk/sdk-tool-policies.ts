@@ -1,3 +1,4 @@
+import { defaultMcpToolNameTransform } from "@cline/core"
 import type { AutoApprovalSettings } from "@shared/AutoApprovalSettings"
 import type { McpHub } from "@/services/mcp/McpHub"
 
@@ -8,14 +9,10 @@ import type { McpHub } from "@/services/mcp/McpHub"
  * the AutoApproveBar toggles, force the SDK to call `requestToolApproval`;
  * the approval callback then evaluates the latest settings and either
  * silently approves or shows the approval UI. This keeps active sessions in
- * sync when the user toggles auto-approval mid-task. MCP tools are the one
- * exception to the force-to-false rule: a tool named in its server's
- * `autoApprove` list (stamped onto the tool object by `McpHub`) gets a
- * per-tool `autoApprove: true` policy, so it runs silently; every other MCP
- * tool keeps `autoApprove: false` and goes through the approval callback.
+ * sync when the user changes a toggle or a server's per-tool list mid-task.
  */
 export function buildToolPolicies(
-	settings: AutoApprovalSettings,
+	_settings: AutoApprovalSettings,
 	mcpHub?: McpHub,
 ): Record<string, { enabled?: boolean; autoApprove?: boolean }> {
 	const policies: Record<string, { enabled?: boolean; autoApprove?: boolean }> = {}
@@ -31,18 +28,8 @@ export function buildToolPolicies(
 	set(["run_commands", "execute_command"])
 	set(["fetch_web_content", "web_fetch", "web_search"])
 
-	if (mcpHub) {
-		for (const server of mcpHub.getServers()) {
-			for (const tool of server.tools ?? []) {
-				const sdkName = `${server.name}__${tool.name}`
-				// The global "Use MCP servers" toggle stays the master switch;
-				// the per-server list refines it. `tool.autoApprove` is the
-				// list membership flag stamped by `McpHub.fetchToolsList`.
-				policies[sdkName] = {
-					autoApprove: !!settings.actions.useMcp && tool.autoApprove === true,
-				}
-			}
-		}
+	for (const server of mcpHub?.getServers() ?? []) {
+		set((server.tools ?? []).map((tool) => defaultMcpToolNameTransform({ serverName: server.name, toolName: tool.name })))
 	}
 
 	return policies
@@ -50,15 +37,9 @@ export function buildToolPolicies(
 
 /**
  * Evaluate the current UI auto-approval settings for a single SDK tool name.
- * Used both when building initial SDK policies and as a live guard in the
- * approval callback, so changes from the AutoApproveBar are respected even if
- * an SDK session was created before the toggle changed.
+ * The approval callback reads the current settings and MCP tool list for each request.
  */
-export function isToolAutoApproved(
-	toolName: string,
-	settings: AutoApprovalSettings,
-	mcpHub?: McpHub,
-): boolean {
+export function isToolAutoApproved(toolName: string, settings: AutoApprovalSettings, mcpHub?: McpHub): boolean {
 	if (isReadTool(toolName)) {
 		return !!settings.actions.readFiles
 	}
@@ -72,34 +53,22 @@ export function isToolAutoApproved(
 		return !!settings.actions.useBrowser
 	}
 
-	if (isMcpToolName(toolName)) {
-		// The global toggle is the master switch; the per-server list
-		// decides per tool. Without a hub we cannot verify list
-		// membership, so keep the legacy global behavior for callers
-		// that do not pass one.
-		if (!mcpHub) {
-			return !!settings.actions.useMcp
-		}
-		if (!settings.actions.useMcp) {
-			return false
-		}
-		return isMcpToolListed(toolName, mcpHub)
-	}
-
-	return false
-}
-
-/** True when `toolName` (`serverName__toolName`) is on its server's `autoApprove` list. */
-function isMcpToolListed(toolName: string, mcpHub: McpHub): boolean {
-	const separatorIndex = toolName.indexOf("__")
-	const serverName = toolName.slice(0, separatorIndex)
-	const bareToolName = toolName.slice(separatorIndex + 2)
-	const server = mcpHub.getServers().find((s) => s.name === serverName)
-	if (!server) {
+	if (!settings.actions.useMcp) {
 		return false
 	}
-	const tool = (server.tools ?? []).find((t) => t.name === bareToolName)
-	return tool?.autoApprove === true
+	if (!mcpHub) {
+		return isMcpToolName(toolName)
+	}
+	// The SDK may hash or truncate a name. Match the registered identifier against
+	// the current descriptors and prompt if more than one tool has that identifier.
+	const matches = mcpHub
+		.getServers()
+		.flatMap((server) =>
+			(server.tools ?? []).filter(
+				(tool) => defaultMcpToolNameTransform({ serverName: server.name, toolName: tool.name }) === toolName,
+			),
+		)
+	return matches.length === 1 && matches[0].autoApprove === true
 }
 
 function isReadTool(toolName: string): boolean {
