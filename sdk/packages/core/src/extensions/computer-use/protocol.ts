@@ -55,6 +55,9 @@ export type ComputerUseAction =
 	| "brief_pause"
 	| "wait"
 	| "zoom"
+	| "save_screenshot"
+	| "get_clipboard"
+	| "set_clipboard"
 	| "mark"
 	| "list_marks"
 	| "flipbook"
@@ -90,13 +93,17 @@ export type ComputerUseInternalAction =
 	| typeof SHUTDOWN_BACKEND_ACTION;
 
 /**
- * Actions valid as one non-recursive step inside `run_sequence`. The mark
- * actions that answer with text are excluded: a sequence returns only its
- * final screenshot, so their answer would be lost.
+ * Actions valid as one non-recursive step inside `run_sequence`. Clipboard
+ * reads and screenshot saves are standalone so the caller sees their result.
  */
 export type ComputerUseSequenceAction = Exclude<
 	ComputerUseAction,
-	"run_sequence" | "list_marks" | "flipbook" | "clear_marks"
+	| "run_sequence"
+	| "list_marks"
+	| "flipbook"
+	| "clear_marks"
+	| "get_clipboard"
+	| "save_screenshot"
 >;
 
 /**
@@ -129,12 +136,12 @@ export interface ComputerUseRequest {
 	coordinate?: ComputerUseCoordinate;
 	startCoordinate?: ComputerUseCoordinate;
 	/**
-	 * Text to type (for "type") or key combination to press (for
-	 * "key"/"hold_key", e.g. "ctrl+alt+delete"). The backend's serde types
-	 * (qwanban `qbt/src/computer_use.rs`) read key combos from `text`; there
-	 * is no separate `keys` field on the wire.
+	 * Text for "type" or "set_clipboard", or a key combination for
+	 * "key"/"hold_key".
 	 */
 	text?: string;
+	/** Optional key combination held during a click. */
+	key?: string;
 	/** Duration in seconds, used by "hold_key" and "wait". */
 	durationSeconds?: number;
 	scrollDirection?: "up" | "down" | "left" | "right";
@@ -160,6 +167,10 @@ export interface ComputerUseRequest {
 	name?: string;
 	/** Mark selection for "flipbook" and "clear_marks". */
 	marks?: ComputerUseMarkSelector;
+	/** Retained full-screen frame to save with "save_screenshot". */
+	screenshot_id?: string;
+	/** Destination for "save_screenshot", under qbt's artifact root. */
+	path?: string;
 }
 
 /**
@@ -169,7 +180,15 @@ export interface ComputerUseRequest {
  */
 export type ComputerUseSequenceItem = Omit<
 	ComputerUseRequest,
-	"id" | "action" | "actions" | "kind" | "payload" | "name" | "marks"
+	| "id"
+	| "action"
+	| "actions"
+	| "kind"
+	| "payload"
+	| "name"
+	| "marks"
+	| "screenshot_id"
+	| "path"
 > & {
 	action: ComputerUseSequenceAction;
 	actions?: never;
@@ -177,6 +196,8 @@ export type ComputerUseSequenceItem = Omit<
 	payload?: never;
 	name?: never;
 	marks?: never;
+	screenshot_id?: never;
+	path?: never;
 };
 
 /** A single image returned by the backend (typically a screenshot). */
@@ -194,13 +215,19 @@ export interface ComputerUseResponse {
 	ok: boolean;
 	/** A guarded click was refused; no later sequence steps were executed. */
 	aborted?: boolean;
-	/** Human-readable result text (e.g. cursor position, ack message). */
-	text?: string;
+	/** Result text; null means the clipboard has no text. */
+	text?: string | null;
 	/**
 	 * Present for actions that capture the screen ("screenshot", and
 	 * optionally others that return a post-action screenshot).
 	 */
 	image?: ComputerUseImage;
+	/** ID of the retained full-screen frame, even when `image` is cropped. */
+	screenshot_id?: string;
+	/** Foreground observation for this frame, or null if unavailable. */
+	foregroundWindow?: { executable: string | null; title: string | null } | null;
+	/** Absolute artifact path returned by "save_screenshot". */
+	saved?: string;
 	/** Present in the response to a "get_display_info" request. */
 	display?: ComputerUseDisplayInfo;
 	/** Present when ok is false. */
@@ -217,7 +244,13 @@ export function isComputerUseResponse(
 	const candidate = value as Record<string, unknown>;
 	if (!Number.isSafeInteger(candidate.id) || typeof candidate.ok !== "boolean")
 		return false;
-	for (const key of ["text", "error"] as const) {
+	if (
+		candidate.text !== undefined &&
+		candidate.text !== null &&
+		typeof candidate.text !== "string"
+	)
+		return false;
+	for (const key of ["error", "screenshot_id", "saved"] as const) {
 		if (candidate[key] !== undefined && typeof candidate[key] !== "string")
 			return false;
 	}
@@ -227,6 +260,17 @@ export function isComputerUseResponse(
 		if (!candidate.image || typeof candidate.image !== "object") return false;
 		const image = candidate.image as Record<string, unknown>;
 		if (typeof image.data !== "string" || typeof image.mediaType !== "string")
+			return false;
+	}
+	const foreground = candidate.foregroundWindow;
+	if (foreground !== undefined && foreground !== null) {
+		if (typeof foreground !== "object") return false;
+		const { executable, title } = foreground as Record<string, unknown>;
+		if (
+			![executable, title].every(
+				(field) => field === null || typeof field === "string",
+			)
+		)
 			return false;
 	}
 	if (candidate.display !== undefined) {

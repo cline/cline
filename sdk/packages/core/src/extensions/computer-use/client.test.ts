@@ -164,6 +164,10 @@ describe("ComputerUseClient", () => {
 		{ display: { widthPx: 1024.5, heightPx: 768 } },
 		{ image: {} },
 		{ text: 1 },
+		{ saved: 1 },
+		{ screenshot_id: null },
+		{ foregroundWindow: { executable: null } },
+		{ foregroundWindow: { executable: 1, title: null } },
 		{ aborted: "true" },
 	])("rejects a malformed matching response %j", async (fields) => {
 		const started = await startFakeBackend(
