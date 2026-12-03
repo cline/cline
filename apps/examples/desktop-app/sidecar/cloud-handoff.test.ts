@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { summarizeConversation } from "@cline/core";
 import * as gitPreparation from "@cline/core/cloud";
 import { DEFAULT_MAX_IMAGE_DECODED_BYTES } from "@cline/shared";
+import { trustWorkspace } from "@cline/shared/storage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleChatSessionCommand } from "./chat-session";
 import {
@@ -87,6 +88,7 @@ async function fixture() {
 		mode: "plan",
 		autoApproveTools: false,
 	};
+	for (const folder of [plan.root, config.cwd]) trustWorkspace(folder);
 	const update = vi.fn();
 	const readLiveMessages = vi.fn().mockResolvedValue(messages);
 	const pending = vi.fn().mockResolvedValue([]);

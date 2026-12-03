@@ -9,11 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionNotFoundError } from "@cline/core";
-import {
-	resolveClineDir,
-	setClineDir,
-	trustWorkspace,
-} from "@cline/shared/storage";
+import { resolveClineDir, setClineDir } from "@cline/shared/storage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { materializeUserFiles } from "./attachments";
 import {
@@ -43,6 +39,7 @@ import {
 	enableCloudHandoffGates,
 	localRuntimeContext,
 	localSessionManager,
+	useIsolatedTrustList,
 } from "./session-test-helpers";
 import type { SidecarContext } from "./types";
 
@@ -419,20 +416,6 @@ describe("pathless session starts", () => {
 		});
 	});
 });
-
-/** Gives each test in the enclosing describe its own trusted-folder list. */
-function useIsolatedTrustList(trusted: string[] = []): void {
-	let dataDir = "";
-	beforeEach(() => {
-		dataDir = mkdtempSync(join(tmpdir(), "cline-trust-list-"));
-		process.env.CLINE_DATA_DIR = dataDir;
-		for (const workspacePath of trusted) trustWorkspace(workspacePath);
-	});
-	afterEach(() => {
-		delete process.env.CLINE_DATA_DIR;
-		rmSync(dataDir, { recursive: true, force: true });
-	});
-}
 
 describe("untrusted workspace starts", () => {
 	useIsolatedTrustList();
