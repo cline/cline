@@ -2401,11 +2401,14 @@ describe("composeAiSdkProviderOptions: provider-specific overlays", () => {
 
 		expect(result.openai).toEqual(
 			expect.objectContaining({
-				instructions: "you are helpful",
 				store: false,
-				systemMessageMode: "remove",
+				systemMessageMode: "developer",
 			}),
 		);
+		// The system prompt goes into `input` as a developer message so the
+		// Responses prompt cache can reuse it; GPT-6.2+ never caches
+		// top-level `instructions`.
+		expect(result.openai).not.toHaveProperty("instructions");
 		expect(result.openai).not.toHaveProperty("truncation");
 		expect(result["openai-codex"]).toEqual(
 			expect.objectContaining({
