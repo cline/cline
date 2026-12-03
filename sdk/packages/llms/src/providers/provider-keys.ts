@@ -127,6 +127,11 @@ const PROVIDER_IDS_MAP: ReadonlyArray<{
 		runtimeProviderId: "aiand",
 	},
 	{
+		modelsDevKey: "uncensoredlabs",
+		generatedProviderId: "uncensoredlabs",
+		runtimeProviderId: "uncensoredlabs",
+	},
+	{
 		modelsDevKey: "aihubmix",
 		generatedProviderId: "aihubmix",
 		runtimeProviderId: "aihubmix",
