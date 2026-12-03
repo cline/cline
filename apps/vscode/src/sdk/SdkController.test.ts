@@ -41,13 +41,19 @@ vi.mock("@core/controller/state/getStateToPostToWebview", () => ({
 	getStateToPostToWebview: buildBaseStateMock,
 }))
 
-const { isWorkspaceTrustedMock } = vi.hoisted(() => ({
+const { isWorkspaceTrustedMock, getWindowWorkspaceRootsMock } = vi.hoisted(() => ({
 	isWorkspaceTrustedMock: vi.fn(() => true),
+	getWindowWorkspaceRootsMock: vi.fn(async () => ["/workspace"]),
 }))
 vi.mock("@cline/shared/storage", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@cline/shared/storage")>()),
 	isWorkspaceTrusted: isWorkspaceTrustedMock,
 }))
+vi.mock("@/core/storage/disk", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/core/storage/disk")>()),
+	getWindowWorkspaceRoots: getWindowWorkspaceRootsMock,
+}))
+const getUntrustedWorkspacePath = SdkController.prototype["getUntrustedWorkspacePath"]
 
 describe("SDK remote-config coordination", () => {
 	it("posts the current remote-config revision to the webview", async () => {
@@ -69,7 +75,7 @@ describe("SDK remote-config coordination", () => {
 			cloud: { getCurrentTaskInfo: () => undefined },
 			turnStateTracker: { get: () => undefined },
 			messageTranslatorState: { getMinter: () => ({ epoch: 1, nextSeq: () => 1 }) },
-			getWorkspaceRoot: async () => "/workspace",
+			getUntrustedWorkspacePath,
 		}
 
 		await SdkController.prototype.getStateToPostToWebview.call(controller as never)
@@ -112,7 +118,7 @@ describe("SDK remote-config coordination", () => {
 			},
 			turnStateTracker: { get: () => undefined },
 			messageTranslatorState: { getMinter: () => minter },
-			getWorkspaceRoot: async () => "/workspace",
+			getUntrustedWorkspacePath,
 			getStateToPostToWebview: SdkController.prototype.getStateToPostToWebview,
 		}
 
@@ -290,7 +296,7 @@ describe("SDK remote-config coordination", () => {
 			turnStateTracker: { set: vi.fn() },
 			messageTranslatorState: { clearTurnOutcome: vi.fn() },
 			taskStart: { initTask },
-			getWorkspaceRoot: async () => "/workspace",
+			getUntrustedWorkspacePath,
 		}
 
 		const taskPromise = SdkController.prototype.initTask.call(controller as never, "start immediately")
@@ -306,13 +312,15 @@ describe("SDK remote-config coordination", () => {
 		expect(initTask).toHaveBeenCalledWith("start immediately", undefined, undefined, undefined, undefined)
 	})
 
-	it("does not start a task in a folder that is not trusted", async () => {
-		isWorkspaceTrustedMock.mockReturnValueOnce(false)
+	it("does not start a task while any open folder is not trusted", async () => {
+		getWindowWorkspaceRootsMock.mockResolvedValueOnce(["/first", "/second"])
+		isWorkspaceTrustedMock.mockReturnValueOnce(true).mockReturnValueOnce(false)
 		const initTask = vi.fn(async () => "task-id")
-		const controller = { taskStart: { initTask }, getWorkspaceRoot: async () => "/workspace" }
+		const controller = { taskStart: { initTask }, getUntrustedWorkspacePath }
 
 		await expect(SdkController.prototype.initTask.call(controller as never, "start")).resolves.toBeUndefined()
 		expect(initTask).not.toHaveBeenCalled()
+		expect(isWorkspaceTrustedMock).toHaveBeenLastCalledWith("/second")
 	})
 
 	describe("after a Cline sign-in error offers to retry a prompt", () => {

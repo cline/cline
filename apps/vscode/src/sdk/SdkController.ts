@@ -39,7 +39,7 @@ import type { TelemetrySetting } from "@shared/TelemetrySetting"
 import type { ClineCheckpointRestore } from "@shared/WebviewMessage"
 import { ClineEnv } from "@/config"
 import { parseMentions } from "@/core/mentions"
-import { ensureMcpServersDirectoryExists } from "@/core/storage/disk"
+import { ensureMcpServersDirectoryExists, getWindowWorkspaceRoots } from "@/core/storage/disk"
 import { clearSdkRemoteConfig, refreshSdkRemoteConfig } from "@/core/storage/remote-config/sdk-refresh"
 import { StateManager } from "@/core/storage/StateManager"
 import { WorkspaceRootManager } from "@/core/workspace/WorkspaceRootManager"
@@ -1539,9 +1539,21 @@ export class Controller {
 		this.postStateToWebview().catch(() => {})
 	}
 
-	/** Adds the open folder to the allow list shared with the CLI and desktop app. */
+	/**
+	 * The first open folder that is not on the allow list. Hooks load from every
+	 * folder in the window, so each one is asked about in turn.
+	 */
+	private async getUntrustedWorkspacePath(): Promise<string | undefined> {
+		const folders = await getWindowWorkspaceRoots()
+		return (folders.length > 0 ? folders : [await this.getWorkspaceRoot()]).find((folder) => !isWorkspaceTrusted(folder))
+	}
+
+	/** Adds the folder the trust view is asking about to the allow list shared with the CLI and desktop app. */
 	async trustCurrentWorkspace(): Promise<void> {
-		trustWorkspace(await this.getWorkspaceRoot())
+		const folder = await this.getUntrustedWorkspacePath()
+		if (folder) {
+			trustWorkspace(folder)
+		}
 		await this.postStateToWebview()
 	}
 
@@ -1572,7 +1584,7 @@ export class Controller {
 		}
 		// The webview asks for trust in place of the chat; this covers the entry
 		// points that skip it, such as editor commands.
-		if (!isWorkspaceTrusted(await this.getWorkspaceRoot())) {
+		if (await this.getUntrustedWorkspacePath()) {
 			return undefined
 		}
 		await this.waitForInitialRemoteConfig()
@@ -2692,7 +2704,7 @@ export class Controller {
 				}
 			}
 
-			const workspaceRoot = await this.getWorkspaceRoot()
+			const untrustedWorkspacePath = await this.getUntrustedWorkspacePath()
 
 			// Stamp the snapshot with the current epoch and a fresh monotonic version, sampled
 			// from the SAME counter that stamps messages. This lets the webview ignore stale
@@ -2717,7 +2729,7 @@ export class Controller {
 			const currentCloudTask = this.cloud.getCurrentTaskInfo()
 			return {
 				...state,
-				untrustedWorkspacePath: isWorkspaceTrusted(workspaceRoot) ? undefined : workspaceRoot,
+				untrustedWorkspacePath,
 				currentTaskItem: snapshotTask?.taskId
 					? processedTaskHistory.find((item) => item.id === snapshotTask.taskId)
 					: undefined,
