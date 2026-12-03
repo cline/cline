@@ -3875,6 +3875,12 @@ export async function handleCommand(
 		return isWorkspaceTrusted(String(args?.path ?? ""));
 	}
 	if (command === "trust_workspace") {
+		// Trusting a folder is the user's call, so only the desktop UI may make it.
+		if (!options?.connection?.data?.canApproveTools) {
+			throw new Error(
+				"trusting a workspace requires a trusted desktop connection",
+			);
+		}
 		const workspacePath = String(args?.path ?? "").trim();
 		if (!workspacePath) {
 			throw new Error("workspace path is required");
