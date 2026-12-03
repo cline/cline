@@ -10,14 +10,20 @@ import {
 	mergeHistoryStatusRows,
 	runHistoryExport,
 	runHistoryList,
+	runHistoryUpdate,
 } from "./history";
 
 vi.mock("../session/session", () => ({
 	listSessions: vi.fn(),
 	readSessionMessagesArtifact: vi.fn(),
+	updateSession: vi.fn(),
 }));
 
-import { listSessions, readSessionMessagesArtifact } from "../session/session";
+import {
+	listSessions,
+	readSessionMessagesArtifact,
+	updateSession,
+} from "../session/session";
 
 const mockedReadSessionMessagesArtifact = vi.mocked(
 	readSessionMessagesArtifact,
@@ -259,6 +265,32 @@ describe("runHistoryList", () => {
 			hydrate: true,
 		});
 		expect(io.writeln).toHaveBeenCalledWith("No history found.");
+	});
+});
+
+describe("runHistoryUpdate", () => {
+	it.each([
+		'["reviewed"]',
+		'"draft"',
+		"null",
+	])("rejects non-object metadata %s before persisting", async (metadata) => {
+		vi.mocked(updateSession).mockClear().mockResolvedValue({ updated: true });
+		const io = { writeln: vi.fn(), writeErr: vi.fn() };
+
+		const code = await runHistoryUpdate(
+			"sess_1",
+			undefined,
+			undefined,
+			metadata,
+			"text",
+			io,
+		);
+
+		expect(code).toBe(1);
+		expect(io.writeErr).toHaveBeenCalledWith(
+			"Invalid metadata JSON: expected a JSON object",
+		);
+		expect(updateSession).not.toHaveBeenCalled();
 	});
 });
 
