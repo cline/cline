@@ -41,13 +41,15 @@ vi.mock("@core/controller/state/getStateToPostToWebview", () => ({
 	getStateToPostToWebview: buildBaseStateMock,
 }))
 
-const { isWorkspaceTrustedMock, getWindowWorkspaceRootsMock } = vi.hoisted(() => ({
+const { isWorkspaceTrustedMock, trustWorkspaceMock, getWindowWorkspaceRootsMock } = vi.hoisted(() => ({
 	isWorkspaceTrustedMock: vi.fn(() => true),
+	trustWorkspaceMock: vi.fn(),
 	getWindowWorkspaceRootsMock: vi.fn(async () => ["/workspace"]),
 }))
 vi.mock("@cline/shared/storage", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@cline/shared/storage")>()),
 	isWorkspaceTrusted: isWorkspaceTrustedMock,
+	trustWorkspace: trustWorkspaceMock,
 }))
 vi.mock("@/core/storage/disk", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/core/storage/disk")>()),
@@ -321,6 +323,22 @@ describe("SDK remote-config coordination", () => {
 		await expect(SdkController.prototype.initTask.call(controller as never, "start")).resolves.toBeUndefined()
 		expect(initTask).not.toHaveBeenCalled()
 		expect(isWorkspaceTrustedMock).toHaveBeenLastCalledWith("/second")
+	})
+
+	it("only trusts the folder the trust view showed", async () => {
+		const controller = { getUntrustedWorkspacePath, postStateToWebview: vi.fn() }
+		const trust = (folder: string) => {
+			getWindowWorkspaceRootsMock.mockResolvedValueOnce(["/first", "/second"])
+			isWorkspaceTrustedMock.mockReturnValueOnce(true).mockReturnValueOnce(false)
+			return SdkController.prototype.trustCurrentWorkspace.call(controller as never, folder)
+		}
+
+		// A second click sent while the view still showed the first folder.
+		await trust("/first")
+		expect(trustWorkspaceMock).not.toHaveBeenCalled()
+
+		await trust("/second")
+		expect(trustWorkspaceMock).toHaveBeenCalledWith("/second")
 	})
 
 	describe("after a Cline sign-in error offers to retry a prompt", () => {

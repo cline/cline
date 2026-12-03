@@ -38,6 +38,7 @@ import type { Mode } from "@shared/storage/types"
 import type { TelemetrySetting } from "@shared/TelemetrySetting"
 import type { ClineCheckpointRestore } from "@shared/WebviewMessage"
 import { ClineEnv } from "@/config"
+import { HookDiscoveryCache } from "@/core/hooks/HookDiscoveryCache"
 import { parseMentions } from "@/core/mentions"
 import { ensureMcpServersDirectoryExists, getWindowWorkspaceRoots } from "@/core/storage/disk"
 import { clearSdkRemoteConfig, refreshSdkRemoteConfig } from "@/core/storage/remote-config/sdk-refresh"
@@ -1548,11 +1549,15 @@ export class Controller {
 		return (folders.length > 0 ? folders : [await this.getWorkspaceRoot()]).find((folder) => !isWorkspaceTrusted(folder))
 	}
 
-	/** Adds the folder the trust view is asking about to the allow list shared with the CLI and desktop app. */
-	async trustCurrentWorkspace(): Promise<void> {
-		const folder = await this.getUntrustedWorkspacePath()
-		if (folder) {
+	/**
+	 * Adds the folder the trust view asked about to the allow list shared with
+	 * the CLI and desktop app. A click that arrives after the view has moved on
+	 * to another folder is ignored, so nothing is trusted unseen.
+	 */
+	async trustCurrentWorkspace(folder: string): Promise<void> {
+		if (folder === (await this.getUntrustedWorkspacePath())) {
 			trustWorkspace(folder)
+			HookDiscoveryCache.getInstance().invalidateAll()
 		}
 		await this.postStateToWebview()
 	}

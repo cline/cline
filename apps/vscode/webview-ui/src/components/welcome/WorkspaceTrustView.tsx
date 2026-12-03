@@ -1,4 +1,4 @@
-import { EmptyRequest } from "@shared/proto/cline/common"
+import { StringRequest } from "@shared/proto/cline/common"
 import { FolderLockIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { StateServiceClient } from "@/services/grpc-client"
@@ -20,7 +20,7 @@ const WorkspaceTrustView = ({ path }: { path: string }) => (
 		<Button
 			className="mt-2"
 			onClick={() =>
-				StateServiceClient.trustWorkspace(EmptyRequest.create({})).catch((error) =>
+				StateServiceClient.trustWorkspace(StringRequest.create({ value: path })).catch((error) =>
 					console.error("Failed to trust workspace:", error),
 				)
 			}>
