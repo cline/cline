@@ -14,6 +14,11 @@ vi.mock("@/core/storage/StateManager", () => ({
 	StateManager: { get: () => ({ getGlobalStateKey: () => undefined }) },
 }))
 vi.mock("./vscode-runtime-builder", () => ({ createVscodeExtraTools: mockCreateVscodeExtraTools }))
+const mockIsWorkspaceTrusted = vi.hoisted(() => vi.fn(() => true))
+vi.mock("@cline/shared/storage", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@cline/shared/storage")>()),
+	isWorkspaceTrusted: mockIsWorkspaceTrusted,
+}))
 
 import { VscodeGitTelemetry } from "./git-telemetry"
 import { VscodeSessionHost } from "./vscode-session-host"
@@ -307,6 +312,17 @@ describe("VscodeSessionHost telemetry wiring", () => {
 		// Core normalizes again: localRuntime must not overwrite the telemetry wrapper.
 		expect(toClineCoreStartInput(prepared).config.hooks?.afterModel).toBe(prepared.config.hooks.afterModel)
 		await host.dispose()
+	})
+
+	it.each(["start", "restore"])("refuses to %s a session in an untrusted folder", async (method) => {
+		mockIsWorkspaceTrusted.mockReturnValueOnce(false)
+		const host = await VscodeSessionHost.create({ mcpHub: {} as never })
+		const result =
+			method === "start"
+				? host.start(gitStartInput)
+				: host.restore({ sessionId: "source", checkpointRunCount: 1, start: gitStartInput })
+		await expect(result).rejects.toThrow("/workspace is not a trusted folder")
+		expect(mockInnerStart).not.toHaveBeenCalled()
 	})
 
 	it("does not prepare a workspace-only restore", async () => {
