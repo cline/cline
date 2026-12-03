@@ -1,8 +1,10 @@
 import type { LanguageModelV4 } from "@ai-sdk/provider";
-import type {
-	GatewayProviderContext,
-	GatewayResolvedProviderConfig,
+import {
+	formatMessagesForAiSdk,
+	type GatewayProviderContext,
+	type GatewayResolvedProviderConfig,
 } from "@cline/shared";
+import { generateText } from "ai";
 import { describe, expect, it, vi } from "vitest";
 import { isOpenAIReasoningEraModelId } from "../model-facts";
 import {
@@ -201,6 +203,99 @@ describe("createOpenAICompatibleProviderModule wire format", () => {
 			toolName: "read_file",
 			input: '{"path":"a.txt"}',
 		});
+	});
+});
+
+describe("createOpenAICompatibleProviderModule tool-result images", () => {
+	const png = Buffer.from("viewport-png-bytes").toString("base64");
+	const jpeg = Buffer.from("camera-jpeg-bytes").toString("base64");
+
+	// `output` is the block array Core persists for an MCP image result
+	// (core/src/session/persisted-tool-result-content.ts).
+	async function sendToolResult(output: unknown) {
+		const fetchMock = createFetchMock(jsonCompletionResponse("qwen-vl"));
+		const model = await createModel({ modelId: "qwen-vl", fetchMock });
+		const messages = formatMessagesForAiSdk(undefined, [
+			{ role: "user", content: "Show me the viewport" },
+			{
+				role: "assistant",
+				content: [
+					{
+						type: "tool-call",
+						toolCallId: "shot-1",
+						toolName: "blender__get_viewport_screenshot",
+						input: {},
+					},
+				],
+			},
+			{
+				role: "tool",
+				content: [
+					{
+						type: "tool-result",
+						toolCallId: "shot-1",
+						toolName: "blender__get_viewport_screenshot",
+						output,
+					},
+				],
+			},
+		]);
+		await generateText({ model, messages: messages as never, maxRetries: 0 });
+		return (
+			capturedBody(fetchMock) as {
+				messages: Array<{ role: string; content: unknown }>;
+			}
+		).messages;
+	}
+
+	function imageUrls(message: { content: unknown } | undefined): string[] {
+		if (!Array.isArray(message?.content)) return [];
+		return message.content
+			.filter((part) => part?.type === "image_url")
+			.map((part) => part.image_url.url);
+	}
+
+	it("moves a single image out of the tool message into a user image part", async () => {
+		const messages = await sendToolResult([
+			{ type: "image", data: png, mediaType: "image/png" },
+		]);
+		const toolIndex = messages.findIndex((m) => m.role === "tool");
+
+		expect(JSON.stringify(messages[toolIndex])).not.toContain(png);
+		expect(messages[toolIndex + 1]?.role).toBe("user");
+		expect(imageUrls(messages[toolIndex + 1])).toEqual([
+			`data:image/png;base64,${png}`,
+		]);
+	});
+
+	it("keeps the text of mixed results in the tool message and sends every image", async () => {
+		const messages = await sendToolResult([
+			{ type: "text", text: "Viewport:" },
+			{ type: "image", data: png, mediaType: "image/png" },
+			{ type: "text", text: "Camera:" },
+			{ type: "image", data: jpeg, mediaType: "image/jpeg" },
+		]);
+		const toolIndex = messages.findIndex((m) => m.role === "tool");
+		const toolText = JSON.stringify(messages[toolIndex]);
+
+		expect(toolText).toContain("Viewport:");
+		expect(toolText).toContain("Camera:");
+		expect(toolText).not.toContain(png);
+		expect(toolText).not.toContain(jpeg);
+		expect(imageUrls(messages[toolIndex + 1])).toEqual([
+			`data:image/png;base64,${png}`,
+			`data:image/jpeg;base64,${jpeg}`,
+		]);
+	});
+
+	it("leaves text-only tool results as a single tool message", async () => {
+		const messages = await sendToolResult(
+			JSON.stringify({ content: [{ type: "text", text: "done" }] }),
+		);
+		const toolIndex = messages.findIndex((m) => m.role === "tool");
+
+		expect(messages[toolIndex]?.content).toContain("done");
+		expect(messages).toHaveLength(toolIndex + 1);
 	});
 });
 
