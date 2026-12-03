@@ -205,8 +205,8 @@ describe("VscodeSessionHost telemetry wiring", () => {
 		const host = await VscodeSessionHost.create({ mcpHub: {} as never })
 		const result =
 			method === "start"
-				? host.start(gitStartInput)
-				: host.restore({ sessionId: "source", checkpointRunCount: 1, start: gitStartInput })
+				? host.start(startInput)
+				: host.restore({ sessionId: "source", checkpointRunCount: 1, start: startInput })
 		await expect(result).rejects.toThrow("/workspace is not a trusted folder")
 		expect(mockInnerStart).not.toHaveBeenCalled()
 	})
