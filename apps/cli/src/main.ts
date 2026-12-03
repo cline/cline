@@ -293,6 +293,15 @@ export async function runCli(): Promise<void> {
 		.allowExcessArguments()
 		.passThroughOptions()
 		.action(async (_opts: unknown, cmd: Command) => {
+			// A refusal below should be JSON too; `--json` after the subcommand
+			// is passed through to it, so it is still in the args here.
+			if (
+				program.opts().json ||
+				cmd.opts().json ||
+				cmd.args.includes("--json")
+			) {
+				setCurrentOutputMode("json");
+			}
 			// `config tools` imports the workspace's plugins to list their tools.
 			if (!(await confirmWorkspaceTrust(program.opts().cwd))) {
 				ctx.exitCode = 1;

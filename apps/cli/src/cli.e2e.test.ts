@@ -258,10 +258,17 @@ describe("cli e2e", () => {
 		tempDirs.push(workspace);
 		const untrustedEnv = createIsolatedEnv({ CLINE_TRUST_WORKSPACE: "0" });
 
-		for (const args of [["say hello"], ["config", "--json"]]) {
+		for (const args of [
+			["say hello"],
+			["config", "--json"],
+			["config", "mcp", "--json"],
+		]) {
 			const refused = runCli(args, { cwd: workspace, env: untrustedEnv });
 			expect(refused.status).toBe(1);
 			expect(asText(refused.stderr)).toContain("is not a trusted folder");
+			if (args.includes("--json")) {
+				expect(JSON.parse(asText(refused.stderr)).type).toBe("error");
+			}
 		}
 
 		const optedIn = runCli(["config", "--json"], {
