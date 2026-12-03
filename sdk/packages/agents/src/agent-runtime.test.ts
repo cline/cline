@@ -4774,6 +4774,181 @@ describe("AgentRuntime", () => {
 			totalCost: 1.0,
 		});
 	});
+
+	it("merges index-correlated tool-call-delta chunks when follow-up chunks omit or empty toolCallId", async () => {
+		const executeTool = vi.fn(async (input: Record<string, unknown>) => ({
+			echoed: input.text,
+		}));
+		const model = new ScriptedModel([
+			() => [
+				{
+					type: "tool-call-delta",
+					index: 0,
+					toolCallId: "call_indexed_1",
+					toolName: "echo",
+					inputText: '{"text":',
+				},
+				{
+					type: "tool-call-delta",
+					index: 0,
+					inputText: '"hel',
+				},
+				{
+					type: "tool-call-delta",
+					index: 0,
+					toolCallId: "",
+					inputText: 'lo"}',
+				},
+				{ type: "finish", reason: "tool-calls" },
+			],
+			() => [
+				{ type: "text-delta", text: "done" },
+				{ type: "finish", reason: "stop" },
+			],
+		]);
+		const runtime = new AgentRuntime({
+			model,
+			tools: [
+				{
+					name: "echo",
+					description: "Echo input text",
+					inputSchema: { type: "object" },
+					execute: executeTool,
+				},
+			],
+			toolPolicies: { "*": { autoApprove: true } },
+		});
+
+		const result = await runtime.run("Start");
+
+		expect(result.status).toBe("completed");
+		expect(result.outputText).toBe("done");
+		expect(executeTool).toHaveBeenCalledTimes(1);
+		expect(executeTool).toHaveBeenCalledWith(
+			{ text: "hello" },
+			expect.objectContaining({ toolCallId: "call_indexed_1" }),
+		);
+		const assistantTurn = result.messages.find(
+			(msg) =>
+				msg.role === "assistant" &&
+				msg.content.some((part) => part.type === "tool-call"),
+		);
+		const toolCalls = assistantTurn?.content.filter(
+			(part) => part.type === "tool-call",
+		);
+		expect(toolCalls).toHaveLength(1);
+		expect(toolCalls?.[0]).toMatchObject({
+			toolCallId: "call_indexed_1",
+			toolName: "echo",
+			input: { text: "hello" },
+		});
+		expect(assistantTurn?.metadata?.invalidToolCalls).toBeUndefined();
+	});
+
+	it("merges index-correlated tool-call-delta chunks when toolCallId arrives on a later chunk", async () => {
+		const executeTool = vi.fn(async (input: Record<string, unknown>) => ({
+			echoed: input.text,
+		}));
+		const model = new ScriptedModel([
+			() => [
+				{
+					type: "tool-call-delta",
+					index: 0,
+					toolName: "echo",
+					inputText: '{"text":',
+				},
+				{
+					type: "tool-call-delta",
+					index: 0,
+					toolCallId: "call_late_id",
+					inputText: '"world"}',
+				},
+				{ type: "finish", reason: "tool-calls" },
+			],
+			() => [
+				{ type: "text-delta", text: "done late" },
+				{ type: "finish", reason: "stop" },
+			],
+		]);
+		const runtime = new AgentRuntime({
+			model,
+			tools: [
+				{
+					name: "echo",
+					description: "Echo input text",
+					inputSchema: { type: "object" },
+					execute: executeTool,
+				},
+			],
+			toolPolicies: { "*": { autoApprove: true } },
+		});
+
+		const result = await runtime.run("Start");
+
+		expect(result.status).toBe("completed");
+		expect(result.outputText).toBe("done late");
+		expect(executeTool).toHaveBeenCalledTimes(1);
+		expect(executeTool).toHaveBeenCalledWith(
+			{ text: "world" },
+			expect.objectContaining({ toolCallId: "call_late_id" }),
+		);
+	});
+
+	it("keeps distinct explicit toolCallIds separate even when they share an index", async () => {
+		const executeTool = vi.fn(async (input: Record<string, unknown>) => ({
+			echoed: input.text,
+		}));
+		const model = new ScriptedModel([
+			() => [
+				{
+					type: "tool-call-delta",
+					index: 0,
+					toolCallId: "call_first",
+					toolName: "echo",
+					inputText: '{"text":"one"}',
+				},
+				{
+					type: "tool-call-delta",
+					index: 0,
+					toolCallId: "call_second",
+					toolName: "echo",
+					inputText: '{"text":"two"}',
+				},
+				{ type: "finish", reason: "tool-calls" },
+			],
+			() => [
+				{ type: "text-delta", text: "both done" },
+				{ type: "finish", reason: "stop" },
+			],
+		]);
+		const runtime = new AgentRuntime({
+			model,
+			tools: [
+				{
+					name: "echo",
+					description: "Echo input text",
+					inputSchema: { type: "object" },
+					execute: executeTool,
+				},
+			],
+			toolPolicies: { "*": { autoApprove: true } },
+		});
+
+		const result = await runtime.run("Start");
+
+		expect(result.status).toBe("completed");
+		expect(executeTool).toHaveBeenCalledTimes(2);
+		expect(executeTool).toHaveBeenNthCalledWith(
+			1,
+			{ text: "one" },
+			expect.objectContaining({ toolCallId: "call_first" }),
+		);
+		expect(executeTool).toHaveBeenNthCalledWith(
+			2,
+			{ text: "two" },
+			expect.objectContaining({ toolCallId: "call_second" }),
+		);
+	});
 });
 
 describe("AgentRuntime sdk.error reporting", () => {
