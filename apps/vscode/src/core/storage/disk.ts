@@ -1,4 +1,5 @@
 import { Anthropic } from "@anthropic-ai/sdk"
+import { isWorkspaceTrusted } from "@cline/shared/storage"
 import { TaskMetadata } from "@core/context/context-tracking/ContextTrackerTypes"
 import { RemoteConfig } from "@shared/remote-config/schema"
 import { GlobalState, Settings } from "@shared/storage/state-keys"
@@ -348,6 +349,10 @@ export async function getWorkspaceHooksDirs(workspaceRootPaths?: string[]): Prom
 	return (
 		await Promise.all(
 			workspaceRootPaths.map(async (workspaceRootPath) => {
+				// Hooks are scripts, so a folder nobody has trusted yet contributes none.
+				if (!isWorkspaceTrusted(workspaceRootPath)) {
+					return undefined
+				}
 				// Look for a .clinerules/hooks folder in this workspace root.
 				const candidate = path.join(workspaceRootPath, GlobalFileNames.hooksDir)
 				return (await isDirectory(candidate)) ? candidate : undefined

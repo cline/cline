@@ -108,6 +108,7 @@ describe("cli e2e", () => {
 				"providers.json",
 			),
 			CLINE_HOOKS_LOG_PATH: path.join(dataDir, "logs", "hooks.jsonl"),
+			CLINE_TRUST_WORKSPACE: "1",
 			...overrides,
 		};
 	};
@@ -250,6 +251,31 @@ describe("cli e2e", () => {
 		expect(asText(result.stderr)).toContain(
 			'config requires one of: workflows, rules, skills, agents, plugins, hooks, mcp, tools (got "unknown-target")',
 		);
+	});
+
+	it("refuses an untrusted folder without a TTY unless opted in", () => {
+		const workspace = mkdtempSync(path.join(os.tmpdir(), "cli-e2e-untrusted-"));
+		tempDirs.push(workspace);
+		const untrustedEnv = createIsolatedEnv({ CLINE_TRUST_WORKSPACE: "0" });
+
+		for (const args of [
+			["say hello"],
+			["config", "--json"],
+			["config", "mcp", "--json"],
+		]) {
+			const refused = runCli(args, { cwd: workspace, env: untrustedEnv });
+			expect(refused.status).toBe(1);
+			expect(asText(refused.stderr)).toContain("is not a trusted folder");
+			if (args.includes("--json")) {
+				expect(JSON.parse(asText(refused.stderr)).type).toBe("error");
+			}
+		}
+
+		const optedIn = runCli(["config", "--json"], {
+			cwd: workspace,
+			env: createIsolatedEnv(),
+		});
+		expect(optedIn.status).toBe(0);
 	});
 
 	it("returns an error for unknown hub subcommands", () => {

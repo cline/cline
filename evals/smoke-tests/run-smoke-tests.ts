@@ -300,7 +300,8 @@ function runClineWithTimeout(args: string[], cwd: string, timeoutMs: number): Pr
 
 		const proc = spawn("cline", args, {
 			cwd,
-			env: { ...process.env },
+			// Scenario workspaces are folders nobody has trusted.
+			env: { ...process.env, CLINE_TRUST_WORKSPACE: "1" },
 			stdio: ["ignore", "pipe", "pipe"], // stdin: ignore, stdout/stderr: pipe
 		})
 
