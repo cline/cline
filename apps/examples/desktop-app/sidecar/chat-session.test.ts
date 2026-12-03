@@ -9,7 +9,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionNotFoundError } from "@cline/core";
-import { resolveClineDir, setClineDir } from "@cline/shared/storage";
+import {
+	resolveClineDir,
+	setClineDir,
+	trustWorkspace,
+} from "@cline/shared/storage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { materializeUserFiles } from "./attachments";
 import {
@@ -416,27 +420,65 @@ describe("pathless session starts", () => {
 	});
 });
 
-describe("untrusted workspace starts", () => {
-	it("refuses to start a local session in an untrusted folder", async () => {
-		const dataDir = mkdtempSync(join(tmpdir(), "cline-untrusted-start-"));
+/** Gives each test in the enclosing describe its own trusted-folder list. */
+function useIsolatedTrustList(trusted: string[] = []): void {
+	let dataDir = "";
+	beforeEach(() => {
+		dataDir = mkdtempSync(join(tmpdir(), "cline-trust-list-"));
 		process.env.CLINE_DATA_DIR = dataDir;
+		for (const workspacePath of trusted) trustWorkspace(workspacePath);
+	});
+	afterEach(() => {
+		delete process.env.CLINE_DATA_DIR;
+		rmSync(dataDir, { recursive: true, force: true });
+	});
+}
+
+describe("untrusted workspace starts", () => {
+	useIsolatedTrustList();
+
+	it("refuses to start a local session in an untrusted folder", async () => {
 		const start = vi.fn();
 		const ctx = {
 			liveSessions: new Map(),
 			...localRuntimeContext({ start }),
 		} as unknown as SidecarContext;
-		try {
+		for (const workspace of [
+			{ cwd: "/untrusted/project" },
+			{ cwd: "", workspaceRoot: "/untrusted/project" },
+		]) {
 			await expect(
 				handleChatSessionCommand(ctx, {
 					action: "start",
-					config: { provider: "cline", model: "m", cwd: "/untrusted/project" },
+					config: { provider: "cline", model: "m", ...workspace },
 				}),
 			).rejects.toThrow("Workspace is not trusted: /untrusted/project");
-			expect(start).not.toHaveBeenCalled();
-		} finally {
-			delete process.env.CLINE_DATA_DIR;
-			rmSync(dataDir, { recursive: true, force: true });
 		}
+		expect(start).not.toHaveBeenCalled();
+	});
+
+	it("refuses to fork a session saved in an untrusted folder", async () => {
+		const sessionId = "untrusted-source-session";
+		const start = vi.fn();
+		const ctx = {
+			liveSessions: new Map([
+				[
+					sessionId,
+					{ config: {}, messages: [{ role: "user", content: "hi" }] },
+				],
+			]),
+			...localRuntimeContext(
+				{
+					get: vi.fn(async () => ({ sessionId, cwd: "/untrusted/project" })),
+					start,
+				},
+				{ sessionIds: [sessionId] },
+			),
+		} as unknown as SidecarContext;
+		await expect(
+			handleChatSessionCommand(ctx, { action: "fork", sessionId }),
+		).rejects.toThrow("Workspace is not trusted: /untrusted/project");
+		expect(start).not.toHaveBeenCalled();
 	});
 });
 
@@ -495,6 +537,8 @@ describe("environment-bound session attach", () => {
 });
 
 describe("session forks", () => {
+	useIsolatedTrustList(["/workspace/project"]);
+
 	it("restores the selected workspace checkpoint before forking for message editing", async () => {
 		const sourceSessionId = `source-fork-${Date.now()}`;
 		const sourceMessages = [
