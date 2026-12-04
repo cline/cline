@@ -9,6 +9,7 @@ import {
 	Activity,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useReducer,
 	useRef,
@@ -1595,6 +1596,11 @@ function ChatThreadPane({
 		abort,
 		hydrateSession,
 	} = useChatSession(environmentId);
+	const messagesRef = useRef(messages);
+	useLayoutEffect(() => {
+		messagesRef.current = messages;
+	}, [messages]);
+	const getHistoryMessages = useCallback(() => messagesRef.current, []);
 	// Bind the runtime session to the thread so deleting it elsewhere (e.g.
 	// the sidebar) can close this pane even when it was not opened from history.
 	useEffect(() => {
@@ -3309,6 +3315,7 @@ function ChatThreadPane({
 			mode={config.mode}
 			promptsInQueue={promptsInQueue}
 			promptDraft={promptDraft}
+			getHistoryMessages={getHistoryMessages}
 			provider={config.provider}
 			reasoningEffort={config.reasoningEffort}
 			status={status}
