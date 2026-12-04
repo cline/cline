@@ -56,6 +56,30 @@ describe("InMemoryMcpManager", () => {
 		});
 	});
 
+	it("reconnects a client that reports its connection is gone", async () => {
+		let connected = false;
+		const client = createClient({
+			connect: vi.fn(async () => {
+				connected = true;
+			}),
+			isConnected: () => connected,
+		});
+		const manager = new InMemoryMcpManager({
+			clientFactory: async () => client,
+		});
+		await manager.registerServer({
+			name: "local",
+			transport: { type: "stdio", command: "node", args: ["server.js"] },
+		});
+
+		await manager.callTool({ serverName: "local", toolName: "echo" });
+		connected = false; // the stdio server exited
+		await manager.callTool({ serverName: "local", toolName: "echo" });
+
+		expect(client.connect).toHaveBeenCalledTimes(2);
+		expect(client.callTool).toHaveBeenCalledTimes(2);
+	});
+
 	it("uses tool list cache to avoid repeated listTools round trips", async () => {
 		const toolDescriptors: readonly McpToolDescriptor[] = [
 			{

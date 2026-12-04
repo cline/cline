@@ -152,6 +152,8 @@ export interface McpServerClient {
 		uri: string;
 		context?: AgentToolContext;
 	}): Promise<McpResourceReadResult>;
+	/** False once the connection is gone (e.g. the stdio process exited), so the manager reconnects. */
+	isConnected?(): boolean;
 }
 
 export type McpServerClientFactory = (

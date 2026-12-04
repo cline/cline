@@ -241,7 +241,13 @@ export class InMemoryMcpManager implements McpManager {
 				`MCP server "${state.registration.name}" is disabled and cannot be connected.`,
 			);
 		}
-		if (state.status === "connected" && state.client) {
+		// A client whose connection is gone (a stdio server that exited) reports it, so the next
+		// call reconnects instead of failing until the session restarts.
+		if (
+			state.status === "connected" &&
+			state.client &&
+			state.client.isConnected?.() !== false
+		) {
 			return;
 		}
 		state.status = "connecting";
