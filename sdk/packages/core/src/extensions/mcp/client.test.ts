@@ -44,6 +44,9 @@ process.stdin.on("data", (chunk) => {
 		} catch {
 			continue;
 		}
+		if (msg.method === "notifications/cancelled" && process.env.FAKE_MCP_CANCEL_FILE) {
+			require("node:fs").appendFileSync(process.env.FAKE_MCP_CANCEL_FILE, JSON.stringify(msg.params) + "\\n");
+		}
 		if (msg.id === undefined || !msg.method || msg.method.startsWith("notifications/")) continue;
 		const delay = Number(
 			msg.method === "initialize"
@@ -262,6 +265,7 @@ function fakeServerRegistration(options: {
 	delayMs: number;
 	initDelayMs?: number;
 	pidFile?: string;
+	cancelFile?: string;
 	script?: string;
 	exitAfterCloseMs?: number;
 	ignoreSigterm?: boolean;
@@ -286,6 +290,9 @@ function fakeServerRegistration(options: {
 				...(options.initDelayMs === undefined
 					? {}
 					: { FAKE_MCP_INIT_DELAY_MS: String(options.initDelayMs) }),
+				...(options.cancelFile === undefined
+					? {}
+					: { FAKE_MCP_CANCEL_FILE: options.cancelFile }),
 				...(options.pidFile === undefined
 					? {}
 					: { FAKE_MCP_PID_FILE: options.pidFile }),
@@ -635,6 +642,40 @@ describe("mcp client request timeout", () => {
 			});
 			controller.abort();
 			await expect(call).rejects.toMatchObject({ name: "AbortError" });
+		} finally {
+			await client.disconnect();
+		}
+	}, 30_000);
+
+	it("tells the server to cancel an aborted tool call", async () => {
+		const cancelFile = join(tempRoot, `cancel-${Date.now()}.jsonl`);
+		const client = await createDefaultMcpServerClientFactory()(
+			fakeServerRegistration({
+				timeoutSeconds: 30,
+				delayMs: 10_000,
+				cancelFile,
+			}),
+		);
+		const controller = new AbortController();
+		try {
+			await client.connect();
+			const call = client.callTool({
+				name: "anything",
+				context: {
+					agentId: "test-agent",
+					iteration: 1,
+					signal: controller.signal,
+				},
+			});
+			controller.abort();
+			await expect(call).rejects.toMatchObject({ name: "AbortError" });
+			await waitFor(
+				() =>
+					existsSync(cancelFile) &&
+					readFileSync(cancelFile, "utf8").endsWith("\n"),
+			);
+			const notice = JSON.parse(readFileSync(cancelFile, "utf8").trim());
+			expect(typeof notice.requestId).toBe("number");
 		} finally {
 			await client.disconnect();
 		}
