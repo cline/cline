@@ -35,6 +35,7 @@ import { BannerService } from "@/services/banner/BannerService"
 import { buildBasicClineHeaders } from "@/services/EnvUtils"
 import { featureFlagsService } from "@/services/feature-flags"
 import { telemetryService } from "@/services/telemetry"
+import { clearAuthCallbackStates, createAuthCallbackState } from "@/services/uri/auth-callback-state"
 import { CLINE_API_ENDPOINT } from "@/shared/cline/api"
 import { fetch, getAxiosSettings } from "@/shared/net"
 import { Logger } from "@/shared/services/Logger"
@@ -568,6 +569,23 @@ export class AuthService {
 			return this.createMockAuthRequest()
 		}
 
+		// Issue the one-time state for the /auth callback before opening the
+		// browser. It is echoed back by the auth server on the deep link that
+		// completes this login and is consumed by SharedUriHandler.
+		const callbackState = createAuthCallbackState()
+		const withAuthState = (value: string): string => {
+			try {
+				const url = new URL(value)
+				if (url.protocol === "http:" || url.protocol === "https:") {
+					url.searchParams.set("state", callbackState)
+					return url.toString()
+				}
+			} catch {
+				// Not a URL (for example the device-code instructions) - leave it alone.
+			}
+			return value
+		}
+
 		let resolveAuthMessage!: (message: string) => void
 		let rejectAuthMessage!: (error: unknown) => void
 		const authMessagePromise = new Promise<string>((resolve, reject) => {
@@ -585,12 +603,13 @@ export class AuthService {
 					headers: await buildBasicClineHeaders(),
 					callbacks: createOAuthClientCallbacks({
 						onOutput: (message) => {
-							resolveAuthMessage(message)
+							resolveAuthMessage(withAuthState(message))
 						},
 						onPrompt: async (prompt) => prompt.defaultValue ?? "",
 						openUrl: async (url: string) => {
-							resolveAuthMessage(url)
-							await openExternal(url)
+							const statefulUrl = withAuthState(url)
+							resolveAuthMessage(statefulUrl)
+							await openExternal(statefulUrl)
 						},
 						onOpenUrlError: ({ url, error }) => {
 							Logger.error(`[SdkAuthService] Failed to open browser for ${url}:`, error)
@@ -853,6 +872,7 @@ export class AuthService {
 			telemetryService.captureAuthLoggedOut("cline", reason)
 			this._clineAuthInfo = null
 			this._authenticated = false
+			clearAuthCallbackStates()
 			clearClineCredentials()
 			await this.sendAuthStatusUpdate()
 
