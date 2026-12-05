@@ -687,6 +687,26 @@ and `createLocalHubScheduleRuntimeHandlers` to supply connector authentication.
 Paths start with `/api/v1/connectors`; the host supplies the API origin and
 authentication. Omit it to retain local account authentication and rollout checks.
 
+## MCP server reconnection
+
+`McpServerClient` implementations may expose an optional `isConnected()` method.
+When present and returning `false`, the manager treats the connection as lost and
+reconnects on the next tool call instead of failing until the session restarts.
+Absent or non-false values leave the existing connection in place.
+
+The built-in stdio client (`StdioMcpClient`) implements `isConnected()`. It returns
+`false` after the child process exits or emits a protocol error. The manager then
+calls `disconnect()` on the stale client and waits for a lingering child to close
+before spawning a replacement; if it does not close, the call fails instead of
+starting a second process. Custom clients that
+reuse transport instances should implement the same contract: return `false` when
+the underlying connection is gone, and ensure `disconnect()` completes cleanup
+before `connect()` creates a new connection.
+
+URL-based clients (`SdkUrlMcpClient`) do not currently expose `isConnected()`.
+Session-lost errors from HTTP servers surface as tool-call failures, and the host
+or user must reconnect explicitly.
+
 ## MCP Apps (experimental)
 
 MCP Apps support is off by default.
