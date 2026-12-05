@@ -11,6 +11,8 @@
 import path from "node:path"
 import { getValidClineCredentials, type ITelemetryService, type OAuthCredentials } from "@cline/core"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { consumeAuthCallbackState } from "@/services/uri/auth-callback-state"
+import { openExternal } from "@/utils/env"
 import { AuthService, type ClineAuthInfo, LogoutReason } from "./auth-service"
 
 // ---------------------------------------------------------------------------
@@ -444,6 +446,30 @@ describe("AuthService", () => {
 			const response = await authService.createAuthRequest()
 
 			expect(response.value).toBe("Enter this code in your browser: ABCD-EFGH")
+		})
+
+		it("issues a one-time state and includes it in the browser URL", async () => {
+			let openedUrl = ""
+			vi.mocked(openExternal).mockImplementationOnce(async (url: string) => {
+				openedUrl = url
+			})
+			mockLoginClineOAuth.mockImplementationOnce(async ({ callbacks }) => {
+				callbacks.onAuth({
+					url: "https://example.com/device?user_code=ABCD-EFGH",
+					instructions: "Enter this code in your browser: ABCD-EFGH",
+				})
+
+				return createTestOAuthCredentials()
+			})
+
+			await authService.createAuthRequest()
+			await waitForCondition(() => openedUrl.length > 0)
+
+			const state = new URL(openedUrl).searchParams.get("state")
+			expect(state).toBeTruthy()
+			expect(consumeAuthCallbackState(state)).toBe(true)
+			// A replayed state must not be accepted a second time.
+			expect(consumeAuthCallbackState(state)).toBe(false)
 		})
 
 		it("persists the session start time in Cline auth metadata", async () => {
