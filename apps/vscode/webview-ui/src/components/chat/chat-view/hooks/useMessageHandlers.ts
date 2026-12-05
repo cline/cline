@@ -502,6 +502,9 @@ export function useMessageHandlers(messages: ClineMessage[], chatState: ChatStat
 					}
 					break
 				}
+				case "approve_command":
+					await TaskServiceClient.askResponse(AskResponseRequest.create({ responseType: "yesButtonClicked" }))
+					break
 				case "approve":
 				case "reject":
 				case "proceed": {

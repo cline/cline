@@ -1223,6 +1223,32 @@ describe("useMessageHandlers — send routing", () => {
 		expect(setSelectedFiles).not.toHaveBeenCalled()
 	})
 
+	it("keeps an unsent draft when running an approved command", async () => {
+		mockTurnState = { phase: "awaiting_approval", anchorTs: 2, seq: 3 }
+		const conversation: ClineMessage[] = [
+			{ ts: 1, type: "say", say: "task", text: "task" },
+			{ ts: 2, type: "ask", ask: "command", text: "echo hello" },
+			{ ts: 3, type: "say", say: "mcp_server_request_started" },
+		]
+		const { result } = renderHook(() => {
+			const chatState = useChatState(conversation)
+			return { chatState, handlers: useMessageHandlers(conversation, chatState) }
+		})
+		act(() => {
+			result.current.chatState.setInputValue("unsent follow-up")
+			result.current.chatState.setSelectedFiles(["notes.md"])
+			result.current.chatState.setSelectedImages(["image.png"])
+			result.current.chatState.setActiveQuote("selected text")
+		})
+		const draft = result.current.chatState.getDraftSnapshot()
+		await act(async () => {
+			await result.current.handlers.executeButtonAction({ type: "approve_command" })
+		})
+
+		expect(result.current.chatState.getDraftSnapshot()).toEqual(draft)
+		expect(askResponse).toHaveBeenCalledExactlyOnceWith({ responseType: "yesButtonClicked" })
+	})
+
 	it("clears only the draft snapshot submitted with an approval", async () => {
 		mockTurnState = { phase: "awaiting_approval", anchorTs: 2, seq: 3 }
 		const approvalConversation: ClineMessage[] = [
