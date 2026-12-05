@@ -696,8 +696,9 @@ Absent or non-false values leave the existing connection in place.
 
 The built-in stdio client (`StdioMcpClient`) implements `isConnected()`. It returns
 `false` after the child process exits or emits a protocol error. The manager then
-calls `disconnect()` on the stale client to finish cleanup (terminate any lingering
-child, wait for it to close) before spawning a replacement. Custom clients that
+calls `disconnect()` on the stale client and waits for a lingering child to close
+before spawning a replacement; if it does not close, the call fails instead of
+starting a second process. Custom clients that
 reuse transport instances should implement the same contract: return `false` when
 the underlying connection is gone, and ensure `disconnect()` completes cleanup
 before `connect()` creates a new connection.

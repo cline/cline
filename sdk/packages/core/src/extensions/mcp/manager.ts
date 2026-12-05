@@ -254,8 +254,9 @@ export class InMemoryMcpManager implements McpManager {
 		// handleProtocolFailure clears the connection flag but the child process may still be
 		// alive (ignoring SIGTERM), and spawnProcess would overwrite processClose without
 		// waiting for the earlier process.
-		if (state.client) {
-			await state.client.disconnect().catch(() => {});
+		// If the old child does not close, disconnect() throws and no second child is spawned.
+		if (state.client?.isConnected?.() === false) {
+			await state.client.disconnect();
 		}
 		state.status = "connecting";
 		state.updatedAt = nowMs();
