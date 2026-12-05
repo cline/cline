@@ -7,7 +7,14 @@ import { ClineError } from "../../../../../../src/services/error/ClineError"
  * Button action types that determine the behavior
  */
 export type SubmittingButtonActionType = "approve" | "reject" | "proceed"
-export type ButtonActionType = SubmittingButtonActionType | "proceed_while_running" | "new_task" | "cancel" | "utility" | "retry"
+export type ButtonActionType =
+	| SubmittingButtonActionType
+	| "approve_command"
+	| "proceed_while_running"
+	| "new_task"
+	| "cancel"
+	| "utility"
+	| "retry"
 
 /**
  * Button configuration for different message states
@@ -74,7 +81,7 @@ export const BUTTON_CONFIGS: Record<string, ButtonConfig> = {
 		enableButtons: true,
 		primaryText: "Run Command",
 		secondaryText: "Reject",
-		primaryAction: "approve",
+		primaryAction: "approve_command",
 		secondaryAction: "reject",
 	},
 	command_output: {
