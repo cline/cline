@@ -90,6 +90,12 @@ interface SelectedModelsDevProvider {
 
 const DEFAULT_MAX_INPUT_TOKENS = 128_000;
 const DEFAULT_MAX_TOKENS = 4096;
+const STEPFUN_PROVIDER_IDS = new Set([
+	"stepfun",
+	"stepfun-ai",
+	"stepfun-ai-step-plan",
+	"stepfun-step-plan",
+]);
 
 const MODELS_DEV_AI_SDK_PROVIDER_FAMILIES = {
 	"@ai-sdk/openai": "openai",
@@ -427,6 +433,19 @@ export function normalizeModelsDevProviderModels(
 		const models: Record<string, ModelInfo> = {};
 		for (const [modelId, model] of Object.entries(source.models)) {
 			const rawInfo = toModelInfo(modelId, model);
+			if (modelId === "step-5" && STEPFUN_PROVIDER_IDS.has(targetProviderId)) {
+				// Correct the rounded context while retaining the reported input limit.
+				if (rawInfo.contextWindow === 1_000_000) {
+					rawInfo.contextWindow = 1_048_576;
+				}
+				// Step Plan supports automatic caching even when it lists no token prices.
+				if (!rawInfo.capabilities?.includes("prompt-cache")) {
+					rawInfo.capabilities = [
+						...(rawInfo.capabilities ?? []),
+						"prompt-cache",
+					];
+				}
+			}
 			// Go documents Qwen's Messages endpoint, but some models.dev Qwen
 			// entries still omit provider.npm. Explicit upstream declarations win.
 			// https://opencode.ai/docs/go/#endpoints
