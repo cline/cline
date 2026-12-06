@@ -53,6 +53,19 @@ export const LOCAL_MODEL_CATALOG: LocalModelCatalogEntry[] = [
 		tags: ["Best overall", "Vision"],
 	},
 	{
+		ids: {
+			ollama: "inkling-2-mini",
+			lmstudio: "thinkingmachines/inkling-2-mini",
+		},
+		name: "Inkling 2 Mini",
+		description:
+			"Thinking Machines' open-weights model for coding agents and tool use. 26B parameters with 5.4B active per token.",
+		sizeGb: 19,
+		memoryGb: 24,
+		contextWindow: 65536,
+		tags: ["New", "Vision"],
+	},
+	{
 		ids: { ollama: "laguna-xs-2.1", lmstudio: "poolside/laguna-xs-2.1" },
 		name: "Laguna XS 2.1",
 		description:
