@@ -12,7 +12,10 @@ import {
 	type LocalModelsStatus,
 	type LocalRuntime,
 } from "@cline/shared";
+import type { KeyEvent } from "@opentui/core";
 import { useKeyboard, useTerminalDimensions } from "@opentui/react";
+import type { ChoiceContext } from "@opentui-ui/dialog";
+import { useDialogKeyboard } from "@opentui-ui/dialog/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ThemeProvider } from "../../hooks/theme-provider";
 import {
@@ -45,9 +48,19 @@ const PROGRESS_BAR_WIDTH = 12;
 
 type Busy = "using" | "loading" | "unloading" | "deleting" | "starting";
 
-interface LocalModelsViewProps {
+type KeyHandler = (key: KeyEvent) => void;
+
+export interface LocalModelsViewProps {
 	providerSettingsManager: ProviderSettingsManager;
 	runtime?: LocalRuntime;
+	/**
+	 * Switches the running session to the model that was just saved. Without
+	 * it the view is the whole app, and tells the user to start Cline.
+	 */
+	onUse?: (selection: {
+		providerId: LocalRuntime;
+		modelId: string;
+	}) => void | Promise<void>;
 	onExit: () => void;
 }
 
@@ -140,8 +153,45 @@ export function LocalModelsScreen(
 	);
 }
 
-function LocalModelsView(props: LocalModelsViewProps) {
-	const { providerSettingsManager, onExit } = props;
+/** The view filling the terminal. */
+export function LocalModelsView(props: LocalModelsViewProps) {
+	const handlerRef = useRef<KeyHandler>(() => {});
+	const registerKeyHandler = useCallback((handler: KeyHandler) => {
+		handlerRef.current = handler;
+	}, []);
+	useKeyboard((key) => handlerRef.current(key));
+	return (
+		<LocalModelsContent {...props} registerKeyHandler={registerKeyHandler} />
+	);
+}
+
+/** The view inside a dialog of the interactive TUI. */
+export function LocalModelsDialogContent(
+	props: ChoiceContext<void> & Omit<LocalModelsViewProps, "onExit">,
+) {
+	const { dialogId, dismiss, resolve: _resolve, ...viewProps } = props;
+	const handlerRef = useRef<KeyHandler>(() => {});
+	const registerKeyHandler = useCallback((handler: KeyHandler) => {
+		handlerRef.current = handler;
+	}, []);
+	useDialogKeyboard((key) => handlerRef.current(key), dialogId);
+	return (
+		<LocalModelsContent
+			{...viewProps}
+			onExit={dismiss}
+			registerKeyHandler={registerKeyHandler}
+			inDialog
+		/>
+	);
+}
+
+function LocalModelsContent(
+	props: LocalModelsViewProps & {
+		registerKeyHandler: (handler: KeyHandler) => void;
+		inDialog?: boolean;
+	},
+) {
+	const { providerSettingsManager, onExit, onUse, inDialog } = props;
 	const c = useColors();
 	const { width, height } = useTerminalDimensions();
 	const [runtime, setRuntime] = useState(props.runtime);
@@ -221,6 +271,8 @@ function LocalModelsView(props: LocalModelsViewProps) {
 
 	const switchToModel = (row: LocalModelRow) =>
 		run(row.model, "using", async () => {
+			// Loading first means a model that can't run here is never switched to.
+			await backend.load(row.model, row.contextWindow);
 			const existing =
 				providerSettingsManager.getProviderSettings(shownRuntime);
 			providerSettingsManager.saveProviderSettings(
@@ -232,10 +284,11 @@ function LocalModelsView(props: LocalModelsViewProps) {
 				{ setLastUsed: true },
 			);
 			setInUse({ provider: shownRuntime, model: row.model });
-			// Warm the model up so the first message doesn't wait on a cold load.
-			await backend.load(row.model, row.contextWindow);
+			await onUse?.({ providerId: shownRuntime, modelId: row.model });
 			setMessage({
-				text: `Cline now uses ${row.model}. Press Esc, then run cline to start.`,
+				text: onUse
+					? `Cline now uses ${row.model}.`
+					: `Cline now uses ${row.model}. Press Esc, then run cline to start.`,
 			});
 		});
 
@@ -286,7 +339,7 @@ function LocalModelsView(props: LocalModelsViewProps) {
 			await backend.delete(row.model);
 		});
 
-	useKeyboard((key) => {
+	const handleKey: KeyHandler = (key) => {
 		if (key.name === "escape" || (key.ctrl && key.name === "c")) {
 			for (const pull of Object.values(pulls)) {
 				cancelLocalModelPull(pull.runtime, pull.model);
@@ -377,13 +430,16 @@ function LocalModelsView(props: LocalModelsViewProps) {
 				setConfirmingDelete(selectedRow.model);
 			}
 		}
-	});
+	};
+	const { registerKeyHandler } = props;
+	useEffect(() => registerKeyHandler(handleKey));
 
-	const layout = getLocalModelLayout(rows, width - 7);
+	// A dialog adds its own border and padding around the view.
+	const layout = getLocalModelLayout(rows, width - (inDialog ? 13 : 7));
 	const range = getVisibleRowRange(
 		rows.length,
 		selectedIndex,
-		Math.max(3, height - CHROME_LINES),
+		Math.max(3, height - CHROME_LINES - (inDialog ? 4 : 0)),
 	);
 	const visibleRows = rows.slice(range.start, range.end);
 	const hidden = rows.length - visibleRows.length;
@@ -407,7 +463,7 @@ function LocalModelsView(props: LocalModelsViewProps) {
 					: ["Enter download and use", "P download only"]),
 		canStart ? `S start ${runtimeName}` : "",
 		"R switch runtime",
-		"Esc exit",
+		onUse ? "Esc back" : "Esc exit",
 	]
 		.filter(Boolean)
 		.join(", ");
@@ -416,15 +472,15 @@ function LocalModelsView(props: LocalModelsViewProps) {
 		<box
 			flexDirection="column"
 			width="100%"
-			height="100%"
-			paddingX={2}
-			paddingY={1}
+			height={inDialog ? undefined : "100%"}
+			paddingX={inDialog ? 1 : 2}
+			paddingY={inDialog ? 0 : 1}
 		>
 			<box flexDirection="row" justifyContent="space-between" flexShrink={0}>
 				<text fg={c.accent}>
 					<strong>Local models</strong>
 				</text>
-				<text fg={c.muted}>cline local</text>
+				{onUse ? null : <text fg={c.muted}>cline local</text>}
 			</box>
 			{status ? (
 				<box flexDirection="column" flexShrink={0}>
@@ -508,7 +564,7 @@ function LocalModelsView(props: LocalModelsViewProps) {
 				) : null}
 			</box>
 
-			<box flexGrow={1} />
+			{inDialog ? <text> </text> : <box flexGrow={1} />}
 
 			{confirmingDelete ? (
 				<text fg={c.error} flexShrink={0}>
