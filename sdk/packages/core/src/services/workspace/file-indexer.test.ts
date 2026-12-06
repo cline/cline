@@ -2,7 +2,11 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { getFileIndex, prewarmFileIndex } from "./file-indexer";
+import {
+	getFileIndex,
+	parseRgNullFileList,
+	prewarmFileIndex,
+} from "./file-indexer";
 
 vi.mock("node:worker_threads", async () => {
 	const actual = await vi.importActual<typeof import("node:worker_threads")>(
@@ -172,5 +176,30 @@ describe("file indexer", () => {
 			await rm(firstWorkspace, { recursive: true, force: true });
 			await rm(secondWorkspace, { recursive: true, force: true });
 		}
+	});
+});
+
+describe("parseRgNullFileList", () => {
+	it("preserves embedded newlines, leading/trailing spaces, and omits empty entries from trailing NUL", () => {
+		const output =
+			"dir/line1\nline2.txt\0 leading.txt\0trailing.txt \0";
+		const files = parseRgNullFileList(output, "linux");
+
+		expect([...files]).toEqual([
+			"dir/line1\nline2.txt",
+			" leading.txt",
+			"trailing.txt ",
+		]);
+		expect(files.has("")).toBe(false);
+	});
+
+	it("preserves literal backslashes on POSIX platforms", () => {
+		const files = parseRgNullFileList("dir/a\\b.txt\0", "linux");
+		expect([...files]).toEqual(["dir/a\\b.txt"]);
+	});
+
+	it("normalizes backslashes to forward slashes on win32", () => {
+		const files = parseRgNullFileList("dir\\sub\\file.ts\0", "win32");
+		expect([...files]).toEqual(["dir/sub/file.ts"]);
 	});
 });
