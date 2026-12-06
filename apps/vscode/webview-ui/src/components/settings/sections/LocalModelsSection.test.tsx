@@ -1,0 +1,122 @@
+import type { LocalModelsStatus } from "@cline/shared/browser"
+import { LocalModelAction } from "@shared/proto/cline/models"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import type { ReactNode } from "react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import LocalModelsSection from "./LocalModelsSection"
+
+const mocks = vi.hoisted(() => ({
+	getLocalModelsStatus: vi.fn(),
+	updateLocalModel: vi.fn(),
+	subscribeToLocalModelPulls: vi.fn(),
+	writeProviderConfig: vi.fn(),
+	commitModelSelection: vi.fn(),
+}))
+
+vi.mock("@/context/ExtensionStateContext", () => ({
+	useExtensionState: () => ({ apiConfiguration: { actModeApiProvider: "cline" }, mode: "act" }),
+}))
+
+vi.mock("@/services/grpc-client", () => ({ ModelsServiceClient: mocks }))
+
+vi.mock("@vscode/webview-ui-toolkit/react", () => ({
+	VSCodeLink: ({ children, href }: { children?: ReactNode; href?: string }) => <a href={href}>{children}</a>,
+}))
+
+const status: LocalModelsStatus = {
+	runtime: "ollama",
+	hardware: {
+		platform: "darwin",
+		arch: "arm64",
+		cpuModel: "Apple M4 Max",
+		cpuCores: 16,
+		totalMemoryGb: 64,
+		unifiedMemory: true,
+		gpus: [],
+	},
+	runtimes: {
+		ollama: { reachable: true, installed: true },
+		lmstudio: { reachable: false, installed: false },
+	},
+	baseUrl: "",
+	reachable: true,
+	installed: [
+		{
+			name: "qwen3.8:27b",
+			sizeBytes: 18e9,
+			parameterSize: "27B",
+			quantization: "Q4_K_M",
+			capabilities: ["tools"],
+			contextLength: 262144,
+			deletable: true,
+		},
+	],
+	running: [],
+	activePulls: [],
+}
+
+describe("LocalModelsSection", () => {
+	let sendPullProgress: (event: { value: string }) => void
+
+	beforeEach(() => {
+		vi.clearAllMocks()
+		mocks.getLocalModelsStatus.mockResolvedValue({ value: JSON.stringify(status) })
+		mocks.updateLocalModel.mockResolvedValue({})
+		mocks.writeProviderConfig.mockResolvedValue({})
+		mocks.commitModelSelection.mockResolvedValue({})
+		mocks.subscribeToLocalModelPulls.mockImplementation((_request, callbacks) => {
+			sendPullProgress = callbacks.onResponse
+			return () => {}
+		})
+	})
+
+	it("loads a downloaded model, then switches the current mode to it", async () => {
+		render(<LocalModelsSection renderSectionHeader={() => null} />)
+
+		expect(await screen.findByText("Apple M4 Max · 16 cores · 64 GB unified memory")).toBeTruthy()
+		expect(screen.getAllByText(/Runs well on this machine/).length).toBeGreaterThan(0)
+		fireEvent.click(screen.getByRole("button", { name: "Use with Cline" }))
+
+		await waitFor(() => expect(mocks.commitModelSelection).toHaveBeenCalledOnce())
+		expect(mocks.updateLocalModel).toHaveBeenCalledWith(
+			expect.objectContaining({
+				runtime: "ollama",
+				action: LocalModelAction.LOAD_LOCAL_MODEL,
+				model: "qwen3.8:27b",
+				contextWindow: 65536,
+			}),
+		)
+		expect(mocks.writeProviderConfig).toHaveBeenCalledWith(
+			expect.objectContaining({ providerId: "ollama", patch: expect.objectContaining({ contextWindow: 65536 }) }),
+		)
+		expect(mocks.commitModelSelection).toHaveBeenCalledWith(
+			expect.objectContaining({ providerId: "ollama", mode: "act", modelId: "qwen3.8:27b" }),
+		)
+		expect(mocks.updateLocalModel.mock.invocationCallOrder[0]).toBeLessThan(
+			mocks.commitModelSelection.mock.invocationCallOrder[0],
+		)
+	})
+
+	it("starts a download and shows its progress", async () => {
+		render(<LocalModelsSection renderSectionHeader={() => null} />)
+
+		fireEvent.click(await screen.findByRole("button", { name: "Download (19 GB)" }))
+		expect(mocks.updateLocalModel).toHaveBeenCalledWith(
+			expect.objectContaining({ action: LocalModelAction.PULL_LOCAL_MODEL, model: "inkling-2-mini:latest" }),
+		)
+
+		act(() =>
+			sendPullProgress({
+				value: JSON.stringify({
+					runtime: "ollama",
+					model: "inkling-2-mini:latest",
+					status: "pulling",
+					completed: 61,
+					total: 100,
+				}),
+			}),
+		)
+		expect(screen.getByText("Downloading 61%")).toBeTruthy()
+		expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy()
+	})
+})
