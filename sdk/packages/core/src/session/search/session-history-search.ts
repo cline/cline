@@ -100,6 +100,10 @@ function messageRole(message: unknown): string {
 }
 
 function sessionTitle(session: SessionRecord): string {
+	const customTitle = session.metadata?.customTitle;
+	if (typeof customTitle === "string" && customTitle.trim()) {
+		return formatSessionSearchTitle(customTitle) || session.sessionId;
+	}
 	const title = session.metadata?.title;
 	const source =
 		typeof title === "string" && title.trim()

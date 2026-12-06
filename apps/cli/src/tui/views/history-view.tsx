@@ -12,7 +12,10 @@ import { useDialogKeyboard } from "@opentui-ui/dialog/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { HistoryExportFormat } from "../../session/history-export";
 import { listSessions } from "../../session/session";
-import { mergeHistoryStatusRows } from "../../utils/history-format";
+import {
+	getHistoryDisplayTitle,
+	mergeHistoryStatusRows,
+} from "../../utils/history-format";
 import { formatUsd } from "../../utils/output";
 import { shouldShowCliUsageCost } from "../../utils/usage-cost-display";
 import { useDialogPalette } from "../hooks/use-theme";
@@ -29,7 +32,7 @@ function hasForkMetadata(row: SessionHistoryRecord): boolean {
 }
 
 function formatTitle(row: SessionHistoryRecord, maxLen: number): string {
-	const raw = row.metadata?.title?.trim() || row.prompt?.trim() || "Untitled";
+	const raw = getHistoryDisplayTitle(row) || "Untitled";
 	const forkTitle =
 		hasForkMetadata(row) && !raw.endsWith(" (fork)") ? `${raw} (fork)` : raw;
 	const normalized = formatDisplayUserInput(forkTitle);

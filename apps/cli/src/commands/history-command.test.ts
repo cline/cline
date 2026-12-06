@@ -5,6 +5,7 @@ const historyMocks = vi.hoisted(() => ({
 	runHistoryDelete: vi.fn(async () => 0),
 	runHistoryExport: vi.fn(async () => 0),
 	runHistoryList: vi.fn(async () => 0),
+	runHistoryRename: vi.fn(async () => 0),
 	runHistoryUpdate: vi.fn(async () => 0),
 }));
 
@@ -87,6 +88,30 @@ describe("registerHistoryCommand", () => {
 			program.parseAsync(["history", "--page", "2"], { from: "user" }),
 		).rejects.toThrow("unknown option '--page'");
 		expect(historyMocks.runHistoryList).not.toHaveBeenCalled();
+	});
+
+	it("renames a session through the dedicated history command", async () => {
+		const { program, io, setExitCode } = createHarness(false);
+
+		await program.parseAsync(
+			[
+				"history",
+				"rename",
+				"--session-id",
+				"sess_1",
+				"--title",
+				"Release checks",
+			],
+			{ from: "user" },
+		);
+
+		expect(historyMocks.runHistoryRename).toHaveBeenCalledWith(
+			"sess_1",
+			"Release checks",
+			"text",
+			io,
+		);
+		expect(setExitCode).toHaveBeenCalledWith(0);
 	});
 
 	it("returns an error when delete is missing --session-id", async () => {

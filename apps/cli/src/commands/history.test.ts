@@ -10,19 +10,29 @@ import {
 	mergeHistoryStatusRows,
 	runHistoryExport,
 	runHistoryList,
+	runHistoryRename,
 } from "./history";
 
 vi.mock("../session/session", () => ({
+	getSessionRow: vi.fn(),
 	listSessions: vi.fn(),
 	readSessionMessagesArtifact: vi.fn(),
+	updateSession: vi.fn(),
 }));
 
-import { listSessions, readSessionMessagesArtifact } from "../session/session";
+import {
+	getSessionRow,
+	listSessions,
+	readSessionMessagesArtifact,
+	updateSession,
+} from "../session/session";
 
 const mockedReadSessionMessagesArtifact = vi.mocked(
 	readSessionMessagesArtifact,
 );
+const mockedGetSessionRow = vi.mocked(getSessionRow);
 const mockedListSessions = vi.mocked(listSessions);
+const mockedUpdateSession = vi.mocked(updateSession);
 
 function createHistoryRow(
 	overrides: Partial<SessionHistoryRecord> = {},
@@ -74,6 +84,16 @@ describe("formatHistoryListLine", () => {
 		expect(line).toContain(
 			"12/31/2025 16:00 mock-provider:mock-model [completed] | $0.25 | hello world",
 		);
+	});
+
+	it("prefers custom titles in plain-text history", () => {
+		const line = formatHistoryListLine(
+			createHistoryRow({
+				metadata: { title: "Original prompt", customTitle: "Release checks" },
+			}),
+		);
+		expect(line).toContain("Release checks");
+		expect(line).not.toContain("Original prompt");
 	});
 
 	it("formats a compact checkpoint badge summary in the line", () => {
@@ -259,6 +279,80 @@ describe("runHistoryList", () => {
 			hydrate: true,
 		});
 		expect(io.writeln).toHaveBeenCalledWith("No history found.");
+	});
+});
+
+describe("runHistoryRename", () => {
+	afterEach(() => {
+		vi.clearAllMocks();
+	});
+
+	it("preserves metadata and changes only the custom display title", async () => {
+		mockedGetSessionRow.mockResolvedValue({
+			metadata: {
+				title: "Original prompt",
+				totalCost: 0.25,
+				checkpoint: { latest: { runCount: 3 } },
+			},
+		} as never);
+		mockedUpdateSession.mockResolvedValue({ updated: true });
+		const io = { writeln: vi.fn(), writeErr: vi.fn() };
+
+		const code = await runHistoryRename(
+			"sess_1",
+			"  Release checks  ",
+			"text",
+			io,
+		);
+
+		expect(code).toBe(0);
+		expect(mockedUpdateSession).toHaveBeenCalledWith("sess_1", {
+			metadata: {
+				title: "Original prompt",
+				totalCost: 0.25,
+				checkpoint: { latest: { runCount: 3 } },
+				customTitle: "Release checks",
+			},
+		});
+		expect(io.writeln).toHaveBeenCalledWith(
+			'Renamed session sess_1 to "Release checks"',
+		);
+	});
+
+	it("rejects an empty title without reading or updating the session", async () => {
+		const io = { writeln: vi.fn(), writeErr: vi.fn() };
+		expect(await runHistoryRename("sess_1", "   ", "text", io)).toBe(1);
+		expect(mockedGetSessionRow).not.toHaveBeenCalled();
+		expect(mockedUpdateSession).not.toHaveBeenCalled();
+		expect(io.writeErr).toHaveBeenCalledWith(
+			"history rename requires a non-empty --title <text>",
+		);
+	});
+
+	it("reports a missing session without issuing an update", async () => {
+		mockedGetSessionRow.mockResolvedValue(undefined);
+		const io = { writeln: vi.fn(), writeErr: vi.fn() };
+		expect(
+			await runHistoryRename("missing", "Release checks", "text", io),
+		).toBe(1);
+		expect(mockedUpdateSession).not.toHaveBeenCalled();
+		expect(io.writeErr).toHaveBeenCalledWith("Session missing not found");
+	});
+
+	it("returns the update result as JSON", async () => {
+		mockedGetSessionRow.mockResolvedValue({
+			metadata: { title: "Original" },
+		} as never);
+		mockedUpdateSession.mockResolvedValue({ updated: true });
+		const writeSpy = vi
+			.spyOn(process.stdout, "write")
+			.mockImplementation(() => true);
+		const io = { writeln: vi.fn(), writeErr: vi.fn() };
+
+		await runHistoryRename("sess_1", "Release checks", "json", io);
+
+		expect(writeSpy).toHaveBeenCalledWith(JSON.stringify({ updated: true }));
+		writeSpy.mockRestore();
 	});
 });
 
