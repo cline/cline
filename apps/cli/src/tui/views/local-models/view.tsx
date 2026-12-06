@@ -1,0 +1,527 @@
+import {
+	cancelLocalModelPull,
+	getLocalModelsStatus,
+	LOCAL_RUNTIME_BACKENDS,
+	type ProviderSettingsManager,
+	startLocalModelPull,
+} from "@cline/core";
+import {
+	formatGb,
+	LOCAL_RUNTIMES,
+	type LocalModelPullProgress,
+	type LocalModelsStatus,
+	type LocalRuntime,
+} from "@cline/shared";
+import { useKeyboard, useTerminalDimensions } from "@opentui/react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ThemeProvider } from "../../hooks/theme-provider";
+import {
+	type TerminalColors,
+	TerminalColorsContext,
+	useTheme,
+} from "../../hooks/use-theme";
+import { getInputRuleColor } from "../../palette";
+import {
+	buildLocalModelRows,
+	describeLocalHardware,
+	describeMemoryBudget,
+	describeRowState,
+	describeRuntimeState,
+	formatLocalModelCells,
+	formatLocalModelHeader,
+	getLocalModelLayout,
+	getRuntimeAddress,
+	getVisibleRowRange,
+	LOCAL_RUNTIME_DOWNLOAD_URLS,
+	type LocalModelLayout,
+	type LocalModelRow,
+	nextLocalRuntime,
+} from "./model";
+
+const POLL_MS = 5000;
+/** Lines of the screen that aren't model rows. */
+const CHROME_LINES = 18;
+const PROGRESS_BAR_WIDTH = 12;
+
+type Busy = "using" | "loading" | "unloading" | "deleting" | "starting";
+
+interface LocalModelsViewProps {
+	providerSettingsManager: ProviderSettingsManager;
+	runtime?: LocalRuntime;
+	onExit: () => void;
+}
+
+function useColors() {
+	const theme = useTheme();
+	return {
+		fg: theme.defaultForeground,
+		accent: theme.accents.act,
+		success: theme.accents.success,
+		error: theme.accents.error,
+		selection: theme.selection,
+		textOnSelection: theme.textOnSelection,
+		muted: "gray",
+		faint: getInputRuleColor(theme.background),
+	};
+}
+
+function errorMessage(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
+function ModelRow(props: {
+	row: LocalModelRow;
+	layout: LocalModelLayout;
+	selected: boolean;
+	pull?: LocalModelPullProgress;
+	busy?: Busy;
+}) {
+	const c = useColors();
+	const { row, selected, pull, busy } = props;
+	const tooLarge = row.fit === "too-large";
+	const on = (color: string | undefined) =>
+		selected ? c.textOnSelection : color;
+	const primary = tooLarge ? c.faint : row.installed ? c.fg : c.muted;
+	const secondary = tooLarge ? c.faint : c.muted;
+	const fitColor = tooLarge
+		? c.faint
+		: row.fit === "great"
+			? c.success
+			: c.muted;
+	const cells = formatLocalModelCells(row, props.layout);
+	const percent = pull && pull.total > 0 ? pull.completed / pull.total : 0;
+	const filled = Math.round(percent * PROGRESS_BAR_WIDTH);
+	const state = busy ? `${busy}…` : describeRowState(row, pull);
+
+	return (
+		<box
+			flexDirection="row"
+			height={1}
+			flexShrink={0}
+			backgroundColor={selected ? c.selection : undefined}
+			overflow="hidden"
+		>
+			<text>
+				<span fg={on(c.muted)}>{selected ? " ❯ " : "   "}</span>
+				<span fg={on(primary)}>{cells.model}</span>
+				<span fg={on(secondary)}>{cells.details}</span>
+				<span fg={on(fitColor)}>{cells.fit}</span>
+				{row.loaded && !busy && !pull ? (
+					<span fg={on(c.success)}>● </span>
+				) : null}
+				<span fg={on(pull || busy ? c.accent : primary)}>{state}</span>
+				{pull && pull.total > 0 ? (
+					<>
+						<span fg={on(c.accent)}>{` ${"█".repeat(filled)}`}</span>
+						<span fg={on(c.faint)}>
+							{"█".repeat(PROGRESS_BAR_WIDTH - filled)}
+						</span>
+					</>
+				) : null}
+			</text>
+		</box>
+	);
+}
+
+/** The view with the theme it needs when it is the whole app. */
+export function LocalModelsScreen(
+	props: LocalModelsViewProps & {
+		terminalColors: TerminalColors;
+		themeId: string;
+	},
+) {
+	const { terminalColors, themeId, ...viewProps } = props;
+	return (
+		<TerminalColorsContext value={terminalColors}>
+			<ThemeProvider initialThemeId={themeId}>
+				<LocalModelsView {...viewProps} />
+			</ThemeProvider>
+		</TerminalColorsContext>
+	);
+}
+
+function LocalModelsView(props: LocalModelsViewProps) {
+	const { providerSettingsManager, onExit } = props;
+	const c = useColors();
+	const { width, height } = useTerminalDimensions();
+	const [runtime, setRuntime] = useState(props.runtime);
+	const runtimeRef = useRef(runtime);
+	const [status, setStatus] = useState<LocalModelsStatus>();
+	const [selectedModel, setSelectedModel] = useState<string>();
+	const [pulls, setPulls] = useState<Record<string, LocalModelPullProgress>>(
+		{},
+	);
+	const [busy, setBusy] = useState<Record<string, Busy>>({});
+	const [message, setMessage] = useState<{ text: string; error?: boolean }>();
+	const [confirmingDelete, setConfirmingDelete] = useState<string>();
+	const [inUse, setInUse] = useState(() => {
+		const settings = providerSettingsManager.getLastUsedProviderSettings();
+		return settings
+			? { provider: settings.provider, model: settings.model }
+			: undefined;
+	});
+	/** A model to switch Cline to once its download finishes. */
+	const switchAfterPullRef = useRef<string | undefined>(undefined);
+
+	const refresh = useCallback(async () => {
+		const requested = runtimeRef.current;
+		try {
+			const next = await getLocalModelsStatus(requested);
+			if (requested !== runtimeRef.current) {
+				return undefined;
+			}
+			if (!requested) {
+				runtimeRef.current = next.runtime;
+				setRuntime(next.runtime);
+			}
+			setStatus(next);
+			return next;
+		} catch (error) {
+			setMessage({ text: errorMessage(error), error: true });
+			return undefined;
+		}
+	}, []);
+
+	useEffect(() => {
+		void refresh();
+		// Runtimes start, stop, and load or unload models on their own.
+		const timer = setInterval(() => void refresh(), POLL_MS);
+		return () => clearInterval(timer);
+	}, [refresh]);
+
+	const rows = status ? buildLocalModelRows(status, inUse) : [];
+	const selectedIndex = Math.max(
+		0,
+		rows.findIndex((row) => row.model === selectedModel),
+	);
+	const selectedRow = rows[selectedIndex];
+	const shownRuntime = runtime ?? status?.runtime ?? "ollama";
+	const runtimeName = LOCAL_RUNTIMES[shownRuntime].name;
+	const backend = LOCAL_RUNTIME_BACKENDS[shownRuntime];
+	const canStart =
+		!!status &&
+		!status.reachable &&
+		!!status.install?.installed &&
+		status.install.localServer;
+	const pullFor = (model: string) =>
+		pulls[model]?.runtime === shownRuntime ? pulls[model] : undefined;
+
+	const run = async (key: string, action: Busy, task: () => Promise<void>) => {
+		setBusy((prev) => ({ ...prev, [key]: action }));
+		setMessage(undefined);
+		try {
+			await task();
+		} catch (error) {
+			setMessage({ text: errorMessage(error), error: true });
+		} finally {
+			setBusy(({ [key]: _, ...rest }) => rest);
+			void refresh();
+		}
+	};
+
+	const switchToModel = (row: LocalModelRow) =>
+		run(row.model, "using", async () => {
+			const existing =
+				providerSettingsManager.getProviderSettings(shownRuntime);
+			providerSettingsManager.saveProviderSettings(
+				{
+					...(existing ?? { provider: shownRuntime }),
+					model: row.model,
+					contextWindow: row.contextWindow,
+				},
+				{ setLastUsed: true },
+			);
+			setInUse({ provider: shownRuntime, model: row.model });
+			// Warm the model up so the first message doesn't wait on a cold load.
+			await backend.load(row.model, row.contextWindow);
+			setMessage({
+				text: `Cline now uses ${row.model}. Press Esc, then run cline to start.`,
+			});
+		});
+
+	const download = (row: LocalModelRow) => {
+		if (status?.disk && row.downloadBytes > status.disk.freeBytes) {
+			setMessage({
+				text: `Not enough disk space for ${row.model} (${formatGb(status.disk.freeBytes)} free).`,
+				error: true,
+			});
+			return;
+		}
+		setMessage(undefined);
+		const started = startLocalModelPull(shownRuntime, row.model, (progress) => {
+			if (!progress.done) {
+				setPulls((prev) => ({ ...prev, [progress.model]: progress }));
+				return;
+			}
+			setPulls(({ [progress.model]: _, ...rest }) => rest);
+			const switchNext = switchAfterPullRef.current === progress.model;
+			if (switchNext) {
+				switchAfterPullRef.current = undefined;
+			}
+			if (progress.status === "error") {
+				if (progress.error) {
+					setMessage({ text: progress.error, error: true });
+				}
+				return;
+			}
+			void refresh().then((next) => {
+				const downloaded = next
+					? buildLocalModelRows(next).find(
+							(entry) => entry.model === progress.model,
+						)
+					: undefined;
+				if (switchNext && downloaded) {
+					void switchToModel(downloaded);
+				}
+			});
+		});
+		setPulls((prev) => ({ ...prev, [row.model]: started }));
+	};
+
+	const deleteModel = (row: LocalModelRow) =>
+		run(row.model, "deleting", async () => {
+			if (row.loaded) {
+				await backend.unload(row.model);
+			}
+			await backend.delete(row.model);
+		});
+
+	useKeyboard((key) => {
+		if (key.name === "escape" || (key.ctrl && key.name === "c")) {
+			for (const pull of Object.values(pulls)) {
+				cancelLocalModelPull(pull.runtime, pull.model);
+			}
+			onExit();
+			return;
+		}
+		const confirming = confirmingDelete;
+		setConfirmingDelete(undefined);
+		if (key.name === "up" || key.name === "k") {
+			setSelectedModel(rows[Math.max(0, selectedIndex - 1)]?.model);
+			return;
+		}
+		if (key.name === "down" || key.name === "j") {
+			setSelectedModel(
+				rows[Math.min(rows.length - 1, selectedIndex + 1)]?.model,
+			);
+			return;
+		}
+		if (key.name === "r") {
+			const next = nextLocalRuntime(shownRuntime);
+			runtimeRef.current = next;
+			setRuntime(next);
+			setStatus(undefined);
+			setSelectedModel(undefined);
+			setMessage(undefined);
+			void refresh();
+			return;
+		}
+		if (key.name === "s" && canStart && !busy[shownRuntime]) {
+			void run(shownRuntime, "starting", async () => {
+				if (!(await backend.start())) {
+					throw new Error(
+						`${runtimeName} didn't respond in time. Try opening it yourself.`,
+					);
+				}
+			});
+			return;
+		}
+		if (!selectedRow || !status?.reachable || busy[selectedRow.model]) {
+			return;
+		}
+		const pulling = !!pullFor(selectedRow.model);
+		if (key.name === "return" || key.name === "enter") {
+			if (selectedRow.installed) {
+				void switchToModel(selectedRow);
+			} else {
+				switchAfterPullRef.current = selectedRow.model;
+				if (!pulling) {
+					download(selectedRow);
+				}
+			}
+			return;
+		}
+		if (key.name === "p" && !selectedRow.installed && !pulling) {
+			download(selectedRow);
+			return;
+		}
+		if (
+			key.name === "c" &&
+			pulling &&
+			LOCAL_RUNTIMES[shownRuntime].canCancelDownloads
+		) {
+			switchAfterPullRef.current = undefined;
+			cancelLocalModelPull(shownRuntime, selectedRow.model);
+			return;
+		}
+		if (key.name === "l" && selectedRow.installed) {
+			void run(
+				selectedRow.model,
+				selectedRow.loaded ? "unloading" : "loading",
+				() =>
+					selectedRow.loaded
+						? backend.unload(selectedRow.model)
+						: backend.load(selectedRow.model, selectedRow.contextWindow),
+			);
+			return;
+		}
+		if (key.name === "d" && selectedRow.installed) {
+			if (!selectedRow.deletable) {
+				setMessage({
+					text: `Cline can't delete this model. Remove it in ${runtimeName}.`,
+					error: true,
+				});
+			} else if (confirming === selectedRow.model) {
+				void deleteModel(selectedRow);
+			} else {
+				setConfirmingDelete(selectedRow.model);
+			}
+		}
+	});
+
+	const layout = getLocalModelLayout(rows, width - 7);
+	const range = getVisibleRowRange(
+		rows.length,
+		selectedIndex,
+		Math.max(3, height - CHROME_LINES),
+	);
+	const visibleRows = rows.slice(range.start, range.end);
+	const hidden = rows.length - visibleRows.length;
+
+	const selectedPull = selectedRow ? pullFor(selectedRow.model) : undefined;
+	const footer = [
+		...(!selectedRow || !status?.reachable
+			? []
+			: selectedPull
+				? [
+						LOCAL_RUNTIMES[shownRuntime].canCancelDownloads
+							? "C cancel download"
+							: "",
+					]
+				: selectedRow.installed
+					? [
+							"Enter use with Cline",
+							selectedRow.loaded ? "L unload" : "L load",
+							"D delete",
+						]
+					: ["Enter download and use", "P download only"]),
+		canStart ? `S start ${runtimeName}` : "",
+		"R switch runtime",
+		"Esc exit",
+	]
+		.filter(Boolean)
+		.join(", ");
+
+	return (
+		<box
+			flexDirection="column"
+			width="100%"
+			height="100%"
+			paddingX={2}
+			paddingY={1}
+		>
+			<box flexDirection="row" justifyContent="space-between" flexShrink={0}>
+				<text fg={c.accent}>
+					<strong>Local models</strong>
+				</text>
+				<text fg={c.muted}>cline local</text>
+			</box>
+			{status ? (
+				<box flexDirection="column" flexShrink={0}>
+					<text fg={c.fg}>{describeLocalHardware(status.hardware)}</text>
+					<text fg={c.muted}>{describeMemoryBudget(status.hardware)}</text>
+				</box>
+			) : (
+				<text fg={c.muted} flexShrink={0}>
+					Checking this machine…
+				</text>
+			)}
+
+			<box flexDirection="column" marginTop={1} flexShrink={0}>
+				<text fg={c.fg}>
+					<strong>Runtimes</strong>
+				</text>
+				{(Object.keys(LOCAL_RUNTIMES) as LocalRuntime[]).map((id) => {
+					const state = status?.runtimes[id];
+					const isShown = id === shownRuntime;
+					return (
+						<text key={id}>
+							<span fg={c.accent}>{isShown ? " ❯ " : "   "}</span>
+							<span fg={state?.reachable ? c.success : c.muted}>
+								{state?.reachable ? "● " : "○ "}
+							</span>
+							<span fg={isShown ? c.accent : c.fg}>
+								{LOCAL_RUNTIMES[id].name.padEnd(13)}
+							</span>
+							<span fg={state?.reachable ? c.fg : c.muted}>
+								{(state ? describeRuntimeState(state) : "").padEnd(26)}
+							</span>
+							{isShown && status ? (
+								<span fg={c.muted}>{getRuntimeAddress(status)}</span>
+							) : null}
+						</text>
+					);
+				})}
+			</box>
+
+			{status && !status.reachable ? (
+				<text marginTop={1} flexShrink={0} fg={c.fg}>
+					{busy[shownRuntime]
+						? `Starting ${runtimeName}…`
+						: canStart
+							? `${runtimeName} isn't running. Press S to start it.`
+							: status.install?.installed
+								? `${runtimeName} isn't responding at ${getRuntimeAddress(status)}.`
+								: `${runtimeName} isn't installed. Get it from ${LOCAL_RUNTIME_DOWNLOAD_URLS[shownRuntime]}, or press R to switch runtime.`}
+				</text>
+			) : null}
+
+			<box flexDirection="column" marginTop={1} flexShrink={0}>
+				<text fg={c.muted}>{`   ${formatLocalModelHeader(layout)}State`}</text>
+				{visibleRows.map((row, index) => (
+					<box flexDirection="column" flexShrink={0} key={row.model}>
+						{index === 0 || visibleRows[index - 1].section !== row.section ? (
+							<text fg={c.fg} marginTop={index === 0 ? 0 : 1}>
+								<strong>
+									{row.section === "downloaded"
+										? "Downloaded"
+										: "Recommended for this machine"}
+								</strong>
+								{row.section === "downloaded" && status?.disk ? (
+									<span fg={c.muted}>
+										{`  ${formatGb(status.disk.freeBytes)} free`}
+									</span>
+								) : null}
+							</text>
+						) : null}
+						<ModelRow
+							row={row}
+							layout={layout}
+							selected={range.start + index === selectedIndex}
+							pull={pullFor(row.model)}
+							busy={busy[row.model]}
+						/>
+					</box>
+				))}
+				{hidden > 0 ? (
+					<text fg={c.muted}>{`   ${hidden} more, ↑/↓ to scroll`}</text>
+				) : null}
+			</box>
+
+			<box flexGrow={1} />
+
+			{confirmingDelete ? (
+				<text fg={c.error} flexShrink={0}>
+					{`Press D again to delete ${confirmingDelete} from this machine.`}
+				</text>
+			) : message ? (
+				<text fg={message.error ? c.error : c.success} flexShrink={0}>
+					{message.text}
+				</text>
+			) : null}
+			<text fg={c.muted} flexShrink={0}>
+				{footer}
+			</text>
+		</box>
+	);
+}
