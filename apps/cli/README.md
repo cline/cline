@@ -284,6 +284,7 @@ Schedules can route results back to chat surfaces with `--delivery-adapter`, `--
 
 - `cline config` - Open the interactive config view
 - `cline history|h [options]` - List session history or manage saved sessions
+- `cline history rename --session-id <id> --title <title>` - Give a saved session a custom display title
 - `cline local` - Download, load, and switch to models that run on this machine with Ollama or LM Studio
 - `cline version` - Show CLI version
 - `cline update [options]` - Check for CLI and kanban updates

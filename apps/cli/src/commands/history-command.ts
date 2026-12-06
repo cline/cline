@@ -5,6 +5,7 @@ import {
 	runHistoryDelete,
 	runHistoryExport,
 	runHistoryList,
+	runHistoryRename,
 	runHistoryUpdate,
 } from "./history";
 
@@ -99,6 +100,24 @@ export function registerHistoryCommand({
 					outputMode,
 					io,
 				),
+			);
+		});
+
+	const historyRenameCmd = historyCmd
+		.command("rename")
+		.description("Give a session a custom display title")
+		.option("--session-id <id>", "Session ID to rename")
+		.option("--title <text>", "New display title")
+		.action(async () => {
+			const opts = historyRenameCmd.opts();
+			if (!opts.sessionId) {
+				io.writeErr("history rename requires --session-id <id>");
+				setExitCode(1);
+				return;
+			}
+			const outputMode = resolveHistoryOutputMode(program, historyCmd);
+			setExitCode(
+				await runHistoryRename(opts.sessionId, opts.title, outputMode, io),
 			);
 		});
 
