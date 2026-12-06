@@ -16,6 +16,7 @@ import { useProviderModels } from "@/hooks/useProviderModels"
 import { cn } from "@/lib/utils"
 import { AccountServiceClient, StateServiceClient, UiServiceClient } from "@/services/grpc-client"
 import ApiConfigurationSection from "../settings/sections/ApiConfigurationSection"
+import LocalModelsSection from "../settings/sections/LocalModelsSection"
 import { useApiConfigurationHandlers } from "../settings/utils/useApiConfigurationHandlers"
 import WelcomeView from "../welcome/WelcomeView"
 import { setPendingClinePassSubscribe } from "./clinePassSubscribe"
@@ -36,6 +37,7 @@ type OnboardingPage =
 	| "free_model_selection"
 	| "power_model_selection"
 	| "byok_provider_config"
+	| "local_models"
 	| "account_creation_wait"
 	| "legacy_welcome_fallback"
 
@@ -51,6 +53,9 @@ const getOnboardingPage = (step: number, userType: NEW_USER_TYPE): OnboardingPag
 	}
 	if (userType === NEW_USER_TYPE.BYOK) {
 		return "byok_provider_config"
+	}
+	if (userType === NEW_USER_TYPE.LOCAL) {
+		return "local_models"
 	}
 	return "free_model_selection"
 }
@@ -348,6 +353,13 @@ const OnboardingStepContent = ({
 				setSearchTerm={setSearchTerm}
 				userType={userType}
 			/>
+		)
+	}
+	if (userType === NEW_USER_TYPE.LOCAL) {
+		return (
+			<div className="w-full text-left">
+				<LocalModelsSection renderSectionHeader={() => null} />
+			</div>
 		)
 	}
 	// userType === NEW_USER_TYPE.BYOK

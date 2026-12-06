@@ -3,10 +3,7 @@ import { readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import {
-	LOCAL_RUNTIMES,
-	type LocalModelDetails,
-} from "../../webview/lib/local-models";
+import { LOCAL_RUNTIMES, type LocalModelDetails } from "@cline/shared";
 import {
 	authHeaders,
 	firstExecutable,

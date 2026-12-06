@@ -20,6 +20,7 @@ export type OnboardingStep =
 	| "byo_provider"
 	| "byo_apikey"
 	| "local_cli_setup"
+	| "local_models"
 	| "cline_pass_subscription"
 	| "cline_model"
 	| "model_picker"
@@ -82,6 +83,12 @@ export const MAIN_MENU: MenuOption[] = [
 		value: "openai-codex",
 		detail: "Use your ChatGPT Plus subscription",
 		icon: "\u2726",
+	},
+	{
+		label: "Run local model",
+		value: "local",
+		detail: "Free and private, with Ollama or LM Studio",
+		icon: "\u2302",
 	},
 	{
 		label: "Bring your own provider",

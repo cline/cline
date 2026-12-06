@@ -2,6 +2,7 @@ import type { ProviderSettingsManager } from "@cline/core";
 import { useTerminalDimensions } from "@opentui/react";
 import { useMouseTracker } from "../../components/tracked-robot";
 import { HOME_VIEW_MAX_WIDTH } from "../../types";
+import { LocalModelsView } from "../local-models/view";
 import { useOnboardingController } from "./controller";
 import { getOAuthProviderLabel, type OnboardingResult } from "./model";
 import {
@@ -34,6 +35,16 @@ export function OnboardingView(props: OnboardingViewProps) {
 
 	if (state.step === "done") {
 		return <OnboardingDoneScreen mouse={mouse} />;
+	}
+
+	if (state.step === "local_models") {
+		return (
+			<LocalModelsView
+				providerSettingsManager={state.providerSettingsManager}
+				onUse={props.onComplete}
+				onExit={state.showMenu}
+			/>
+		);
 	}
 
 	if (state.step === "oauth_pending") {

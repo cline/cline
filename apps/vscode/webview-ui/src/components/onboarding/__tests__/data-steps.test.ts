@@ -4,7 +4,12 @@ import { getUserTypeSelections, NEW_USER_TYPE } from "../data-steps"
 describe("getUserTypeSelections", () => {
 	it("omits the ClinePass option when no ClinePass models are available", () => {
 		const selections = getUserTypeSelections(false)
-		expect(selections.map((s) => s.type)).toEqual([NEW_USER_TYPE.FREE, NEW_USER_TYPE.POWER, NEW_USER_TYPE.BYOK])
+		expect(selections.map((s) => s.type)).toEqual([
+			NEW_USER_TYPE.FREE,
+			NEW_USER_TYPE.POWER,
+			NEW_USER_TYPE.LOCAL,
+			NEW_USER_TYPE.BYOK,
+		])
 		expect(selections.some((s) => s.type === NEW_USER_TYPE.CLINE_PASS)).toBe(false)
 	})
 
@@ -18,6 +23,7 @@ describe("getUserTypeSelections", () => {
 			NEW_USER_TYPE.FREE,
 			NEW_USER_TYPE.CLINE_PASS,
 			NEW_USER_TYPE.POWER,
+			NEW_USER_TYPE.LOCAL,
 			NEW_USER_TYPE.BYOK,
 		])
 	})

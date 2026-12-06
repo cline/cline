@@ -1,14 +1,14 @@
 "use client";
 
-import { Check, Copy, Download, Loader2, Play, RefreshCw } from "lucide-react";
-import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { openExternalUrl } from "@/lib/desktop-client";
 import {
 	LOCAL_RUNTIMES,
 	type LocalModelsStatus,
 	type LocalRuntime,
-} from "@/lib/local-models";
+} from "@cline/shared/browser";
+import { Check, Copy, Download, Loader2, Play, RefreshCw } from "lucide-react";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { openExternalUrl } from "@/lib/desktop-client";
 import { cn } from "@/lib/utils";
 
 const LINUX_INSTALL_COMMAND = "curl -fsSL https://ollama.com/install.sh | sh";
