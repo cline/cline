@@ -687,6 +687,10 @@ and `createLocalHubScheduleRuntimeHandlers` to supply connector authentication.
 Paths start with `/api/v1/connectors`; the host supplies the API origin and
 authentication. Omit it to retain local account authentication and rollout checks.
 
+## MCP stdio server requests
+
+The stdio MCP client answers requests the server sends to it, as the MCP SDK does: `ping` gets an empty result, and any other method (`sampling/createMessage`, `roots/list`, `elicitation/create`) gets JSON-RPC error `-32601 Method not found`, since the client declares none of those capabilities.
+
 ## MCP Apps (experimental)
 
 MCP Apps support is off by default.
