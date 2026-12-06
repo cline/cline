@@ -44,7 +44,7 @@ export const STEP_CONFIG = {
 		],
 	},
 	[NEW_USER_TYPE.LOCAL]: {
-		title: "Run on this computer",
+		title: "Run local model",
 		buttons: [
 			{ text: "Continue", action: "done", variant: "default" },
 			{ text: "Back", action: "back", variant: "secondary" },
@@ -74,7 +74,7 @@ const CLINE_PASS_USER_TYPE_SELECTION: UserTypeSelection = {
 const BASE_USER_TYPE_SELECTIONS: UserTypeSelection[] = [
 	{ title: "Absolutely Free", description: "Get started at no cost", type: NEW_USER_TYPE.FREE },
 	{ title: "Frontier Model", description: "Claude, GPT Codex, Gemini, etc.", type: NEW_USER_TYPE.POWER },
-	{ title: "Run on this computer", description: "Free and private, with Ollama or LM Studio", type: NEW_USER_TYPE.LOCAL },
+	{ title: "Run local model", description: "Free and private, with Ollama or LM Studio", type: NEW_USER_TYPE.LOCAL },
 	{ title: "Bring my own API key", description: "Use Cline with your provider of choice", type: NEW_USER_TYPE.BYOK },
 ]
 

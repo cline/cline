@@ -710,13 +710,13 @@ function ConnectStep({
 						setSelectedMethod("local");
 						setClineKeyFormExpanded(false);
 					}}
-					selectLabel="Run on this computer"
+					selectLabel="Run local model"
 					selected={selectedMethod === "local"}
 				>
 					<SetupOptionHeader
 						description="An open model runs on your own hardware with Ollama or LM Studio. Free, no account, and your code stays on this machine."
 						icon={<Laptop className="size-4" />}
-						title="Run on this computer"
+						title="Run local model"
 					/>
 					<ExpandablePanel expanded={selectedMethod === "local"}>
 						<div className="flex justify-end pt-6">

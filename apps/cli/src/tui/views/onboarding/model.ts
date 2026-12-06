@@ -85,7 +85,7 @@ export const MAIN_MENU: MenuOption[] = [
 		icon: "\u2726",
 	},
 	{
-		label: "Run on this computer",
+		label: "Run local model",
 		value: "local",
 		detail: "Free and private, with Ollama or LM Studio",
 		icon: "\u2302",

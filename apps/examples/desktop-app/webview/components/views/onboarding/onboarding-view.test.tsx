@@ -191,7 +191,7 @@ describe("OnboardingView", () => {
 		return onComplete;
 	}
 
-	it("opens local models from the Run on this computer card", async () => {
+	it("opens local models from the Run local model card", async () => {
 		const onOpenLocalModels = vi.fn();
 		await render(vi.fn(), onOpenLocalModels);
 		await act(async () => {
@@ -201,7 +201,7 @@ describe("OnboardingView", () => {
 		await act(async () => {
 			container
 				.querySelector<HTMLButtonElement>(
-					'button[aria-label="Run on this computer"]',
+					'button[aria-label="Run local model"]',
 				)
 				?.click();
 		});
