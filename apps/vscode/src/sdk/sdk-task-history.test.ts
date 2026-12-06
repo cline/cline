@@ -98,6 +98,7 @@ describe("SdkTaskHistory", () => {
 			makeSessionRecord("task-1", {
 				metadata: {
 					title: "Build feature",
+					customTitle: "Feature work",
 					tokensIn: 10,
 					tokensOut: 20,
 					totalCost: 0.01,
@@ -111,6 +112,7 @@ describe("SdkTaskHistory", () => {
 		expect(result).toMatchObject({
 			id: "task-1",
 			task: "Build feature",
+			customTitle: "Feature work",
 			tokensIn: 10,
 			tokensOut: 20,
 			totalCost: 0.01,
@@ -488,6 +490,23 @@ describe("SdkTaskHistory", () => {
 					title: "new title",
 					tokensIn: 5,
 					totalCost: 0.02,
+				}),
+			}),
+		)
+	})
+
+	it("stores a custom title without replacing the original prompt", async () => {
+		const { history, updateSession } = makeHistory([makeSessionRecord("task-1")])
+		await history.updateTaskHistoryItem(makeHistoryItem("task-1", { task: "Original prompt", customTitle: "Renamed task" }))
+
+		expect(updateSession).toHaveBeenCalledWith(
+			"task-1",
+			expect.objectContaining({
+				prompt: "Original prompt",
+				title: "Original prompt",
+				metadata: expect.objectContaining({
+					title: "Original prompt",
+					customTitle: "Renamed task",
 				}),
 			}),
 		)

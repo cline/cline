@@ -1,6 +1,7 @@
 import { StringRequest } from "@shared/proto/cline/common"
 import { memo, useMemo } from "react"
 import { CloudStatusPill } from "@/components/cloud/CloudStatusPill"
+import { getTaskDisplayTitle } from "@/components/common/EditableTaskTitle"
 import { useExtensionState } from "@/context/ExtensionStateContext"
 import { useResolvedCloudStatuses } from "@/hooks/useResolvedCloudStatuses"
 import { useUsageCostVisibility } from "@/hooks/useUsageCostVisibility"
@@ -163,7 +164,9 @@ const HistoryPreview = ({ showHistoryView }: HistoryPreviewProps) => {
 											}}
 										/>
 									)}
-									<div className="history-task-description ph-no-capture">{item.task}</div>
+									<div className="history-task-description ph-no-capture">
+										{getTaskDisplayTitle(item.task, item.customTitle)}
+									</div>
 									{item.isLegacy && <span className="history-cost-chip">Legacy</span>}
 									{item.executionTarget === "cloud" && (
 										<CloudStatusPill status={resolvedCloudStatuses.get(item.id) ?? item.cloudStatus} />

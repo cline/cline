@@ -103,6 +103,7 @@ function compareSessionHistoryRecordsByRecencyDesc(a: SessionHistoryRecord, b: S
 export function historyItemToSessionMetadata(item: HistoryItem, fallbackModelId?: string): Record<string, unknown> {
 	return {
 		title: item.task,
+		...(item.customTitle?.trim() ? { customTitle: item.customTitle.trim() } : {}),
 		isFavorited: item.isFavorited ?? false,
 		size: item.size ?? 0,
 		totalCost: item.totalCost ?? 0,
@@ -203,6 +204,7 @@ export function sessionHistoryRecordToHistoryItem(item: SessionHistoryRecord): H
 		id: item.sessionId,
 		ts: dateStringToTimestamp(item.updatedAt ?? item.endedAt ?? item.startedAt),
 		task: formatDisplayUserInput(metadataString(metadata, "title") ?? item.prompt ?? ""),
+		customTitle: metadataString(metadata, "customTitle"),
 		tokensIn: metadataNumber(metadata, "tokensIn") ?? 0,
 		tokensOut: metadataNumber(metadata, "tokensOut") ?? 0,
 		cacheWrites: metadataNumber(metadata, "cacheWrites") ?? 0,
@@ -615,6 +617,9 @@ export class SdkTaskHistory {
 			const metadata: Record<string, unknown> = {
 				...(existing?.metadata ?? {}),
 				...historyItemToSessionMetadata(item, existing?.model),
+			}
+			if (!item.customTitle?.trim()) {
+				delete metadata.customTitle
 			}
 			if (item.size === undefined) {
 				const existingSize = existing?.metadata?.size
