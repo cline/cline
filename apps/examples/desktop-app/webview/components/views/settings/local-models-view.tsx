@@ -1,6 +1,29 @@
 "use client";
 
 import {
+	DEFAULT_LOCAL_CONTEXT_WINDOW,
+	describeModelPlacement,
+	describeUnloadTime,
+	evaluateLocalModelFit,
+	formatContext,
+	formatGb,
+	formatMemory,
+	getLocalMemoryBudget,
+	getMachineMemoryBytes,
+	getRecommendedLocalModel,
+	isLocalRuntime,
+	LOCAL_MODEL_CATALOG,
+	LOCAL_MODEL_PULL_PROGRESS_EVENT,
+	LOCAL_RUNTIMES,
+	type LocalHardwareInfo,
+	type LocalModelCatalogEntry,
+	type LocalModelFit,
+	type LocalModelPullProgress,
+	type LocalModelsStatus,
+	type LocalRuntime,
+	normalizeLocalModelName,
+} from "@cline/shared/browser";
+import {
 	Download,
 	Loader2,
 	Play,
@@ -32,29 +55,6 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { desktopClient } from "@/lib/desktop-client";
-import {
-	DEFAULT_LOCAL_CONTEXT_WINDOW,
-	describeModelPlacement,
-	describeUnloadTime,
-	evaluateLocalModelFit,
-	formatContext,
-	formatGb,
-	formatMemory,
-	getLocalMemoryBudget,
-	getMachineMemoryBytes,
-	getRecommendedLocalModel,
-	isLocalRuntime,
-	LOCAL_MODEL_CATALOG,
-	LOCAL_MODEL_PULL_PROGRESS_EVENT,
-	LOCAL_RUNTIMES,
-	type LocalHardwareInfo,
-	type LocalModelCatalogEntry,
-	type LocalModelFit,
-	type LocalModelPullProgress,
-	type LocalModelsStatus,
-	type LocalRuntime,
-	normalizeLocalModelName,
-} from "@/lib/local-models";
 import {
 	readModelSelectionStorageFromWindow,
 	selectChatModel,

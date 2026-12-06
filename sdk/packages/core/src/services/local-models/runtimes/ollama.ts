@@ -1,10 +1,7 @@
 import os from "node:os";
 import path from "node:path";
+import { LOCAL_RUNTIMES, parseOllamaParameters } from "@cline/shared";
 import { Ollama } from "ollama";
-import {
-	LOCAL_RUNTIMES,
-	parseOllamaParameters,
-} from "../../webview/lib/local-models";
 import {
 	authHeaders,
 	firstExecutable,

@@ -1,15 +1,5 @@
 "use client";
 
-import { Cpu, Loader2, Play, Settings2, Square } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import {
-	Popover,
-	PopoverContent,
-	PopoverTrigger,
-} from "@/components/ui/popover";
-import { Progress } from "@/components/ui/progress";
-import { desktopClient } from "@/lib/desktop-client";
 import {
 	DEFAULT_LOCAL_CONTEXT_WINDOW,
 	describeModelPlacement,
@@ -21,7 +11,17 @@ import {
 	type LocalModelsStatus,
 	type LocalRuntime,
 	normalizeLocalModelName,
-} from "@/lib/local-models";
+} from "@cline/shared/browser";
+import { Cpu, Loader2, Play, Settings2, Square } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@/components/ui/popover";
+import { Progress } from "@/components/ui/progress";
+import { desktopClient } from "@/lib/desktop-client";
 import { cn } from "@/lib/utils";
 
 const POLL_MS = 15_000;
