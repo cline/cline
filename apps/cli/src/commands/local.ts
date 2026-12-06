@@ -4,6 +4,8 @@ import {
 } from "@cline/core";
 import {
 	buildLocalModelRows,
+	describeLocalHardware,
+	describeMemoryBudget,
 	formatGb,
 	isLocalRuntime,
 	LOCAL_RUNTIMES,
@@ -14,8 +16,6 @@ import {
 import React from "react";
 import { disableOpenTuiGraphicsProbe } from "../tui/opentui-env";
 import {
-	describeLocalHardware,
-	describeMemoryBudget,
 	describeRowState,
 	describeRuntimeState,
 	formatLocalModelCells,

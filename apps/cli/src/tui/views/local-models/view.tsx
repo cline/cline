@@ -7,6 +7,8 @@ import {
 } from "@cline/core";
 import {
 	buildLocalModelRows,
+	describeLocalHardware,
+	describeMemoryBudget,
 	formatGb,
 	LOCAL_RUNTIMES,
 	type LocalModelPullProgress,
@@ -27,8 +29,6 @@ import {
 } from "../../hooks/use-theme";
 import { getInputRuleColor } from "../../palette";
 import {
-	describeLocalHardware,
-	describeMemoryBudget,
 	describeRowState,
 	describeRuntimeState,
 	formatLocalModelCells,
@@ -36,7 +36,6 @@ import {
 	getLocalModelLayout,
 	getRuntimeAddress,
 	getVisibleRowRange,
-	LOCAL_RUNTIME_DOWNLOAD_URLS,
 	type LocalModelLayout,
 	nextLocalRuntime,
 } from "./model";
@@ -528,7 +527,7 @@ function LocalModelsContent(
 							? `${runtimeName} isn't running. Press S to start it.`
 							: status.install?.installed
 								? `${runtimeName} isn't responding at ${getRuntimeAddress(status)}.`
-								: `${runtimeName} isn't installed. Get it from ${LOCAL_RUNTIME_DOWNLOAD_URLS[shownRuntime]}, or press R to switch runtime.`}
+								: `${runtimeName} isn't installed. Get it from ${LOCAL_RUNTIMES[shownRuntime].downloadUrl}, or press R to switch runtime.`}
 				</text>
 			) : null}
 

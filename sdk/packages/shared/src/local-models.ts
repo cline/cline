@@ -3,16 +3,23 @@ export type LocalRuntime = "ollama" | "lmstudio";
 
 export const LOCAL_RUNTIMES: Record<
 	LocalRuntime,
-	{ name: string; defaultBaseUrl: string; canCancelDownloads: boolean }
+	{
+		name: string;
+		defaultBaseUrl: string;
+		downloadUrl: string;
+		canCancelDownloads: boolean;
+	}
 > = {
 	ollama: {
 		name: "Ollama",
 		defaultBaseUrl: "http://localhost:11434",
+		downloadUrl: "https://ollama.com/download",
 		canCancelDownloads: true,
 	},
 	lmstudio: {
 		name: "LM Studio",
 		defaultBaseUrl: "http://localhost:1234",
+		downloadUrl: "https://lmstudio.ai/download",
 		// LM Studio's REST API has no way to stop a download job.
 		canCancelDownloads: false,
 	},
@@ -301,6 +308,25 @@ export function getLocalMemoryBudget(hardware: LocalHardware): {
 	}
 	const gpuGb = hardware.gpus.reduce((sum, gpu) => sum + gpu.memoryGb, 0);
 	return { gpuGb, totalGb: gpuGb + hardware.totalMemoryGb * 0.7 };
+}
+
+export function describeLocalHardware(hardware: LocalHardwareInfo): string {
+	const memory = `${Math.round(hardware.totalMemoryGb)} GB`;
+	const cpu = `${hardware.cpuModel} · ${hardware.cpuCores} cores`;
+	if (hardware.unifiedMemory) {
+		return `${cpu} · ${memory} unified memory`;
+	}
+	const gpus = hardware.gpus
+		.map((gpu) => `${gpu.name} (${Math.round(gpu.memoryGb)} GB)`)
+		.join(", ");
+	return [cpu, `${memory} RAM`, gpus].filter(Boolean).join(" · ");
+}
+
+export function describeMemoryBudget(hardware: LocalHardwareInfo): string {
+	const { gpuGb } = getLocalMemoryBudget(hardware);
+	return gpuGb > 0
+		? `Models up to ~${Math.floor(gpuGb)} GB run fully on the GPU`
+		: "No supported GPU found, so models run on the CPU and respond slowly";
 }
 
 export function evaluateLocalModelFit(

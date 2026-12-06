@@ -1,7 +1,5 @@
 import {
-	getLocalMemoryBudget,
 	LOCAL_RUNTIMES,
-	type LocalHardwareInfo,
 	type LocalModelFit,
 	type LocalModelPullProgress,
 	type LocalModelRow,
@@ -13,11 +11,6 @@ const FIT_LABELS: Record<LocalModelFit, string> = {
 	great: "runs well",
 	slow: "runs slowly",
 	"too-large": "too large",
-};
-
-export const LOCAL_RUNTIME_DOWNLOAD_URLS: Record<LocalRuntime, string> = {
-	ollama: "https://ollama.com/download",
-	lmstudio: "https://lmstudio.ai/download",
 };
 
 const FIT_WIDTH = 13;
@@ -97,25 +90,6 @@ export function formatLocalModelCells(
 		),
 		fit: (row.fit ? FIT_LABELS[row.fit] : "").padEnd(FIT_WIDTH),
 	};
-}
-
-export function describeLocalHardware(hardware: LocalHardwareInfo): string {
-	const memory = `${Math.round(hardware.totalMemoryGb)} GB`;
-	const cpu = `${hardware.cpuModel} · ${hardware.cpuCores} cores`;
-	if (hardware.unifiedMemory) {
-		return `${cpu} · ${memory} unified memory`;
-	}
-	const gpus = hardware.gpus
-		.map((gpu) => `${gpu.name} (${Math.round(gpu.memoryGb)} GB)`)
-		.join(", ");
-	return [cpu, `${memory} RAM`, gpus].filter(Boolean).join(" · ");
-}
-
-export function describeMemoryBudget(hardware: LocalHardwareInfo): string {
-	const { gpuGb } = getLocalMemoryBudget(hardware);
-	return gpuGb > 0
-		? `Models up to ~${Math.floor(gpuGb)} GB run fully on the GPU`
-		: "No supported GPU found, so models run on the CPU and respond slowly";
 }
 
 export function describeRuntimeState(summary: {
