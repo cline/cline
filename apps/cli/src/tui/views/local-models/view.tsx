@@ -114,7 +114,7 @@ function ModelRow(props: {
 					<>
 						<span fg={on(c.accent)}>{` ${"█".repeat(filled)}`}</span>
 						<span fg={on(c.faint)}>
-							{"█".repeat(PROGRESS_BAR_WIDTH - filled)}
+							{"░".repeat(PROGRESS_BAR_WIDTH - filled)}
 						</span>
 					</>
 				) : null}
