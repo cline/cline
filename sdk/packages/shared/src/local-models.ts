@@ -330,6 +330,105 @@ export function getRecommendedLocalModel(
 	return slow.find((entry) => entry.tags.includes("Fast")) ?? slow[0];
 }
 
+export interface LocalModelRow {
+	/** The name the runtime knows the model by. */
+	model: string;
+	section: "downloaded" | "recommended";
+	size: string;
+	quantization: string;
+	/** The context window Cline runs the model at. */
+	contextWindow: number;
+	/** Unknown when the runtime doesn't report capabilities. */
+	tools?: boolean;
+	/** Only known for models in the catalog. */
+	fit?: LocalModelFit;
+	/** The catalog's first pick for this machine. */
+	recommended: boolean;
+	installed: boolean;
+	loaded: boolean;
+	inUse: boolean;
+	deletable: boolean;
+	downloadBytes: number;
+}
+
+/**
+ * Downloaded models, largest first, then the catalog models that aren't
+ * downloaded yet. `inUse` is the provider and model Cline last ran with.
+ */
+export function buildLocalModelRows(
+	status: LocalModelsStatus,
+	inUse?: { provider: string; model?: string },
+): LocalModelRow[] {
+	const runtime = status.runtime;
+	const normalize = (name: string) => normalizeLocalModelName(runtime, name);
+	const catalog = new Map(
+		LOCAL_MODEL_CATALOG.map((entry) => [normalize(entry.ids[runtime]), entry]),
+	);
+	const running = new Set(status.running.map((model) => normalize(model.name)));
+	const activeModel =
+		inUse?.provider === runtime && inUse.model
+			? normalize(inUse.model)
+			: undefined;
+	const recommended = getRecommendedLocalModel(status.hardware);
+
+	const downloaded = [...status.installed]
+		.sort((a, b) => b.sizeBytes - a.sizeBytes)
+		.map((installed): LocalModelRow => {
+			const model = normalize(installed.name);
+			const entry = catalog.get(model);
+			const preferred =
+				model === activeModel && status.contextWindow
+					? status.contextWindow
+					: (entry?.contextWindow ?? DEFAULT_LOCAL_CONTEXT_WINDOW);
+			return {
+				model,
+				section: "downloaded",
+				size: formatGb(installed.sizeBytes),
+				quantization: installed.quantization,
+				// Runtimes won't load past the model's own limit.
+				contextWindow: installed.contextLength
+					? Math.min(preferred, installed.contextLength)
+					: preferred,
+				tools:
+					installed.capabilities.length > 0
+						? installed.capabilities.includes("tools")
+						: undefined,
+				fit: entry
+					? evaluateLocalModelFit(entry.memoryGb, status.hardware)
+					: undefined,
+				recommended: !!entry && entry === recommended,
+				installed: true,
+				loaded: running.has(model),
+				inUse: model === activeModel,
+				deletable: installed.deletable,
+				downloadBytes: installed.sizeBytes,
+			};
+		});
+
+	const installedNames = new Set(downloaded.map((row) => row.model));
+	const notDownloaded = [...catalog.entries()]
+		.filter(([model]) => !installedNames.has(model))
+		.map(
+			([model, entry]): LocalModelRow => ({
+				model,
+				section: "recommended",
+				size: `${entry.sizeGb} GB`,
+				quantization: "",
+				contextWindow: entry.contextWindow,
+				tools: true,
+				fit: evaluateLocalModelFit(entry.memoryGb, status.hardware),
+				recommended: entry === recommended,
+				installed: false,
+				loaded: false,
+				inUse: false,
+				deletable: false,
+				downloadBytes: entry.sizeGb * 1e9,
+			}),
+		);
+
+	return [...downloaded, ...notDownloaded];
+}
+
 /**
  * Parse `ollama show`'s `parameters` text, one `name value` pair per line.
  * Names like `stop` can repeat.

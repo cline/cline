@@ -6,9 +6,11 @@ import {
 	startLocalModelPull,
 } from "@cline/core";
 import {
+	buildLocalModelRows,
 	formatGb,
 	LOCAL_RUNTIMES,
 	type LocalModelPullProgress,
+	type LocalModelRow,
 	type LocalModelsStatus,
 	type LocalRuntime,
 } from "@cline/shared";
@@ -25,7 +27,6 @@ import {
 } from "../../hooks/use-theme";
 import { getInputRuleColor } from "../../palette";
 import {
-	buildLocalModelRows,
 	describeLocalHardware,
 	describeMemoryBudget,
 	describeRowState,
@@ -37,7 +38,6 @@ import {
 	getVisibleRowRange,
 	LOCAL_RUNTIME_DOWNLOAD_URLS,
 	type LocalModelLayout,
-	type LocalModelRow,
 	nextLocalRuntime,
 } from "./model";
 

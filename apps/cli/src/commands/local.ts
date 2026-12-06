@@ -3,16 +3,17 @@ import {
 	type ProviderSettingsManager,
 } from "@cline/core";
 import {
+	buildLocalModelRows,
 	formatGb,
 	isLocalRuntime,
 	LOCAL_RUNTIMES,
+	type LocalModelRow,
 	type LocalModelsStatus,
 	type LocalRuntime,
 } from "@cline/shared";
 import React from "react";
 import { disableOpenTuiGraphicsProbe } from "../tui/opentui-env";
 import {
-	buildLocalModelRows,
 	describeLocalHardware,
 	describeMemoryBudget,
 	describeRowState,
@@ -21,7 +22,6 @@ import {
 	formatLocalModelHeader,
 	getLocalModelLayout,
 	getRuntimeAddress,
-	type LocalModelRow,
 } from "../tui/views/local-models/model";
 import type { CliOutputMode } from "../utils/types";
 
