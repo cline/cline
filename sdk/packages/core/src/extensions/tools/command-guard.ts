@@ -46,6 +46,8 @@ const BLOCKED_COMMANDS = new Set([
 	"rsync",
 	"mkfifo",
 	"mknod",
+	// Shell builtins that run their arguments as commands.
+	"eval",
 	// Windows / PowerShell
 	"del",
 	"erase",
@@ -277,7 +279,57 @@ const WRAPPERS = new Set([
 	"stdbuf",
 	"timeout",
 	"xargs",
+	"exec",
 ]);
+
+/**
+ * Wrapper options that consume the following argument as a value. Without
+ * this, `env -u FOO touch x` would mistake `FOO` for the command to run and
+ * let the real command through. Only separate-value forms are listed;
+ * `--opt=value` and attached short-option values already look like options.
+ */
+const WRAPPER_VALUE_OPTIONS: Record<string, Set<string>> = {
+	sudo: new Set([
+		"-u",
+		"--user",
+		"-g",
+		"--group",
+		"-p",
+		"--prompt",
+		"-C",
+		"--close-from",
+		"-T",
+		"--command-timeout",
+		"-D",
+		"--chdir",
+		"-R",
+		"--chroot",
+	]),
+	doas: new Set(["-u", "--user"]),
+	env: new Set(["-u", "--unset", "-C", "--chdir", "-S", "--split-string"]),
+	nice: new Set(["-n", "--adjustment"]),
+	stdbuf: new Set(["-i", "--input", "-o", "--output", "-e", "--error"]),
+	timeout: new Set(["-s", "--signal", "-k", "--kill-after"]),
+	xargs: new Set([
+		"-I",
+		"-J",
+		"-n",
+		"--max-args",
+		"-L",
+		"--max-lines",
+		"-P",
+		"--max-procs",
+		"-s",
+		"--max-chars",
+		"-d",
+		"--delimiter",
+		"-E",
+		"--eof",
+		"-a",
+		"--arg-file",
+	]),
+	exec: new Set(["-a"]),
+};
 
 /** Shell reserved words that can precede the command word. */
 const RESERVED_WORDS = new Set([
@@ -403,12 +455,15 @@ function sedScripts(args: string[]): string[] {
 }
 
 /**
- * True when a sed script writes a file: the `w`/`W` command (`w out.txt`,
- * `/pat/w out.txt`) or the `w` flag of a substitution (`s/a/b/w out.txt`).
- * Addresses, delimiters and command text are skipped so a literal `w` in a
- * regex or replacement (`s/w/x/`, `s/foo/www/`, `y/w/x/`) is not a write.
+ * Reason string when a sed script modifies a file or executes a shell command:
+ * the `w`/`W` command (`w out.txt`, `/pat/w out.txt`), the `w` flag of a
+ * substitution (`s/a/b/w out.txt`), the `e` command, or the `s///e` flag.
+ * Addresses, delimiters and command text are skipped so a literal `w` or `e`
+ * in a regex or replacement (`s/w/x/`, `s/foo/www/`, `y/w/x/`) is not flagged.
+ * GNU sed accepts a filename attached to `w` with no whitespace (`wout.txt`,
+ * `s/a/b/wout.txt`), so the filename check allows zero separators.
  */
-function sedScriptWritesFile(script: string): boolean {
+function sedScriptWritesFile(script: string): string | undefined {
 	let index = 0;
 	while (index < script.length) {
 		const character = script[index];
@@ -424,7 +479,7 @@ function sedScriptWritesFile(script: string): boolean {
 		if (character === "\\") {
 			const delimiter = script[index + 1];
 			if (delimiter === undefined) {
-				return false;
+				return undefined;
 			}
 			index = findDelimiter(script, index + 2, delimiter) + 1;
 			continue;
@@ -436,7 +491,7 @@ function sedScriptWritesFile(script: string): boolean {
 		if (character === "s" || character === "y") {
 			const delimiter = script[index + 1];
 			if (delimiter === undefined) {
-				return false;
+				return undefined;
 			}
 			const patternEnd = findDelimiter(script, index + 2, delimiter);
 			const replacementEnd = findDelimiter(script, patternEnd + 1, delimiter);
@@ -444,22 +499,31 @@ function sedScriptWritesFile(script: string): boolean {
 			while (cursor < script.length && /[A-Za-z0-9]/.test(script[cursor])) {
 				cursor += 1;
 			}
-			// The `w` substitution flag needs a filename, which follows a
-			// (masked) space; a bare `w` in flags is a sed error, not a write.
-			if (
-				character === "s" &&
-				/[wW]/.test(script.slice(replacementEnd + 1, cursor)) &&
-				/^(?:_|\s)+\S/.test(script.slice(cursor))
-			) {
-				return true;
+			if (character === "s") {
+				const flags = script.slice(replacementEnd + 1, cursor);
+				// `w` writes to the filename that follows it, attached (`wc10`)
+				// or separated by a masked space (`w c10`).
+				if (/[wW](?:_|\s)*\S/.test(script.slice(replacementEnd + 1))) {
+					return "`sed w` (writes a file)";
+				}
+				// `s///e` executes the replacement as a shell command.
+				if (/[eE]/.test(flags)) {
+					return "`sed e` (executes a shell command)";
+				}
 			}
 			index = cursor;
 			continue;
 		}
 		if (character === "w" || character === "W") {
 			// The quotation that keeps the filename in the script is masked to
-			// "_" before tokens are split, so accept that as the separator too.
-			return /^(?:_|\s)+\S/.test(script.slice(index + 1));
+			// "_" before tokens are split, so accept that as a separator too.
+			return /^(?:_|\s)*\S/.test(script.slice(index + 1))
+				? "`sed w` (writes a file)"
+				: undefined;
+		}
+		if (character === "e") {
+			// `e` runs the pattern space (or its argument) as a shell command.
+			return "`sed e` (executes a shell command)";
 		}
 		if (character === "a" || character === "i" || character === "c") {
 			// These take the rest of the line as literal text.
@@ -481,7 +545,7 @@ function sedScriptWritesFile(script: string): boolean {
 		}
 		index += 1;
 	}
-	return false;
+	return undefined;
 }
 
 /**
@@ -674,6 +738,12 @@ function maskNonCommandText(command: string): {
 
 		if (character === "\\") {
 			const escaped = text[index + 1];
+			if (escaped === "\n" || (escaped === "\r" && text[index + 2] === "\n")) {
+				// A backslash-newline is a line continuation: the shell removes
+				// both characters, so `tou\<newline>ch` runs `touch`.
+				index += escaped === "\n" ? 2 : 3;
+				continue;
+			}
 			if (escaped !== undefined) {
 				// `\touch` and `tou\ch` name the same command as `touch`, so drop
 				// the escape; escaping an operator makes it literal, so mask it.
@@ -732,19 +802,30 @@ function checkTokens(tokens: string[]): string | undefined {
 		index += 1;
 	}
 	// Skip wrappers (sudo, env, xargs, timeout 30, ...) and their options.
-	while (
-		index < tokens.length &&
-		WRAPPERS.has(normalizeCommandName(tokens[index]))
-	) {
+	while (index < tokens.length) {
+		const wrapper = normalizeCommandName(tokens[index]);
+		if (!WRAPPERS.has(wrapper)) {
+			break;
+		}
 		index += 1;
-		while (
-			index < tokens.length &&
-			(tokens[index].startsWith("-") ||
-				tokens[index] === "{}" ||
-				ENV_ASSIGNMENT.test(tokens[index]) ||
-				/^\d+[smhd]?$/.test(tokens[index]))
-		) {
-			index += 1;
+		const valueOptions = WRAPPER_VALUE_OPTIONS[wrapper];
+		while (index < tokens.length) {
+			const token = tokens[index];
+			if (valueOptions?.has(token) && index + 1 < tokens.length) {
+				// `-u FOO`, `-s KILL`, `-n 5`, ... consume the next token.
+				index += 2;
+				continue;
+			}
+			if (
+				token.startsWith("-") ||
+				token === "{}" ||
+				ENV_ASSIGNMENT.test(token) ||
+				/^\d+[smhd]?$/.test(token)
+			) {
+				index += 1;
+				continue;
+			}
+			break;
 		}
 	}
 	if (index >= tokens.length) {
@@ -756,6 +837,12 @@ function checkTokens(tokens: string[]): string | undefined {
 	const rawName = tokens[index];
 	if (rawName.replace(/^["']+/, "").startsWith("$")) {
 		return `\`${rawName}\` (command from a variable)`;
+	}
+	// Likewise for any word the shell would rewrite before running: brace,
+	// glob and ANSI-C quoting can respell a blocked name (`t$'ouch'`,
+	// `{touch,x}`, `/usr/bin/tou?h`) without an escape or a leading `$`.
+	if (/[$*?{[]/.test(rawName)) {
+		return `\`${rawName}\` (unresolved shell expansion in command word)`;
 	}
 	const name = normalizeCommandName(rawName);
 	if (name === COMMAND_SUBSTITUTION_MARKER) {
@@ -859,8 +946,21 @@ function checkTokens(tokens: string[]): string | undefined {
 		) {
 			return "`sed -i` (in-place edit)";
 		}
-		if (sedScripts(args).some(sedScriptWritesFile)) {
-			return "`sed w` (writes a file)";
+		// A script file cannot be inspected here, so fail closed: it may contain
+		// `w` or `e` commands that write files or run shell commands.
+		if (
+			args.some(
+				(arg) =>
+					arg === "-f" || arg.startsWith("--file") || /^-[A-Za-z]*f/.test(arg),
+			)
+		) {
+			return "`sed -f` (uninspected script file)";
+		}
+		for (const script of sedScripts(args)) {
+			const reason = sedScriptWritesFile(script);
+			if (reason) {
+				return reason;
+			}
 		}
 		return undefined;
 	}
@@ -961,14 +1061,25 @@ export function findFileEditingCommand(
 		return blocked;
 	}
 
-	// Output redirection to a file (`>`, `>>`, `&>`), allowing /dev sinks,
-	// fd duplication (`2>&1`, `>&2`), and /tmp output capture.
+	// Output redirection to a file (`>`, `>>`, `&>`, `>|` noclobber override,
+	// `<>` read/write create), allowing /dev sinks, fd duplication (`2>&1`,
+	// `>&2`), and /tmp output capture.
 	const redirects = masked.matchAll(
-		/(?:^|[^<>])(?:>{1,2}|&>{1,2})\s*([^\s;&|<>()]+)/g,
+		/(?:^|[^<>])(?:&?>{1,2}\|?|<>)\s*([^\s;&|<>()]+)/g,
 	);
 	for (const redirect of redirects) {
 		if (!isAllowedRedirectTarget(redirect[1])) {
 			return `output redirection (\`> ${redirect[1]}\`)`;
+		}
+	}
+	// `>&file` sends both stdout and stderr to a file (bash treats a non-numeric
+	// target as a filename); a numeric target is fd duplication and stays
+	// read-only.
+	for (const redirect of masked.matchAll(
+		/>&[ \t]*([^\s;&|<>()0-9-][^\s;&|<>()]*)/g,
+	)) {
+		if (!isAllowedRedirectTarget(redirect[1])) {
+			return `output redirection (\`>& ${redirect[1]}\`)`;
 		}
 	}
 

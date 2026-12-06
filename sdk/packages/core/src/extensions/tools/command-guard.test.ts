@@ -491,6 +491,47 @@ describe("findFileEditingCommand — structured commands", () => {
 	});
 });
 
+describe("findFileEditingCommand - #15986 review cases", () => {
+	// Every command here was reported to write its file while returning
+	// undefined from findFileEditingCommand on the head of PR #15986.
+	it.each([
+		// Respelled command words (ANSI-C quotes, line continuation, brace and
+		// glob expansion, eval/exec).
+		"t$'ouch' c1",
+		"tou\\\nch c2",
+		"{touch,c3}",
+		"/usr/bin/tou?h c4",
+		"eval touch c5",
+		"exec touch c6",
+		// Wrapper options that take a separate value.
+		"env -u FOO touch c7",
+		"timeout -s KILL 5 touch c8",
+		// sed `w`/`W` without whitespace, substitution `w`, script files, and
+		// shell-executing `e` command / `s///e` flag.
+		"sed -n 'wc9' in",
+		"sed 's/a/b/wc10' in",
+		"sed -n -f w.sed in",
+		"sed '1e touch c12' in",
+		"sed 's/.*/touch c13/e' in",
+		// Redirect forms `>|`, `<>` and `>&file`.
+		"echo hi >|c14",
+		": <>c15",
+		"echo hi >& c16",
+	])("blocks %s", (command) => {
+		expect(blocks(command)).toBe(true);
+	});
+
+	it("does not flag fd duplication, closing a fd, or literal sed text", () => {
+		expect(blocks("make check 2>&1 | tail -n 50")).toBe(false);
+		expect(blocks("echo warn >&2")).toBe(false);
+		expect(blocks("cmd >&-")).toBe(false);
+		expect(blocks("sed 's/w/x/' file.txt")).toBe(false);
+		expect(blocks("sed 's/foo/www/' file.txt")).toBe(false);
+		expect(blocks("sed 'y/w/x/' file.txt")).toBe(false);
+		expect(blocks("sed -n '1,10p' src/index.ts")).toBe(false);
+	});
+});
+
 describe("formatPlanModeBlockedCommandError", () => {
 	it("names the offending construct and the plan-mode contract", () => {
 		const message = formatPlanModeBlockedCommandError("`rm`");
