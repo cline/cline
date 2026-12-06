@@ -5,6 +5,8 @@ export type HistoryItem = {
 	ulid?: string // ULID for better tracking and metrics
 	ts: number
 	task: string
+	/** User-provided display title. The original prompt remains in task. */
+	customTitle?: string
 	tokensIn: number
 	tokensOut: number
 	cacheWrites?: number

@@ -2,6 +2,7 @@ import { ClineMessage } from "@shared/ExtensionMessage"
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react"
 import React, { useCallback, useLayoutEffect, useMemo, useState } from "react"
 import { CloudTaskBadge } from "@/components/cloud/CloudTaskBadge"
+import { EditableTaskTitle } from "@/components/common/EditableTaskTitle"
 import Thumbnails from "@/components/common/Thumbnails"
 import { getModeSpecificFields } from "@/components/settings/utils/providerUtils"
 import { useExtensionState } from "@/context/ExtensionStateContext"
@@ -193,7 +194,17 @@ const TaskHeader: React.FC<TaskHeaderProps> = ({
 						</div>
 						{!isTaskExpanded && (
 							<div className="select-none whitespace-nowrap overflow-hidden text-ellipsis grow basis-0 min-w-16">
-								<span className="ph-no-capture text-base">{highlightedText}</span>
+								<EditableTaskTitle
+									buttonClassName={BUTTON_CLASS}
+									canRename={!currentCloudTask}
+									className="w-full"
+									customTitle={currentTaskItem?.customTitle}
+									key={`collapsed-title-${currentTaskItem?.id ?? task.ts}`}
+									task={task.text ?? ""}
+									taskId={currentTaskItem?.id}
+									textClassName="whitespace-nowrap overflow-hidden text-ellipsis">
+									<span className="ph-no-capture text-base">{highlightedText}</span>
+								</EditableTaskTitle>
 							</div>
 						)}
 						<div className="inline-flex flex-wrap gap-y-1 items-center justify-end select-none ml-auto min-w-0">
@@ -221,6 +232,15 @@ const TaskHeader: React.FC<TaskHeaderProps> = ({
 				{/* Expand/Collapse Task Details */}
 				{isTaskExpanded && (
 					<div className="flex flex-col break-words" key={`task-details-${currentTaskItem?.id}`}>
+						{currentTaskItem?.customTitle?.trim() && (
+							<EditableTaskTitle
+								canRename={!currentCloudTask}
+								className="ph-no-capture px-0.5 text-base font-medium mt-1"
+								customTitle={currentTaskItem.customTitle}
+								task={task.text ?? ""}
+								taskId={currentTaskItem.id}
+							/>
+						)}
 						<div
 							className={cn(
 								"ph-no-capture whitespace-pre-wrap break-words px-0.5 text-sm mt-1 relative",

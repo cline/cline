@@ -142,6 +142,10 @@ const HistoryView = ({ onDone }: HistoryViewProps) => {
 		loadTaskHistory(0)
 	}, [loadTaskHistory, showFavoritesOnly, showCurrentWorkspaceOnly, showCloudOnly])
 
+	const handleTaskTitleUpdate = useCallback((taskId: string, title: string) => {
+		setTasks((currentTasks) => currentTasks.map((task) => (task.id === taskId ? { ...task, customTitle: title } : task)))
+	}, [])
+
 	const toggleFavorite = useCallback(
 		async (taskId: string, currentValue: boolean) => {
 			const nextValue = !currentValue
@@ -276,7 +280,7 @@ const HistoryView = ({ onDone }: HistoryViewProps) => {
 
 	const fuse = useMemo(() => {
 		return new Fuse(tasksWithResolvedCloudStatuses, {
-			keys: ["task"],
+			keys: ["task", "customTitle"],
 			threshold: 0.6,
 			shouldSort: true,
 			isCaseSensitive: false,
@@ -521,6 +525,7 @@ const HistoryView = ({ onDone }: HistoryViewProps) => {
 							<HistoryViewItem
 								handleDeleteHistoryItem={handleDeleteHistoryItem}
 								handleHistorySelect={handleHistorySelect}
+								handleTaskTitleUpdate={handleTaskTitleUpdate}
 								index={index}
 								item={item}
 								pendingFavoriteToggles={pendingFavoriteToggles}
