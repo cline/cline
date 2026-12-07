@@ -2834,6 +2834,20 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		},
 	},
 	{
+		id: "outrcore",
+		name: "OutrCore",
+		description: "OutrCore model provider from models.dev",
+		family: "openai-compatible",
+		capabilities: ["tools", "reasoning", "prompt-cache"],
+		modelsProviderId: "outrcore",
+		defaultModelId: "qwen/qwen3.8-27b",
+		apiKeyEnv: ["OUTRCORE_API_KEY"],
+		docsUrl: "https://outrcore.com/cloud",
+		defaults: {
+			baseUrl: "https://api.outrcore.com/v1",
+		},
+	},
+	{
 		id: "ovhcloud",
 		name: "OVHcloud AI Endpoints",
 		description: "OVHcloud AI Endpoints model provider from models.dev",

@@ -940,6 +940,15 @@ const OPENAI_COMPATIBLE_SPEC_OVERRIDES: BuiltinSpecOverride[] = [
 		defaults: { baseUrl: "https://api.aiand.com/v1" },
 	},
 	{
+		id: "outrcore",
+		name: "OutrCore",
+		description: "Quantized open-weight models on dedicated GPUs with strict Zero Data Retention",
+		family: "openai-compatible",
+		defaultModelId: "qwen/qwen3.8-27b",
+		apiKeyEnv: ["OUTRCORE_API_KEY"],
+		defaults: { baseUrl: "https://api.outrcore.com/v1" },
+	},
+	{
 		id: "aihubmix",
 		name: "AI Hub Mix",
 		description: "AI model aggregator",
