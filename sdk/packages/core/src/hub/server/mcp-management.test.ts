@@ -551,7 +551,9 @@ describe("Hub MCP management", () => {
 		expect(response.servers[0]).toMatchObject({
 			name: "linear",
 			transportType: "streamableHttp",
-			oauthStatus: { configured: true, authorizationRequired: false },
+			// The stored token does not hide the pending 401: re-authorization has to
+			// stay reachable while a token-shaped entry exists.
+			oauthStatus: { configured: true, authorizationRequired: true },
 		});
 		expect(response.servers[1]).toHaveProperty("configurationError");
 		expect(JSON.stringify(response)).not.toContain("secret");

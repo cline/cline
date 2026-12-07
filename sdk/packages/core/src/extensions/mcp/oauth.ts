@@ -3,7 +3,12 @@ import type {
 	OAuthClientProvider,
 	OAuthDiscoveryState,
 } from "@modelcontextprotocol/sdk/client/auth.js";
-import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
+import {
+	auth,
+	discoverAuthorizationServerMetadata,
+	discoverOAuthProtectedResourceMetadata,
+	UnauthorizedError,
+} from "@modelcontextprotocol/sdk/client/auth.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import {
 	SSEClientTransport,
@@ -11,8 +16,10 @@ import {
 } from "@modelcontextprotocol/sdk/client/sse.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type {
+	AuthorizationServerMetadata,
 	OAuthClientInformationMixed,
 	OAuthClientMetadata,
+	OAuthProtectedResourceMetadata,
 	OAuthTokens,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
@@ -175,6 +182,8 @@ export interface McpOAuthProviderContext {
 	markError(errorMessage: string): Promise<void>;
 	markConnectionError(errorMessage: string): Promise<void>;
 	markAuthorizationRequired(errorMessage: string): Promise<void>;
+	/** True while a 401 left authorization pending for this server. */
+	isAuthorizationRequired(): boolean;
 	clearError(): Promise<void>;
 }
 
@@ -382,6 +391,9 @@ export function createMcpOAuthProviderContext(
 					clientInformation: clientInformation as Record<string, unknown>,
 					redirectUrl: options.redirectUrl,
 					lastError: undefined,
+					// Freshly minted credentials satisfy a pending authorization, even
+					// when the previous 401 came from a protected `tools/call`.
+					authorizationRequired: undefined,
 					lastAuthenticatedAt,
 				};
 			});
@@ -518,6 +530,7 @@ export function createMcpOAuthProviderContext(
 				authorizationRequired: true,
 			}));
 		},
+		isAuthorizationRequired: () => state.authorizationRequired === true,
 		clearError: async () => {
 			await patch((current) => ({
 				...current,
@@ -619,6 +632,60 @@ function buildClient(input: {
 	});
 }
 
+export interface McpOAuthDiscoveryResult {
+	authorizationServerUrl: string;
+	authorizationServerMetadata: AuthorizationServerMetadata;
+	resourceMetadata?: OAuthProtectedResourceMetadata;
+}
+
+/**
+ * Probes the RFC 9728 protected-resource metadata and RFC 8414 authorization
+ * server metadata a remote MCP server publishes.
+ *
+ * A public `initialize`/`tools/list` response does not prove that the server is
+ * unauthenticated: the MCP spec lets a server leave discovery methods open and
+ * protect only stateful calls such as `tools/call`. Published OAuth metadata is
+ * the non-destructive signal that distinguishes such a server from a truly
+ * public one, so no tool is ever invoked to find out.
+ *
+ * Returns `undefined` when no authorization server metadata is published, which
+ * is the case for servers that do not implement OAuth at all.
+ */
+export async function discoverMcpOAuthMetadata(input: {
+	serverUrl: string;
+	fetch?: FetchLike;
+}): Promise<McpOAuthDiscoveryResult | undefined> {
+	let resourceMetadata: OAuthProtectedResourceMetadata | undefined;
+	let authorizationServerUrl: string | undefined;
+	try {
+		resourceMetadata = await discoverOAuthProtectedResourceMetadata(
+			input.serverUrl,
+			{},
+			input.fetch,
+		);
+		const [issuer] = resourceMetadata.authorization_servers ?? [];
+		if (issuer) {
+			authorizationServerUrl = issuer;
+		}
+	} catch {
+		// RFC 9728 metadata is optional; fall back to the MCP origin below, which
+		// is the legacy MCP behavior for servers that host their own auth server.
+	}
+	authorizationServerUrl ??= new URL("/", input.serverUrl).toString();
+	const authorizationServerMetadata = await discoverAuthorizationServerMetadata(
+		authorizationServerUrl,
+		{ fetchFn: input.fetch },
+	).catch(() => undefined);
+	if (!authorizationServerMetadata) {
+		return undefined;
+	}
+	return {
+		authorizationServerUrl,
+		authorizationServerMetadata,
+		resourceMetadata,
+	};
+}
+
 export async function authorizeMcpServerOAuth(
 	options: AuthorizeMcpServerOAuthOptions,
 ): Promise<AuthorizeMcpServerOAuthResult> {
@@ -654,9 +721,14 @@ export async function authorizeMcpServerOAuth(
 			`MCP server "${serverName}" has a static Authorization header. Remove it before starting OAuth.`,
 		);
 	}
+	const endpointUrl = registration.transport.url;
 	const requestTimeoutMs = resolveMcpRequestTimeoutMs(
 		registration.timeoutSeconds,
 	);
+	// Captured before the probe resets interactive state: a pending 401 from a
+	// protected call must survive the reset and force a fresh authorization.
+	const hadAuthorizationRequired =
+		registration.oauth?.authorizationRequired === true;
 
 	const flowSignal = options.signal;
 	const flowFetch: FetchLike | undefined = flowSignal
@@ -716,30 +788,45 @@ export async function authorizeMcpServerOAuth(
 			oauthProvider: oauthContext.provider,
 			fetch: flowFetch,
 		});
-		try {
-			await client.connect(transport, {
+
+		// Verifies the newly minted credentials with a fresh client so the probe
+		// client's session (and its pre-authorization connection) is not reused.
+		const verifyAuthorizedConnection = async (): Promise<void> => {
+			retryClient = buildClient(options);
+			const retryTransport = createMcpSdkTransport({
+				registration,
+				oauthProvider: oauthContext.provider,
+				fetch: flowFetch,
+			});
+			await retryClient.connect(retryTransport, {
 				timeout: requestTimeoutMs,
 				signal: options.signal,
 			});
-			await client.listTools(undefined, {
+			await retryClient.listTools(undefined, {
 				timeout: requestTimeoutMs,
 				signal: options.signal,
 			});
 			await oauthContext.clearError();
-			return {
-				serverName,
-				authorized: true,
-				message: `MCP server "${serverName}" is already authorized.`,
-			};
-		} catch (error) {
-			if (!isMcpUnauthorizedError(error)) {
-				throw error;
+		};
+
+		// Exchanges the code without a transport: the probe transport was closed so
+		// the authorized client is the only live session on the server.
+		const finishInteractiveAuthorization = async (
+			authorizationCode: string,
+		): Promise<void> => {
+			const result = await auth(oauthContext.provider, {
+				serverUrl: endpointUrl,
+				authorizationCode,
+				fetchFn: flowFetch,
+			});
+			if (result !== "AUTHORIZED") {
+				throw new UnauthorizedError("Failed to authorize");
 			}
-			await oauthContext.markAuthorizationRequired(
-				`MCP server "${serverName}" requires OAuth authorization.`,
-			);
-			const authUrl = oauthContext.getLastAuthorizationUrl();
-			if (!authUrl) {
+		};
+
+		// Waits for the local callback server and returns the validated code.
+		const waitForAuthorizationCode = async (): Promise<string> => {
+			if (!oauthContext.getLastAuthorizationUrl()) {
 				throw new Error(
 					`MCP server "${serverName}" did not provide an authorization URL.`,
 				);
@@ -772,29 +859,99 @@ export async function authorizeMcpServerOAuth(
 			if (callback.state !== expectedState) {
 				throw new Error("OAuth authorization failed: state mismatch.");
 			}
+			return callback.code;
+		};
 
-			await transport.finishAuth(callback.code);
-			retryClient = buildClient(options);
-			const retryTransport = createMcpSdkTransport({
-				registration,
-				oauthProvider: oauthContext.provider,
-				fetch: flowFetch,
-			});
-			await retryClient.connect(retryTransport, {
+		try {
+			await client.connect(transport, {
 				timeout: requestTimeoutMs,
 				signal: options.signal,
 			});
-			await retryClient.listTools(undefined, {
+			await client.listTools(undefined, {
 				timeout: requestTimeoutMs,
 				signal: options.signal,
 			});
-			await oauthContext.clearError();
+		} catch (error) {
+			if (!isMcpUnauthorizedError(error)) {
+				throw error;
+			}
+			await oauthContext.markAuthorizationRequired(
+				`MCP server "${serverName}" requires OAuth authorization.`,
+			);
+			const authorizationCode = await waitForAuthorizationCode();
+			await transport.finishAuth(authorizationCode);
+			await verifyAuthorizedConnection();
 			return {
 				serverName,
 				authorized: true,
 				message: `MCP server "${serverName}" OAuth authorization completed.`,
 			};
 		}
+
+		// A public initialize + tools/list is not proof of authorization: the MCP
+		// spec allows a server to keep discovery methods open and protect only
+		// stateful calls such as tools/call. Published OAuth metadata, plus the
+		// absence of usable credentials, is what actually decides this.
+		const existingAccessToken = (
+			await oauthContext.provider.tokens()
+		)?.access_token?.trim();
+		if (existingAccessToken && !hadAuthorizationRequired) {
+			await oauthContext.clearError();
+			return {
+				serverName,
+				authorized: true,
+				message: `MCP server "${serverName}" is already authorized.`,
+			};
+		}
+
+		const discovery = await discoverMcpOAuthMetadata({
+			serverUrl: endpointUrl,
+			fetch: flowFetch,
+		});
+		options.signal?.throwIfAborted();
+		if (!discovery) {
+			if (hadAuthorizationRequired) {
+				throw new Error(
+					`MCP server "${serverName}" rejected an authenticated request but does not publish OAuth authorization server metadata, so a re-authorization flow cannot start.`,
+				);
+			}
+			await oauthContext.clearError();
+			return {
+				serverName,
+				authorized: true,
+				message: `MCP server "${serverName}" is already authorized.`,
+			};
+		}
+
+		await oauthContext.markAuthorizationRequired(
+			`MCP server "${serverName}" requires OAuth authorization.`,
+		);
+		if (hadAuthorizationRequired) {
+			// The stored credentials were rejected by a protected call. Drop them so
+			// auth() starts a fresh interactive flow instead of refreshing stale
+			// tokens or reporting AUTHORIZED without a user round trip.
+			await oauthContext.provider.invalidateCredentials?.("tokens");
+		}
+		// The probe client holds a session the server may cap; release it before
+		// the authorized client connects.
+		await client.close().catch(() => undefined);
+		const authResult = await auth(oauthContext.provider, {
+			serverUrl: endpointUrl,
+			fetchFn: flowFetch,
+		});
+		if (authResult === "AUTHORIZED") {
+			// A stored refresh token completed the flow without a browser round trip.
+			await verifyAuthorizedConnection();
+		} else {
+			const authorizationCode = await waitForAuthorizationCode();
+			await finishInteractiveAuthorization(authorizationCode);
+			await verifyAuthorizedConnection();
+		}
+		return {
+			serverName,
+			authorized: true,
+			message: `MCP server "${serverName}" OAuth authorization completed.`,
+		};
 	} catch (error) {
 		const cancelled = options.signal?.aborted === true;
 		const message = cancelled

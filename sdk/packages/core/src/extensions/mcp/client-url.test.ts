@@ -351,6 +351,7 @@ describe("SDK URL MCP client authorization persistence", () => {
 
 	beforeEach(() => {
 		clientState.connectError = undefined;
+		clientState.callToolError = undefined;
 	});
 
 	afterEach(async () => {
@@ -408,6 +409,105 @@ describe("SDK URL MCP client authorization persistence", () => {
 		expect(
 			listMcpServerOAuthStatuses({ filePath: settingsPath })[0],
 		).toMatchObject({ authorizationRequired: true });
+	});
+
+	it("keeps a pending authorization through a public reconnect", async () => {
+		const tempRoot = await mkdtemp(join(tmpdir(), "core-mcp-client-url-"));
+		tempRoots.push(tempRoot);
+		const settingsPath = join(tempRoot, "cline_mcp_settings.json");
+		const transport = {
+			type: "streamableHttp" as const,
+			url: "https://mcp.example.test",
+		};
+		await writeFile(
+			settingsPath,
+			JSON.stringify({ mcpServers: { linear: { transport } } }),
+			"utf8",
+		);
+		const registration = { name: "linear", transport };
+		const client = await createDefaultMcpServerClientFactory({ settingsPath })(
+			registration,
+		);
+
+		await client.connect();
+		// A public initialize succeeds, but `tools/call` is protected: the 401 has
+		// to keep the authorization affordance reachable.
+		clientState.callToolError = new UnauthorizedError(
+			"MCP server requires authorization",
+		);
+		await expect(client.callTool({ name: "echo" })).rejects.toThrow(
+			/requires OAuth authorization/,
+		);
+		expect(
+			listMcpServerOAuthStatuses({ filePath: settingsPath })[0],
+		).toMatchObject({ authorizationRequired: true });
+
+		await client.disconnect();
+		clientState.callToolError = undefined;
+		const reconnected = await createDefaultMcpServerClientFactory({
+			settingsPath,
+		})(registration);
+		await reconnected.connect();
+
+		expect(
+			listMcpServerOAuthStatuses({ filePath: settingsPath })[0],
+		).toMatchObject({ authorizationRequired: true });
+		await reconnected.disconnect();
+	});
+
+	it("keeps a pending authorization through a public reconnect even with stale tokens", async () => {
+		const tempRoot = await mkdtemp(join(tmpdir(), "core-mcp-client-url-"));
+		tempRoots.push(tempRoot);
+		const settingsPath = join(tempRoot, "cline_mcp_settings.json");
+		const transport = {
+			type: "streamableHttp" as const,
+			url: "https://mcp.example.test",
+		};
+		await writeFile(
+			settingsPath,
+			JSON.stringify({
+				mcpServers: {
+					linear: {
+						transport,
+						oauth: {
+							clientInformation: { client_id: "client-id" },
+							tokens: {
+								access_token: "stale-access-token",
+								token_type: "bearer",
+							},
+						},
+					},
+				},
+			}),
+			"utf8",
+		);
+		const registration = { name: "linear", transport };
+		const client = await createDefaultMcpServerClientFactory({ settingsPath })(
+			registration,
+		);
+
+		await client.connect();
+		clientState.callToolError = new UnauthorizedError(
+			"MCP server requires authorization",
+		);
+		await expect(client.callTool({ name: "echo" })).rejects.toThrow(
+			/requires OAuth authorization/,
+		);
+		expect(
+			listMcpServerOAuthStatuses({ filePath: settingsPath })[0],
+		).toMatchObject({ authorizationRequired: true });
+
+		await client.disconnect();
+		clientState.callToolError = undefined;
+		const reconnected = await createDefaultMcpServerClientFactory({
+			settingsPath,
+		})(registration);
+		await reconnected.connect();
+
+		expect(
+			listMcpServerOAuthStatuses({ filePath: settingsPath })[0],
+		).toMatchObject({ authorizationRequired: true });
+		await reconnected.disconnect();
 	});
 
 	it("keeps non-401 SSE failures as plain connection errors", async () => {

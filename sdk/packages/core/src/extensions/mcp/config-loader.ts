@@ -972,10 +972,11 @@ export function getMcpServerOAuthStatus(
 		serverName: registration.name,
 		oauthSupported,
 		oauthConfigured,
+		// A stored token can be expired, revoked, or under-scoped, so a 401 from a
+		// protected call must stay visible even while a token-shaped entry exists;
+		// otherwise the re-authorization affordance disappears.
 		authorizationRequired:
-			oauthSupported &&
-			!oauthConfigured &&
-			registration.oauth?.authorizationRequired === true,
+			oauthSupported && registration.oauth?.authorizationRequired === true,
 		lastError: registration.oauth?.lastError,
 		lastAuthenticatedAt: registration.oauth?.lastAuthenticatedAt,
 	};
