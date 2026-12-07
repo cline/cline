@@ -15,10 +15,14 @@
  * `git diff --output`, `git config` writes) are also rejected. A command word
  * that a backslash escapes is unescaped before the comparison, and one that
  * comes from a variable or a command substitution fails closed because its
- * value cannot be checked. It will not catch every possible mutation (e.g.
- * `python -c "open(..., 'w')"` or commands hidden inside a quoted `bash -c`
- * string) — it exists to stop the common ways models edit files from the
- * shell, and entries are easy to add.
+ * value cannot be checked. GNU long options are matched through the
+ * abbreviations the tools accept (`sed --in-pla`), the command line that
+ * `env -S` runs is scanned like any other command, and subcommands that only
+ * write for some arguments (`git branch`, `git tag`, `tar`, `uniq`) are
+ * checked against those arguments. It will not catch every possible mutation
+ * (e.g. `python -c "open(..., 'w')"` or commands hidden inside a quoted
+ * `bash -c` string) — it exists to stop the common ways models edit files
+ * from the shell, and entries are easy to add.
  */
 
 import type { StructuredCommandInput } from "./schemas";
@@ -46,6 +50,10 @@ const BLOCKED_COMMANDS = new Set([
 	"rsync",
 	"mkfifo",
 	"mknod",
+	// Coreutils that write without an output option: `split` emits `xaa`,
+	// `xab`, ... and `csplit` emits `xx00`, `xx01`, ... next to the input.
+	"split",
+	"csplit",
 	// Shell builtins that run their arguments as commands.
 	"eval",
 	// Windows / PowerShell
@@ -102,6 +110,7 @@ const GIT_SUBCOMMANDS = new Set([
 	"stash",
 	"submodule",
 	"switch",
+	"update-ref",
 	"worktree",
 ]);
 const NODE_PM_SUBCOMMANDS = new Set([
@@ -266,6 +275,101 @@ function gitConfigWrites(args: string[]): boolean {
 	return positional >= 2;
 }
 
+/**
+ * `git branch` / `git tag` options that list or verify refs instead of
+ * writing them.
+ */
+const GIT_REF_LIST_OPTIONS = new Set([
+	"-l",
+	"--list",
+	"-n",
+	"-v",
+	"--verify",
+	"--contains",
+	"--no-contains",
+	"--merged",
+	"--no-merged",
+	"--points-at",
+	"--sort",
+	"--format",
+	"--column",
+]);
+
+/**
+ * Options that write a ref or `.git/config` without leaving a ref argument to
+ * expose them (`git branch --set-upstream-to=origin/main`). Every other write
+ * form of these subcommands (`git branch topic`, `git tag -d v1`,
+ * `git tag -a v1 -m msg`) names a ref as a positional argument.
+ */
+const GIT_REF_WRITE_OPTIONS = new Set([
+	"-u",
+	"--set-upstream-to",
+	"--unset-upstream",
+	"--edit-description",
+]);
+
+/** `git branch` / `git tag` options that consume the following argument. */
+const GIT_REF_VALUE_OPTIONS = new Set([
+	"-m",
+	"--message",
+	"-F",
+	"--file",
+	"-u",
+	"--local-user",
+	"--cleanup",
+	"--trailer",
+]);
+
+/**
+ * True when `git branch` / `git tag` rewrites `.git` instead of listing refs.
+ * Both are read-only with no bare word (`git branch`, `git branch -a`,
+ * `git tag -n5`) and when a listing option consumes the words
+ * (`git tag -l 'v*'`, `git tag -v v1`), while a remaining bare word is a ref
+ * to create, rename, or delete (`git branch topic`, `git tag -d v1`).
+ */
+function gitRefsWrite(args: string[]): boolean {
+	if (args.some((arg) => GIT_REF_WRITE_OPTIONS.has(arg.split("=")[0]))) {
+		return true;
+	}
+	if (args.some((arg) => GIT_REF_LIST_OPTIONS.has(arg.split("=")[0]))) {
+		return false;
+	}
+	return positionalArguments(args, GIT_REF_VALUE_OPTIONS).length > 0;
+}
+
+/**
+ * Reason string for git subcommands that write files or refs without being
+ * mutating in every form: `git format-patch` writes patch files unless it
+ * streams to stdout, `git archive` writes only with `-o`, `git bundle` writes
+ * unless it verifies an existing bundle.
+ */
+function gitFileWriter(subcommand: string, args: string[]): string | undefined {
+	if (subcommand === "branch" || subcommand === "tag") {
+		return gitRefsWrite(args)
+			? `\`git ${subcommand}\` (writes a ref)`
+			: undefined;
+	}
+	if (subcommand === "format-patch") {
+		// `--stdout` keeps the patches out of the working tree.
+		return args.some((arg) => matchesLongOption(arg, "--stdout", ["--stdout"]))
+			? undefined
+			: "`git format-patch` (writes patch files)";
+	}
+	if (subcommand === "archive") {
+		// `git archive HEAD` streams a tarball to stdout; `-o` writes a file.
+		return args.some((arg) => /^-o/.test(arg))
+			? "`git archive -o` (writes a file)"
+			: undefined;
+	}
+	if (subcommand === "bundle") {
+		const action = args.find((arg) => !arg.startsWith("-"))?.toLowerCase();
+		return action === "verify" || action === "list-heads"
+			? undefined
+			: "`git bundle` (writes a bundle file)";
+	}
+	return undefined;
+}
+
 /** Prefix commands to skip over to reach the command that actually runs. */
 const WRAPPERS = new Set([
 	"sudo",
@@ -306,7 +410,9 @@ const WRAPPER_VALUE_OPTIONS: Record<string, Set<string>> = {
 		"--chroot",
 	]),
 	doas: new Set(["-u", "--user"]),
-	env: new Set(["-u", "--unset", "-C", "--chdir", "-S", "--split-string"]),
+	// `env -S` / `--split-string` is deliberately absent: its value is the
+	// command line to run, so splitStringCommand scans it instead of skipping.
+	env: new Set(["-u", "--unset", "-C", "--chdir"]),
 	nice: new Set(["-n", "--adjustment"]),
 	stdbuf: new Set(["-i", "--input", "-o", "--output", "-e", "--error"]),
 	timeout: new Set(["-s", "--signal", "-k", "--kill-after"]),
@@ -392,6 +498,92 @@ function normalizeCommandName(word: string): string {
 	return base.toLowerCase().replace(/\.exe$/, "");
 }
 
+/**
+ * True when `arg` names `option`, honoring getopt_long's abbreviation rule:
+ * `--in-pla` is `--in-place` because it is an unambiguous prefix (`--inp` is
+ * not a prefix at all). `family` lists every long option of the tool that
+ * shares a prefix with `option`, so an ambiguous prefix (`sed --f` names both
+ * `--file` and `--follow-symlinks`) stays unresolved and the tool itself
+ * rejects it.
+ */
+function matchesLongOption(
+	arg: string,
+	option: string,
+	family: readonly string[],
+): boolean {
+	if (!arg.startsWith("--")) {
+		return false;
+	}
+	const name = arg.split("=")[0];
+	if (name === option) {
+		return true;
+	}
+	if (name.length < 3 || !option.startsWith(name)) {
+		return false;
+	}
+	return family.filter((candidate) => candidate.startsWith(name)).length === 1;
+}
+
+/**
+ * Letters of a short-option cluster (`-ni`, `-rf`), stopping at an option that
+ * takes a value: the rest of the cluster is that value (`-t,`), or the next
+ * argument when the cluster ends there (`uniq -f 2`).
+ */
+function shortOptionCluster(
+	arg: string,
+	valueOptions: ReadonlySet<string>,
+): { letters: string; consumesNext: boolean } | undefined {
+	if (!arg.startsWith("-") || arg.startsWith("--") || arg.length < 2) {
+		return undefined;
+	}
+	let letters = "";
+	for (let index = 1; index < arg.length; index += 1) {
+		const letter = arg[index];
+		if (valueOptions.has(`-${letter}`)) {
+			return { letters, consumesNext: index === arg.length - 1 };
+		}
+		letters += letter;
+	}
+	return { letters, consumesNext: false };
+}
+
+/**
+ * Positional (non-option) arguments, skipping the values of `valueOptions`
+ * (`-f 2`, `-f2`, `--skip-fields=2`) so `uniq -f 2 in` has one input file and
+ * no output file.
+ */
+function positionalArguments(
+	args: string[],
+	valueOptions: ReadonlySet<string>,
+): string[] {
+	const positionals: string[] = [];
+	for (let index = 0; index < args.length; index += 1) {
+		const arg = args[index];
+		if (arg === "--") {
+			positionals.push(...args.slice(index + 1));
+			break;
+		}
+		if (arg.startsWith("--")) {
+			if (valueOptions.has(arg.split("=")[0]) && !arg.includes("=")) {
+				index += 1;
+			}
+			continue;
+		}
+		const cluster = shortOptionCluster(arg, valueOptions);
+		if (cluster) {
+			if (cluster.consumesNext) {
+				index += 1;
+			}
+			continue;
+		}
+		if (arg.startsWith("-") && arg.length > 1) {
+			continue;
+		}
+		positionals.push(arg);
+	}
+	return positionals;
+}
+
 /** Index of the next unescaped `delimiter` at or after `start`. */
 function findDelimiter(text: string, start: number, delimiter: string): number {
 	let index = start;
@@ -411,16 +603,30 @@ function findDelimiter(text: string, start: number, delimiter: string): number {
 /** sed options whose following argument is a value, not a script. */
 const SED_VALUE_OPTIONS = new Set(["-f", "--file", "-l", "--line-length"]);
 
+/**
+ * sed long options that share a prefix with a write option, so an abbreviation
+ * resolves only when getopt_long would resolve it (`--in-pla`, but not `--f`,
+ * which names both `--file` and `--follow-symlinks`).
+ */
+const SED_LONG_OPTIONS = [
+	"--expression",
+	"--file",
+	"--follow-symlinks",
+	"--in-place",
+	"--line-length",
+];
+
 /** The script fragments sed will execute for these arguments. */
 function sedScripts(args: string[]): string[] {
 	const scripts: string[] = [];
 	let scriptArgumentSeen = false;
 	for (let index = 0; index < args.length; index += 1) {
 		const arg = args[index];
+		const expression = matchesLongOption(arg, "--expression", SED_LONG_OPTIONS);
 		if (
 			arg === "-e" ||
-			arg === "--expression" ||
-			/^-[A-Za-z]*e[A-Za-z]*$/.test(arg)
+			/^-[A-Za-z]*e[A-Za-z]*$/.test(arg) ||
+			(expression && !arg.includes("="))
 		) {
 			const script = args[index + 1];
 			if (script !== undefined) {
@@ -429,8 +635,8 @@ function sedScripts(args: string[]): string[] {
 			}
 			continue;
 		}
-		if (arg.startsWith("--expression=")) {
-			scripts.push(arg.slice("--expression=".length));
+		if (expression) {
+			scripts.push(arg.slice(arg.indexOf("=") + 1));
 			continue;
 		}
 		// `-e'w out.txt'` and `-ne'...'` attach the script to the option.
@@ -439,8 +645,14 @@ function sedScripts(args: string[]): string[] {
 			scripts.push(attachedExpression[1]);
 			continue;
 		}
-		if (SED_VALUE_OPTIONS.has(arg)) {
-			index += 1;
+		if (
+			SED_VALUE_OPTIONS.has(arg) ||
+			matchesLongOption(arg, "--file", SED_LONG_OPTIONS) ||
+			matchesLongOption(arg, "--line-length", SED_LONG_OPTIONS)
+		) {
+			if (!arg.includes("=")) {
+				index += 1;
+			}
 			continue;
 		}
 		if (arg.startsWith("-") && arg.length > 1) {
@@ -792,42 +1004,309 @@ function maskNonCommandText(command: string): {
 	return { masked: masked.join(""), blocked };
 }
 
-/** Check one command's tokens (command word + args) against the blacklist. */
-function checkTokens(tokens: string[]): string | undefined {
-	let index = 0;
+/**
+ * Index after leading variable assignments and shell reserved words.
+ */
+function skipAssignmentsAndReserved(tokens: string[], start: number): number {
+	let index = start;
 	while (
 		index < tokens.length &&
 		(ENV_ASSIGNMENT.test(tokens[index]) || RESERVED_WORDS.has(tokens[index]))
 	) {
 		index += 1;
 	}
-	// Skip wrappers (sudo, env, xargs, timeout 30, ...) and their options.
+	return index;
+}
+
+/**
+ * Index after a wrapper's options, skipping the next token where an option
+ * takes a separate value (`env -u FOO`, `timeout -s KILL`, `xargs -n 1`).
+ */
+function skipWrapperOptions(
+	tokens: string[],
+	start: number,
+	valueOptions: ReadonlySet<string> | undefined,
+): number {
+	let index = start;
+	while (index < tokens.length) {
+		const token = tokens[index];
+		if (valueOptions?.has(token) && index + 1 < tokens.length) {
+			index += 2;
+			continue;
+		}
+		if (
+			token.startsWith("-") ||
+			token === "{}" ||
+			ENV_ASSIGNMENT.test(token) ||
+			/^\d+[smhd]?$/.test(token)
+		) {
+			index += 1;
+			continue;
+		}
+		break;
+	}
+	return index;
+}
+
+/**
+ * Index of the command word, past wrappers (`sudo rm`, `env FOO=1 mv`,
+ * `timeout 30 rm`) and their options.
+ */
+function commandWordIndex(tokens: string[]): number {
+	let index = skipAssignmentsAndReserved(tokens, 0);
 	while (index < tokens.length) {
 		const wrapper = normalizeCommandName(tokens[index]);
 		if (!WRAPPERS.has(wrapper)) {
 			break;
 		}
-		index += 1;
-		const valueOptions = WRAPPER_VALUE_OPTIONS[wrapper];
-		while (index < tokens.length) {
-			const token = tokens[index];
-			if (valueOptions?.has(token) && index + 1 < tokens.length) {
-				// `-u FOO`, `-s KILL`, `-n 5`, ... consume the next token.
-				index += 2;
+		index = skipWrapperOptions(
+			tokens,
+			index + 1,
+			WRAPPER_VALUE_OPTIONS[wrapper],
+		);
+	}
+	return index;
+}
+
+/**
+ * Words of a raw command line, grouped by simple command. Quotes and
+ * backslash escapes are resolved the way the shell resolves them, and an
+ * unquoted `;`, `|`, `&`, newline, `(` or `)` starts a new group. Unlike the
+ * masked text this keeps the word boundaries inside a quoted string, which is
+ * what `env -S 'touch x'` needs to see.
+ */
+function commandWordGroups(command: string): string[][] {
+	const groups: string[][] = [];
+	let words: string[] = [];
+	let current = "";
+	let started = false;
+	let quote: "'" | '"' | undefined;
+	const flushWord = () => {
+		if (started) {
+			words.push(current);
+			current = "";
+			started = false;
+		}
+	};
+	const flushGroup = () => {
+		flushWord();
+		if (words.length > 0) {
+			groups.push(words);
+			words = [];
+		}
+	};
+	for (let index = 0; index < command.length; index += 1) {
+		const character = command[index];
+		if (quote === "'") {
+			if (character === "'") {
+				quote = undefined;
+			} else {
+				current += character;
+			}
+			started = true;
+			continue;
+		}
+		if (quote === '"') {
+			if (character === '"') {
+				quote = undefined;
 				continue;
 			}
-			if (
-				token.startsWith("-") ||
-				token === "{}" ||
-				ENV_ASSIGNMENT.test(token) ||
-				/^\d+[smhd]?$/.test(token)
-			) {
+			if (character === "\\" && index + 1 < command.length) {
 				index += 1;
-				continue;
+				current += command[index];
+			} else {
+				current += character;
 			}
-			break;
+			started = true;
+			continue;
+		}
+		if (character === "'" || character === '"') {
+			quote = character;
+			started = true;
+			continue;
+		}
+		if (character === "\\" && index + 1 < command.length) {
+			index += 1;
+			current += command[index];
+			started = true;
+			continue;
+		}
+		if (/\s/.test(character)) {
+			flushWord();
+			continue;
+		}
+		if (/[;|&()]/.test(character)) {
+			flushGroup();
+			continue;
+		}
+		current += character;
+		started = true;
+	}
+	flushGroup();
+	return groups;
+}
+
+/** Long options of `env` that run their value as a command line. */
+const ENV_SPLIT_STRING_OPTIONS = ["--split-string"];
+
+/** Value of `-S` (also `-iS 'cmd'` and `-S'cmd'`) in an `env` argument list. */
+function envShortSplitStringValue(
+	arg: string,
+	next: string | undefined,
+): string | undefined {
+	if (!arg.startsWith("-") || arg.startsWith("--")) {
+		return undefined;
+	}
+	for (let index = 1; index < arg.length; index += 1) {
+		const letter = arg[index];
+		// `-uNAME` and `-Cdir` take the rest of the cluster as their value.
+		if (letter === "u" || letter === "C") {
+			return undefined;
+		}
+		if (letter === "S") {
+			const attached = arg.slice(index + 1);
+			return attached.length > 0 ? attached : next;
 		}
 	}
+	return undefined;
+}
+
+/** The command line an `env` invocation runs via `-S` / `--split-string`. */
+function envSplitStringValue(args: string[]): string | undefined {
+	for (let index = 0; index < args.length; index += 1) {
+		const arg = args[index];
+		if (arg === "--") {
+			return undefined;
+		}
+		if (matchesLongOption(arg, "--split-string", ENV_SPLIT_STRING_OPTIONS)) {
+			return arg.includes("=")
+				? arg.slice(arg.indexOf("=") + 1)
+				: args[index + 1];
+		}
+		const short = envShortSplitStringValue(arg, args[index + 1]);
+		if (short !== undefined) {
+			return short;
+		}
+	}
+	return undefined;
+}
+
+/**
+ * The command line `env -S` / `env --split-string` runs, if the segment runs
+ * one. The value is a command line rather than a plain argument, so it is
+ * scanned with the same rules; `env` may sit behind other wrappers.
+ */
+function splitStringCommand(words: string[]): string | undefined {
+	let index = skipAssignmentsAndReserved(words, 0);
+	while (index < words.length) {
+		const wrapper = normalizeCommandName(words[index]);
+		if (!WRAPPERS.has(wrapper)) {
+			return undefined;
+		}
+		if (wrapper === "env") {
+			return envSplitStringValue(words.slice(index + 1));
+		}
+		index = skipWrapperOptions(
+			words,
+			index + 1,
+			WRAPPER_VALUE_OPTIONS[wrapper],
+		);
+	}
+	return undefined;
+}
+
+/** sort short options that take a value, so the rest of a cluster is data. */
+const SORT_VALUE_OPTIONS = new Set(["-k", "-t", "-S", "-T"]);
+
+/** sort long options that share a prefix with `--output`. */
+const SORT_LONG_OPTIONS = ["--output"];
+
+/** uniq options that take a value; the rest of the argv is INPUT and OUTPUT. */
+const UNIQ_VALUE_OPTIONS = new Set([
+	"-f",
+	"--skip-fields",
+	"-s",
+	"--skip-chars",
+	"-w",
+	"--check-chars",
+]);
+
+/** tar short options that take a value, so the rest of a cluster is data. */
+const TAR_VALUE_OPTIONS = new Set([
+	"-b",
+	"-C",
+	"-f",
+	"-F",
+	"-g",
+	"-H",
+	"-I",
+	"-K",
+	"-L",
+	"-N",
+	"-T",
+	"-V",
+	"-X",
+]);
+
+/** tar short operation letters that write (`-c`, `-x`, ...). */
+const TAR_WRITE_LETTERS = new Set(["c", "r", "u", "x", "A"]);
+
+/** tar long options that write, including every prefix of them. */
+const TAR_WRITE_OPTIONS = [
+	"--append",
+	"--catenate",
+	"--concatenate",
+	"--create",
+	"--delete",
+	"--extract",
+	"--get",
+	"--update",
+];
+
+/**
+ * True when tar writes files. Listing (`-t`), comparing (`-d`), and streaming
+ * to stdout (`-O`, `--to-stdout`) stay read-only; create, append, update,
+ * concatenate, extract, and delete write. tar accepts a letter cluster with
+ * or without the leading dash (`tar cf x.tar a`), and an abbreviated long
+ * option (`--cre` is `--create`), so every prefix of a write option counts.
+ */
+function tarWrites(args: string[]): boolean {
+	let writes = false;
+	let toStdout = false;
+	for (const arg of args) {
+		if (arg.startsWith("--")) {
+			const name = arg.split("=")[0];
+			if (TAR_WRITE_OPTIONS.some((option) => option.startsWith(name))) {
+				writes = true;
+			}
+			if ("--to-stdout".startsWith(name)) {
+				toStdout = true;
+			}
+			continue;
+		}
+		// Without a dash, tar reads the first argument as an option cluster.
+		const cluster = arg.startsWith("-")
+			? shortOptionCluster(arg, TAR_VALUE_OPTIONS)
+			: args[0] === arg && /^[A-Za-z]+$/.test(arg)
+				? shortOptionCluster(`-${arg}`, TAR_VALUE_OPTIONS)
+				: undefined;
+		if (cluster === undefined) {
+			continue;
+		}
+		for (const letter of cluster.letters) {
+			if (letter === "O") {
+				toStdout = true;
+			} else if (TAR_WRITE_LETTERS.has(letter)) {
+				writes = true;
+			}
+		}
+	}
+	return writes && !toStdout;
+}
+
+/** Check one command's tokens (command word + args) against the blacklist. */
+function checkTokens(tokens: string[]): string | undefined {
+	const index = commandWordIndex(tokens);
 	if (index >= tokens.length) {
 		return undefined;
 	}
@@ -865,18 +1344,40 @@ function checkTokens(tokens: string[]): string | undefined {
 
 	const subcommands = BLOCKED_SUBCOMMANDS[name];
 	if (subcommands) {
+		// First non-option arg is the subcommand; `git -c k=v` / `git -C dir`
+		// take a value, so skip that too.
+		let cursor = 0;
+		let configOverride = false;
+		while (cursor < args.length && args[cursor].startsWith("-")) {
+			const option = args[cursor];
+			if (name === "git" && /^-[cC]$/.test(option)) {
+				configOverride ||= option === "-c";
+				cursor += 2;
+				continue;
+			}
+			// `--config-env=name=ENVVAR` is the long form of `-c`, with the
+			// value read from the environment.
+			if (
+				name === "git" &&
+				(option === "--config-env" || option.startsWith("--config-env="))
+			) {
+				configOverride = true;
+				cursor += option.includes("=") ? 1 : 2;
+				continue;
+			}
+			cursor += 1;
+		}
+		// `git -c key=value` values run commands without going through a
+		// subcommand: `alias.zz=!touch x`, `core.fsmonitor`, `core.pager`.
+		if (configOverride) {
+			return "`git -c` (config override)";
+		}
 		// Help output never mutates (`git switch --help`).
 		if (
 			name === "git" &&
 			args.some((arg) => arg === "--help" || arg === "-h")
 		) {
 			return undefined;
-		}
-		// First non-option arg is the subcommand; `git -c k=v` / `git -C dir`
-		// take a value, so skip that too.
-		let cursor = 0;
-		while (cursor < args.length && args[cursor].startsWith("-")) {
-			cursor += name === "git" && /^-[cC]$/.test(args[cursor]) ? 2 : 1;
 		}
 		const subcommand = args[cursor]?.toLowerCase();
 		if (subcommand && subcommands.has(subcommand)) {
@@ -895,6 +1396,13 @@ function checkTokens(tokens: string[]): string | undefined {
 			return "`yarn` (install)";
 		}
 		if (name === "git") {
+			const fileWriter = gitFileWriter(
+				subcommand ?? "",
+				args.slice(cursor + 1),
+			);
+			if (fileWriter) {
+				return fileWriter;
+			}
 			if (subcommand === "config" && gitConfigWrites(args.slice(cursor + 1))) {
 				return "`git config` (writes a config file)";
 			}
@@ -941,7 +1449,9 @@ function checkTokens(tokens: string[]): string | undefined {
 	if (name === "sed" || name === "gsed") {
 		if (
 			args.some(
-				(arg) => IN_PLACE_FLAG.test(arg) || arg.startsWith("--in-place"),
+				(arg) =>
+					IN_PLACE_FLAG.test(arg) ||
+					matchesLongOption(arg, "--in-place", SED_LONG_OPTIONS),
 			)
 		) {
 			return "`sed -i` (in-place edit)";
@@ -951,7 +1461,9 @@ function checkTokens(tokens: string[]): string | undefined {
 		if (
 			args.some(
 				(arg) =>
-					arg === "-f" || arg.startsWith("--file") || /^-[A-Za-z]*f/.test(arg),
+					arg === "-f" ||
+					/^-[A-Za-z]*f/.test(arg) ||
+					matchesLongOption(arg, "--file", SED_LONG_OPTIONS),
 			)
 		) {
 			return "`sed -f` (uninspected script file)";
@@ -982,9 +1494,25 @@ function checkTokens(tokens: string[]): string | undefined {
 	}
 	if (
 		name === "sort" &&
-		args.some((arg) => arg.startsWith("-o") || arg.startsWith("--output"))
+		args.some((arg) => {
+			const cluster = shortOptionCluster(arg, SORT_VALUE_OPTIONS);
+			return (
+				matchesLongOption(arg, "--output", SORT_LONG_OPTIONS) ||
+				cluster?.letters.includes("o") === true
+			);
+		})
 	) {
 		return "`sort -o` (writes a file)";
+	}
+	// `uniq in out` and `uniq -f 2 in out` write the second positional.
+	if (
+		name === "uniq" &&
+		positionalArguments(args, UNIQ_VALUE_OPTIONS).length >= 2
+	) {
+		return "`uniq` (writes a file)";
+	}
+	if (name === "tar" && tarWrites(args)) {
+		return "`tar` (writes files)";
 	}
 	if (name === "curl") {
 		const writesFile = args.some(
@@ -1053,12 +1581,34 @@ export function findFileEditingCommand(
 	if (typeof command !== "string") {
 		// Structured argv is executed without shell parsing, so only the
 		// executable and argv matter (a ">" argument is a literal string).
-		return checkTokens([command.command, ...(command.args ?? [])]);
+		const tokens = [command.command, ...(command.args ?? [])];
+		const splitString = splitStringCommand(tokens);
+		if (splitString !== undefined) {
+			const reason = findFileEditingCommand(splitString);
+			if (reason) {
+				return reason;
+			}
+		}
+		return checkTokens(tokens);
 	}
 
 	const { masked, blocked } = maskNonCommandText(command);
 	if (blocked) {
 		return blocked;
+	}
+
+	// `env -S "cmd args"` / `env --split-string="cmd args"` runs its value as a
+	// command line. The masking above turns the spaces inside that value into
+	// "_", so scan the value from the raw text instead.
+	for (const words of commandWordGroups(stripHeredocBodies(command))) {
+		const splitString = splitStringCommand(words);
+		if (splitString === undefined) {
+			continue;
+		}
+		const reason = findFileEditingCommand(splitString);
+		if (reason) {
+			return reason;
+		}
 	}
 
 	// Output redirection to a file (`>`, `>>`, `&>`, `>|` noclobber override,
