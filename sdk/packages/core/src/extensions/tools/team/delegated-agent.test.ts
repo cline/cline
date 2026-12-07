@@ -42,4 +42,44 @@ describe("buildDelegatedAgentConfig", () => {
 		expect(config.distinctId).toBeUndefined();
 		expect(config.sessionId).toBeUndefined();
 	});
+
+	it.each([
+		"subagent",
+		"teammate",
+	] as const)("marks a %s config with its agent role", (kind) => {
+		const configProvider = createDelegatedAgentConfigProvider({
+			providerId: "anthropic",
+			modelId: "claude-sonnet-4-5",
+			sessionId: "sess-parent",
+		});
+
+		const config = buildDelegatedAgentConfig({
+			kind,
+			prompt: "review the diff",
+			tools: [],
+			configProvider,
+		});
+
+		expect(config.agentRole).toBe(kind);
+	});
+
+	it("keeps a teammate's role prompt out of agentRole and leaves parentAgentId unset", () => {
+		const configProvider = createDelegatedAgentConfigProvider({
+			providerId: "anthropic",
+			modelId: "claude-sonnet-4-5",
+			sessionId: "sess-parent",
+		});
+
+		const config = buildDelegatedAgentConfig({
+			kind: "teammate",
+			prompt: "Investigate code boundaries",
+			role: "Investigate code boundaries",
+			tools: [],
+			configProvider,
+		});
+
+		expect(config.agentRole).toBe("teammate");
+		expect(config.role).toBe("Investigate code boundaries");
+		expect(config.parentAgentId).toBeUndefined();
+	});
 });

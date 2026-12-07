@@ -520,6 +520,19 @@ describe("SessionRuntime.getExtensionRegistry", () => {
 		expect(configs[0]?.telemetry).toBe(telemetry);
 	});
 
+	it.each([
+		undefined,
+		"teammate",
+	])("forwards agentRole %s into AgentRuntime config", async (agentRole) => {
+		const { deps, configs } = withCapturingFakeRuntime();
+		const session = new SessionRuntime(makeAgentConfig({ agentRole }), deps);
+
+		await session.run("go");
+
+		expect(configs[0]?.agentRole).toBe(agentRole);
+		expect(configs[0]?.parentAgentId).toBeUndefined();
+	});
+
 	it("passes dependency telemetry into AgentRuntime config", async () => {
 		const telemetry = {
 			capture: vi.fn(),

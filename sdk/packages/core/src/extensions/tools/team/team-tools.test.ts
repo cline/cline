@@ -509,6 +509,43 @@ describe("createAgentTeamsTools runtime behavior", () => {
 		);
 	});
 
+	it("marks spawned teammates with agentRole teammate", async () => {
+		const spawnTeammate = vi.fn();
+		const runtime = {
+			getMemberRole: vi.fn(() => "lead"),
+			isTeammateActive: vi.fn(() => false),
+			spawnTeammate,
+		} as unknown as AgentTeamsRuntime;
+
+		const tools = createAgentTeamsTools({
+			runtime,
+			requesterId: "lead",
+			teammateConfigProvider: makeTeammateConfigProvider({
+				providerId: "cline",
+				modelId: "anthropic/claude-sonnet-4.6",
+			}),
+			createBaseTools: () => [],
+			includeManagementTools: false,
+		});
+		const spawnTool = tools.find((tool) => tool.name === "team_spawn_teammate");
+
+		await spawnTool?.execute(
+			{
+				agentId: "investigator",
+				rolePrompt: "Investigate code boundaries",
+			},
+			{
+				agentId: "lead",
+				conversationId: "conv-1",
+				iteration: 1,
+			},
+		);
+
+		const spawned = spawnTeammate.mock.calls[0]?.[0];
+		expect(spawned?.config.agentRole).toBe("teammate");
+		expect(spawned?.config.parentAgentId).toBeUndefined();
+	});
+
 	it("injects workspace metadata into cline teammate system prompt", async () => {
 		const spawnTeammate = vi.fn();
 		const runtime = {

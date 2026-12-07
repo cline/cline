@@ -134,6 +134,7 @@ export function buildDelegatedAgentConfig(
 		tools: options.tools,
 		maxIterations: options.maxIterations ?? runtimeConfig.maxIterations,
 		parentAgentId: options.parentAgentId,
+		agentRole: options.kind,
 		abortSignal: options.abortSignal,
 		onEvent: options.onEvent,
 		hooks: runtimeConfig.hooks,

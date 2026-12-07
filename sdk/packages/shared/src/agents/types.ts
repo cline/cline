@@ -817,6 +817,13 @@ export interface AgentConfig {
 	 */
 	parentAgentId?: string;
 	/**
+	 * Optional role of this agent within a multi-agent run, such as
+	 * "teammate" or "subagent". Root agents leave this undefined. Forwarded to
+	 * the runtime so hooks and extensions can read it from
+	 * `snapshot.agentRole`.
+	 */
+	agentRole?: string;
+	/**
 	 * Extension modules that can intercept lifecycle events and register tools/commands.
 	 */
 	extensions?: AgentExtension[];
@@ -978,6 +985,7 @@ export const AgentConfigSchema = z.object({
 		.optional(),
 	hooks: z.custom<AgentHooks>().optional(),
 	parentAgentId: z.string().optional(),
+	agentRole: z.string().optional(),
 	extensions: z.array(z.custom<AgentExtension>()).optional(),
 	hookErrorMode: z.enum(["ignore", "throw"]).default("ignore"),
 	toolPolicies: z

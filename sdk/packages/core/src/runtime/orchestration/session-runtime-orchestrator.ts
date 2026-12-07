@@ -1022,6 +1022,7 @@ export class SessionRuntime {
 			agentId: this.agentId,
 			conversationId,
 			parentAgentId: this.parentAgentId,
+			agentRole: this.config.agentRole,
 			model: agentModel,
 			logger: this.logger,
 			telemetry: this.telemetry,
