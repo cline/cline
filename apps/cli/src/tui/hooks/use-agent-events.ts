@@ -121,6 +121,7 @@ export function useAgentEventHandlers(deps: AgentEventDeps) {
 	);
 
 	const turnErrorReportedRef = useRef(false);
+	const turnTextStartedRef = useRef(false);
 	const knownPendingPromptIdsRef = useRef(new Set<string>());
 
 	const handleAgentEvent = useCallback(
@@ -130,6 +131,7 @@ export function useAgentEventHandlers(deps: AgentEventDeps) {
 					setIsRunning(true);
 					setIsStreaming(true);
 					closeInlineStream();
+					turnTextStartedRef.current = false;
 					flushPendingCompactionEntries();
 					break;
 				case "iteration_end":
@@ -140,6 +142,7 @@ export function useAgentEventHandlers(deps: AgentEventDeps) {
 					setIsStreaming(false);
 					switch (event.contentType) {
 						case "text": {
+							turnTextStartedRef.current = true;
 							if (activeInlineStreamRef.current !== "text") {
 								closeInlineStream();
 								activeInlineStreamRef.current = "text";
@@ -158,6 +161,7 @@ export function useAgentEventHandlers(deps: AgentEventDeps) {
 							break;
 						}
 						case "reasoning": {
+							if (turnTextStartedRef.current) break;
 							const chunk =
 								event.redacted && !event.reasoning
 									? "[redacted]"
@@ -198,8 +202,12 @@ export function useAgentEventHandlers(deps: AgentEventDeps) {
 				case "content_end": {
 					switch (event.contentType) {
 						case "text":
-						case "reasoning":
 							closeInlineStream();
+							break;
+						case "reasoning":
+							if (activeInlineStreamRef.current === "reasoning") {
+								closeInlineStream();
+							}
 							break;
 						case "tool": {
 							closeInlineStream();
