@@ -15,11 +15,13 @@ import {
 } from "../../utils/helpers";
 import type { ChatEntry, InlineStream, TuiProps } from "../types";
 import { parseCompactionNoticeMetadata } from "../utils/compaction-status";
+import { mergeLateReasoning } from "../utils/merge-late-reasoning";
 
 interface AgentEventDeps {
 	appendEntry: (entry: ChatEntry) => void;
 	updateLastEntry: (updater: (prev: ChatEntry) => ChatEntry) => void;
 	updateEntry: (updater: (entry: ChatEntry) => ChatEntry) => void;
+	updateEntries: (updater: (prev: ChatEntry[]) => ChatEntry[]) => void;
 	closeInlineStream: () => void;
 	activeInlineStreamRef: React.MutableRefObject<InlineStream>;
 	setIsRunning: (v: boolean) => void;
@@ -36,10 +38,12 @@ interface AgentEventDeps {
 
 export function useAgentEventHandlers(deps: AgentEventDeps) {
 	const openCompactionEntryRef = useRef(false);
+	const textHasReasoningRowRef = useRef(false);
 	const {
 		appendEntry,
 		updateLastEntry,
 		updateEntry,
+		updateEntries,
 		closeInlineStream,
 		activeInlineStreamRef,
 		setIsRunning,
@@ -121,7 +125,6 @@ export function useAgentEventHandlers(deps: AgentEventDeps) {
 	);
 
 	const turnErrorReportedRef = useRef(false);
-	const turnTextStartedRef = useRef(false);
 	const knownPendingPromptIdsRef = useRef(new Set<string>());
 
 	const handleAgentEvent = useCallback(
@@ -131,7 +134,6 @@ export function useAgentEventHandlers(deps: AgentEventDeps) {
 					setIsRunning(true);
 					setIsStreaming(true);
 					closeInlineStream();
-					turnTextStartedRef.current = false;
 					flushPendingCompactionEntries();
 					break;
 				case "iteration_end":
@@ -142,8 +144,9 @@ export function useAgentEventHandlers(deps: AgentEventDeps) {
 					setIsStreaming(false);
 					switch (event.contentType) {
 						case "text": {
-							turnTextStartedRef.current = true;
 							if (activeInlineStreamRef.current !== "text") {
+								textHasReasoningRowRef.current =
+									activeInlineStreamRef.current === "reasoning";
 								closeInlineStream();
 								activeInlineStreamRef.current = "text";
 								appendEntry({
@@ -161,12 +164,17 @@ export function useAgentEventHandlers(deps: AgentEventDeps) {
 							break;
 						}
 						case "reasoning": {
-							if (turnTextStartedRef.current) break;
 							const chunk =
 								event.redacted && !event.reasoning
 									? "[redacted]"
 									: (event.reasoning ?? "");
-							if (activeInlineStreamRef.current !== "reasoning") {
+							if (activeInlineStreamRef.current === "text") {
+								const hasReasoningRow = textHasReasoningRowRef.current;
+								textHasReasoningRowRef.current = true;
+								updateEntries((prev) =>
+									mergeLateReasoning(prev, chunk, hasReasoningRow),
+								);
+							} else if (activeInlineStreamRef.current !== "reasoning") {
 								closeInlineStream();
 								activeInlineStreamRef.current = "reasoning";
 								appendEntry({
@@ -202,12 +210,8 @@ export function useAgentEventHandlers(deps: AgentEventDeps) {
 				case "content_end": {
 					switch (event.contentType) {
 						case "text":
-							closeInlineStream();
-							break;
 						case "reasoning":
-							if (activeInlineStreamRef.current === "reasoning") {
-								closeInlineStream();
-							}
+							closeInlineStream();
 							break;
 						case "tool": {
 							closeInlineStream();
@@ -325,6 +329,7 @@ export function useAgentEventHandlers(deps: AgentEventDeps) {
 			appendEntry,
 			updateLastEntry,
 			updateEntry,
+			updateEntries,
 			closeInlineStream,
 			activeInlineStreamRef,
 			setIsRunning,

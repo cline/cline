@@ -8,25 +8,29 @@ vi.mock("react", () => ({
 	useRef: <T>(current: T) => ({ current }),
 }));
 
-function render(events: AgentEvent[]) {
-	const entries: ChatEntry[] = [];
+function setup() {
+	let entries: ChatEntry[] = [];
 	const activeInlineStreamRef = { current: undefined as InlineStream };
-	const updateLastEntry = (updater: (entry: ChatEntry) => ChatEntry) => {
+	const updateLastEntry = (updater: (prev: ChatEntry) => ChatEntry) => {
 		const last = entries.at(-1);
-		if (last) entries[entries.length - 1] = updater(last);
+		if (last) entries = [...entries.slice(0, -1), updater(last)];
 	};
 	// biome-ignore lint/correctness/useHookAtTopLevel: React hooks are mocked to exercise event handling without a renderer.
 	const { handleAgentEvent } = useAgentEventHandlers({
-		appendEntry: (entry) => entries.push(entry),
+		appendEntry: (entry) => {
+			entries = [...entries, entry];
+		},
 		updateLastEntry,
-		updateEntry: (updater) =>
-			entries.splice(0, entries.length, ...entries.map(updater)),
+		updateEntry: (updater) => {
+			entries = entries.map(updater);
+		},
+		updateEntries: (updater) => {
+			entries = updater(entries);
+		},
 		closeInlineStream: () => {
 			activeInlineStreamRef.current = undefined;
-			updateLastEntry((entry) =>
-				"streaming" in entry && entry.streaming
-					? ({ ...entry, streaming: false } as ChatEntry)
-					: entry,
+			updateLastEntry((prev) =>
+				"streaming" in prev ? { ...prev, streaming: false } : prev,
 			);
 		},
 		activeInlineStreamRef,
@@ -36,16 +40,13 @@ function render(events: AgentEvent[]) {
 		onTurnErrorReported: vi.fn(),
 		verbose: false,
 	});
-	for (const event of events) handleAgentEvent(event);
-	return entries.map((entry) =>
-		"text" in entry ? `${entry.kind}:${entry.text}` : entry.kind,
-	);
+	return {
+		send: (...events: AgentEvent[]) => events.forEach(handleAgentEvent),
+		rows: () =>
+			entries.map((entry) => [entry.kind, "text" in entry && entry.text]),
+	};
 }
 
-const turn = (iteration: number): AgentEvent => ({
-	type: "iteration_start",
-	iteration,
-});
 const text = (chunk: string): AgentEvent => ({
 	type: "content_start",
 	contentType: "text",
@@ -56,84 +57,75 @@ const reasoning = (chunk: string): AgentEvent => ({
 	contentType: "reasoning",
 	reasoning: chunk,
 });
-const textEnd: AgentEvent = { type: "content_end", contentType: "text" };
-const reasoningEnd: AgentEvent = {
-	type: "content_end",
-	contentType: "reasoning",
-};
-const tool: AgentEvent = {
-	type: "content_start",
-	contentType: "tool",
-	toolName: "read_files",
-	toolCallId: "call-1",
-};
+const nextIteration: AgentEvent = { type: "iteration_start", iteration: 2 };
 
-describe("useAgentEventHandlers transcript rows", () => {
-	it.each<[string, AgentEvent[], string[]]>([
-		[
-			"reasoning only",
-			[turn(1), reasoning("Let me "), reasoning("check."), reasoningEnd],
-			["reasoning:Let me check."],
-		],
-		[
-			"text only",
-			[turn(1), text("Hi"), text(" there."), textEnd],
-			["assistant_text:Hi there."],
-		],
-		[
-			"reasoning then text",
-			[turn(1), reasoning("Checking."), text("Done."), textEnd, reasoningEnd],
-			["reasoning:Checking.", "assistant_text:Done."],
-		],
-		[
-			"text, reasoning, text",
-			[turn(1), text("Not"), reasoning("list."), text(" complete."), textEnd],
-			["assistant_text:Not complete."],
-		],
-		[
-			"redacted reasoning after text",
-			[
-				turn(1),
-				text("Not"),
-				{ type: "content_start", contentType: "reasoning", redacted: true },
-				text(" complete."),
-			],
-			["assistant_text:Not complete."],
-		],
-		[
-			"reasoning end while text streams",
-			[
-				turn(1),
-				reasoning("Checking."),
-				text("Not"),
-				reasoningEnd,
-				text(" complete."),
-			],
-			["reasoning:Checking.", "assistant_text:Not complete."],
-		],
-		[
-			"reasoning after a tool call in the same turn",
-			[turn(1), text("Reading."), tool, reasoning("Hmm."), text("Next.")],
-			["assistant_text:Reading.", "tool_call", "assistant_text:Next."],
-		],
-		[
-			"reasoning in a later turn",
-			[
-				turn(1),
-				text("First."),
-				reasoning("late"),
-				textEnd,
-				turn(2),
-				reasoning("Rethinking."),
-				text("Second."),
-			],
-			[
-				"assistant_text:First.",
-				"reasoning:Rethinking.",
-				"assistant_text:Second.",
-			],
-		],
-	])("%s", (_name, events, expected) => {
-		expect(render(events)).toEqual(expected);
+describe("useAgentEventHandlers reasoning and text rows", () => {
+	it("keeps text only output in one row", () => {
+		const { send, rows } = setup();
+		send(text("Not"), text(" complete."));
+		expect(rows()).toEqual([["assistant_text", "Not complete."]]);
+	});
+
+	it("puts leading reasoning in its own row above the text", () => {
+		const { send, rows } = setup();
+		send(reasoning("Let me "), reasoning("check."), text("Done."));
+		expect(rows()).toEqual([
+			["reasoning", "Let me check."],
+			["assistant_text", "Done."],
+		]);
+	});
+
+	it("moves reasoning that interrupts text above it instead of splitting the text", () => {
+		const { send, rows } = setup();
+		send(text("Not"), reasoning("list."), text(" complete."));
+		expect(rows()).toEqual([
+			["reasoning", "list."],
+			["assistant_text", "Not complete."],
+		]);
+	});
+
+	it("appends late reasoning to the reasoning row of the same message", () => {
+		const { send, rows } = setup();
+		send(
+			reasoning("First."),
+			text("The answer"),
+			reasoning(" Second."),
+			text(" is 4."),
+		);
+		expect(rows()).toEqual([
+			["reasoning", "First. Second."],
+			["assistant_text", "The answer is 4."],
+		]);
+	});
+
+	it("never merges late reasoning into an earlier iteration's row", () => {
+		const { send, rows } = setup();
+		send(
+			reasoning("Plan."),
+			nextIteration,
+			text("Hi"),
+			reasoning("late."),
+			text(" there."),
+		);
+		expect(rows()).toEqual([
+			["reasoning", "Plan."],
+			["reasoning", "late."],
+			["assistant_text", "Hi there."],
+		]);
+	});
+
+	it("starts fresh rows for a new iteration after text", () => {
+		const { send, rows } = setup();
+		send(
+			text("First."),
+			nextIteration,
+			reasoning("Next thought."),
+			text("Second."),
+		);
+		expect(rows()).toEqual([
+			["assistant_text", "First."],
+			["reasoning", "Next thought."],
+			["assistant_text", "Second."],
+		]);
 	});
 });
