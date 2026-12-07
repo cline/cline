@@ -142,6 +142,10 @@ const GENERIC_PROVIDER_PRESENTATION_OVERRIDES: Record<string, GenericProviderPre
 		fallbackName: "ai&",
 		signupUrl: "https://console.aiand.com/",
 	},
+	ruapi: {
+		fallbackName: "RuAPI",
+		signupUrl: "https://www.ruapi.ai/register?lng=en",
+	},
 	"zai-coding-plan": {
 		fallbackName: "Z.AI Coding Plan",
 	},
