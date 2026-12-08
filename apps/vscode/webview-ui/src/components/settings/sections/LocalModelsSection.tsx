@@ -65,16 +65,17 @@ function Chip({ children, className }: { children: ReactNode; className?: string
 }
 
 /** The runtime provider's own server address and key, the same ones API Configuration edits. */
-function ServerSettings({ runtime, onSaved }: { runtime: LocalRuntime; onSaved: () => void }) {
+function ServerSettings({
+	runtime,
+	onSave,
+}: {
+	runtime: LocalRuntime
+	/** Runs the write. The models on screen belong to the server being replaced. */
+	onSave: (write: () => Promise<unknown>) => Promise<void>
+}) {
 	const { config, write } = useProviderConfig(runtime)
 	const name = LOCAL_RUNTIMES[runtime].name
-	const save = useCallback(
-		async (patch: { baseUrl?: string; apiKey?: string }) => {
-			await write(patch)
-			onSaved()
-		},
-		[write, onSaved],
-	)
+	const save = useCallback((patch: { baseUrl?: string; apiKey?: string }) => onSave(() => write(patch)), [write, onSave])
 	const { savedApiKeyMask, handleApiKeyChange } = useProviderApiKeyField({
 		apiKeyLength: config?.apiKeyLength,
 		providerName: name,
@@ -255,6 +256,21 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 			setError(pullError instanceof Error ? pullError.message : String(pullError))
 		})
 	}
+
+	// Actions go to whichever address is saved, so the old server's models leave the screen first.
+	const saveServerSettings = useCallback(
+		async (write: () => Promise<unknown>) => {
+			setStatus(undefined)
+			setPulls({})
+			setConfirmingDelete(undefined)
+			try {
+				await write()
+			} finally {
+				void refresh()
+			}
+		},
+		[refresh],
+	)
 
 	const selectRuntime = (next: LocalRuntime) => {
 		if (next === runtimeRef.current) {
@@ -526,7 +542,7 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 				</div>
 
 				{showServerSettings ? (
-					<ServerSettings key={shownRuntime} onSaved={() => void refresh()} runtime={shownRuntime} />
+					<ServerSettings key={shownRuntime} onSave={saveServerSettings} runtime={shownRuntime} />
 				) : null}
 
 				{status && !status.reachable ? (
