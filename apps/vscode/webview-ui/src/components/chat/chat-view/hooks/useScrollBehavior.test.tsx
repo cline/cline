@@ -88,43 +88,21 @@ describe("useScrollBehavior", () => {
 		expect(scrollTo).not.toHaveBeenCalled()
 	})
 
-	it("disables auto-scroll when the list scrolls up after a scroll key or touch", () => {
+	it("turns auto-scroll off on a scroll-up key in the list and back on with End", () => {
 		const { result } = renderHook(() => useScrollBehavior([], [], [], {}, vi.fn()))
 		const container = document.createElement("div")
-		const scroller = document.createElement("div")
-		scroller.dataset.virtuosoScroller = "true"
-		container.appendChild(scroller)
 		document.body.appendChild(container)
 		;(result.current.scrollContainerRef as MutableRefObject<HTMLDivElement | null>).current = container
 
-		const scroll = (scrollTop: number, scrollHeight = 1000) => {
-			Object.defineProperties(scroller, {
-				scrollTop: { value: scrollTop, configurable: true },
-				scrollHeight: { value: scrollHeight, configurable: true },
-				clientHeight: { value: 200, configurable: true },
-			})
-			scroller.dispatchEvent(new Event("scroll"))
-		}
-
-		// A layout shift moves the list up with no user input
-		scroll(800)
-		scroll(700)
+		document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }))
+		container.dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown", bubbles: true }))
 		expect(result.current.disableAutoScrollRef.current).toBe(false)
 
-		// The last row shrinks right after a key press and the browser clamps scrollTop to the new bottom
-		window.dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp" }))
-		scroll(600, 800)
-		expect(result.current.disableAutoScrollRef.current).toBe(false)
-
-		scroll(500, 800)
+		container.dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp", bubbles: true }))
 		expect(result.current.disableAutoScrollRef.current).toBe(true)
 
-		scroller.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }))
+		container.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }))
 		expect(result.current.disableAutoScrollRef.current).toBe(false)
-
-		window.dispatchEvent(new Event("touchmove"))
-		scroll(400, 800)
-		expect(result.current.disableAutoScrollRef.current).toBe(true)
 
 		container.remove()
 	})
