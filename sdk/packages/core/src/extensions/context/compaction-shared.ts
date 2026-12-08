@@ -134,7 +134,10 @@ export function flattenToolResultContent(
 
 function stringifyToolResultBlock(block: unknown): string {
 	try {
-		return JSON.stringify(block) ?? String(block);
+		return (
+			JSON.stringify(block, createImageAwareReplacer().replacer) ??
+			String(block)
+		);
 	} catch {
 		return String(block);
 	}
