@@ -56,6 +56,10 @@ import {
 	createCliCloudSessions,
 	isCloudSessionsEnabled,
 } from "./interactive/cloud-sessions";
+import {
+	createInteractiveComputerUse,
+	type InteractiveComputerUse,
+} from "./interactive/computer-use";
 import { createInteractiveConfigDataLoader } from "./interactive/config-data";
 import {
 	formatInteractiveExitSummary,
@@ -64,6 +68,7 @@ import {
 import { createMistakeLimitDecisionResolver } from "./interactive/mistakes";
 import {
 	type AppliedModeChange,
+	buildInteractiveExtraTools,
 	createInteractiveModeSwitchTool,
 	createModeSwitchNoticeTracker,
 	type PendingModeChange,
@@ -178,21 +183,45 @@ export async function resumeInteractiveSession(
 	};
 }
 
+interface RunInteractiveOptions {
+	clineApiBaseUrl?: string;
+	clineProviderSettings?: ProviderSettings;
+	startupTarget?: TuiStartupTarget;
+	initialPrompt?: string;
+	initialNotice?: CliMigrationNotice;
+	onInitialNoticeShown?: (notice: CliMigrationNotice) => void | Promise<void>;
+}
+
 export async function runInteractive(
 	config: Config,
 	userInstructionService?: UserInstructionConfigService,
 	resumeSessionId?: string,
-	options?: {
-		clineApiBaseUrl?: string;
-		clineProviderSettings?: ProviderSettings;
-		startupTarget?: TuiStartupTarget;
-		initialPrompt?: string;
-		initialNotice?: CliMigrationNotice;
-		onInitialNoticeShown?: (notice: CliMigrationNotice) => void | Promise<void>;
-	},
+	options?: RunInteractiveOptions,
 ): Promise<void> {
 	assertInteractivePreflight(config);
+	const computerUse = await createInteractiveComputerUse({ config });
+	try {
+		await runInteractiveSession(
+			config,
+			userInstructionService,
+			resumeSessionId,
+			options,
+			computerUse,
+		);
+	} finally {
+		// Own the host across startup as well as normal exit: TUI import/render
+		// failures must not leave its socket or spawned backend behind.
+		await computerUse?.dispose().catch(() => {});
+	}
+}
 
+async function runInteractiveSession(
+	config: Config,
+	userInstructionService: UserInstructionConfigService | undefined,
+	resumeSessionId: string | undefined,
+	options: RunInteractiveOptions | undefined,
+	computerUse: InteractiveComputerUse | undefined,
+): Promise<void> {
 	const initialRepoStatus = await readRepoStatus(config.cwd);
 	const workflowSlashCommands = listInteractiveSlashCommands(
 		userInstructionService,
@@ -267,7 +296,12 @@ export async function runInteractive(
 		tuiModeChanged,
 	});
 
-	config.extraTools = config.mode === "plan" ? [switchToActModeTool] : [];
+	const persistentExtraTools = computerUse?.driverTools ?? [];
+	config.extraTools = buildInteractiveExtraTools({
+		mode: config.mode === "plan" ? "plan" : "act",
+		switchToActModeTool,
+		persistentExtraTools,
+	});
 
 	const uiEvents = getUIEventEmitter();
 	const chatCommandState: ChatCommandState = {
@@ -294,6 +328,10 @@ export async function runInteractive(
 		askQuestionRef: tuiAskQuestion,
 		resolveMistakeLimitDecision,
 		switchToActModeTool,
+		persistentExtraTools,
+		// Record the driver's transcript in the backend journal alongside
+		// computer actions and screenshots for the observatory.
+		extraAgentHooks: computerUse?.driverRecordingHooks,
 		onAgentEvent: (event) => {
 			uiEvents.emit("agent", zeroCliAgentEventCost(event, zeroCurrentTurnCost));
 		},

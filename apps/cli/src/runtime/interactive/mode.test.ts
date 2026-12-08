@@ -270,4 +270,37 @@ describe("applyInteractiveModeConfig", () => {
 		expect(config.extraTools).toEqual([]);
 		expect(config.systemPrompt).toBe("system prompt for act");
 	});
+
+	it("keeps persistent extra tools across plan/act switches", async () => {
+		const config = makeConfig();
+		const computerTool = {
+			...switchToActModeTool,
+			name: "computer",
+		};
+		const persistentExtraTools = [computerTool];
+
+		await applyInteractiveModeConfig({
+			config,
+			mode: "plan",
+			switchToActModeTool,
+			persistentExtraTools,
+		});
+		expect(config.extraTools).toEqual([switchToActModeTool, computerTool]);
+
+		await applyInteractiveModeConfig({
+			config,
+			mode: "act",
+			switchToActModeTool,
+			persistentExtraTools,
+		});
+		expect(config.extraTools).toEqual([computerTool]);
+
+		await applyInteractiveModeConfig({
+			config,
+			mode: "plan",
+			switchToActModeTool,
+			persistentExtraTools,
+		});
+		expect(config.extraTools).toEqual([switchToActModeTool, computerTool]);
+	});
 });

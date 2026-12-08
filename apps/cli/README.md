@@ -91,6 +91,12 @@ Cline CLI runs in a few different shapes depending on what you need:
 - Yolo: `cline --yolo "..."` skips approval prompts and exits when the turn finishes. This is the default for one-shot and piped runs
 - Zen: `cline --zen "..."` fires the task to the background hub daemon and exits immediately (see below)
 
+### Computer use (experimental)
+
+Set `CLINE_COMPUTER_USE_PORT` to qbt's agent port to give the interactive agent the raw `computer` tool. Computer use is not available in one-shot or headless runs. Set `CLINE_COMPUTER_USE_BACKEND_COMMAND="qbt serve 1234 5678"` to let Cline start qbt before its first display query and recover the backend before later computer actions. The command runs from the CLI workspace directory. Set these variables before launching the CLI and restart it after changes.
+
+Plain `cargo install qbt` installs an unrelated qBittorrent client. Install qwanban's binary with `cargo install --git https://github.com/dominiccooney/qwanban.git qbt`, then see the [computer-use setup and backend command](../../sdk/packages/core/src/extensions/computer-use/README.md#backend-command) for shell rules, ports, and process ownership.
+
 ## Headless mode for CI/CD
 
 Run Cline with zero interaction for scripting and automation. Pipe input, get JSON output, chain commands, integrate into CI/CD pipelines.

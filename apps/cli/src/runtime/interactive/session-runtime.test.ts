@@ -7,7 +7,7 @@ import {
 	type ToolApprovalRequest,
 	type ToolApprovalResult,
 } from "@cline/core";
-import type { AgentTool, Message } from "@cline/shared";
+import type { AgentHooks, AgentTool, Message } from "@cline/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatCommandState } from "../../utils/chat-commands";
 import type { Config } from "../../utils/types";
@@ -196,6 +196,8 @@ async function makeRuntime(
 	options: {
 		config?: Config;
 		resumeSessionId?: string;
+		persistentExtraTools?: AgentTool[];
+		extraAgentHooks?: AgentHooks;
 		resolveToolPolicy?: (toolName: string) => Config["toolPolicies"][string];
 	} = {},
 ) {
@@ -215,6 +217,8 @@ async function makeRuntime(
 		askQuestionRef: { current: null },
 		resolveMistakeLimitDecision: undefined,
 		switchToActModeTool: makeSwitchToActModeTool(),
+		persistentExtraTools: options.persistentExtraTools,
+		extraAgentHooks: options.extraAgentHooks,
 		onAgentEvent: vi.fn(),
 		onTeamEvent: vi.fn(),
 		onPendingPrompts: vi.fn(),
@@ -712,6 +716,60 @@ describe("createInteractiveSessionRuntime", () => {
 			input: { text: "updated" },
 			policy: { autoApprove: true },
 		});
+	});
+
+	it("retains direct computer tools and recording hooks across mode-switch restarts", async () => {
+		const manager = makeManager();
+		manager.get.mockResolvedValue(undefined);
+		manager.getAccumulatedUsage.mockResolvedValue(undefined);
+		const runtimeEvent = vi.fn(async () => {});
+		const recordingEvent = vi.fn(async () => {});
+		createRuntimeHooksMock.mockReturnValue({
+			hooks: { onEvent: runtimeEvent },
+			shutdown: vi.fn(async () => {}),
+		});
+		const computerTools: AgentTool[] = [
+			"computer",
+			"computer_restart_backend",
+		].map((name) => ({ ...makeSwitchToActModeTool(), name }));
+		const config = createConfig();
+		config.extraTools = computerTools;
+		const runtime = await makeRuntime(manager, {
+			config,
+			persistentExtraTools: computerTools,
+			extraAgentHooks: { onEvent: recordingEvent },
+		});
+
+		await runtime.ensureReady();
+		await runtime.applyMode("plan");
+		await runtime.applyMode("act");
+
+		expect(manager.start).toHaveBeenCalledTimes(3);
+		const expectedTools = [
+			["computer", "computer_restart_backend"],
+			["switch_to_act_mode", "computer", "computer_restart_backend"],
+			["computer", "computer_restart_backend"],
+		];
+		const event = {
+			type: "message-added" as const,
+			snapshot: {} as never,
+			message: {
+				id: "driver-message",
+				role: "assistant" as const,
+				content: [{ type: "text" as const, text: "Inspecting the screen" }],
+				createdAt: 0,
+			},
+		};
+		for (const [index, [input]] of manager.start.mock.calls.entries()) {
+			const started = input as { config: Config };
+			expect(started.config.extraTools?.map(({ name }) => name)).toEqual(
+				expectedTools[index],
+			);
+			await started.config.hooks?.onEvent?.(event);
+		}
+		expect(runtimeEvent).toHaveBeenCalledTimes(3);
+		expect(recordingEvent).toHaveBeenCalledTimes(3);
+		await runtime.cleanup();
 	});
 
 	it("starts fresh after resetting an initially resumed session", async () => {
