@@ -3,7 +3,7 @@ import { Controller } from "@core/controller"
 import { BrowserActionResult } from "@shared/ExtensionMessage"
 import { fileExistsAtPath } from "@utils/fs"
 import axios from "axios"
-import { spawn } from "child_process"
+import { type ChildProcess, spawn } from "child_process"
 import * as chromeLauncher from "chrome-launcher"
 import os from "os"
 import pWaitFor from "p-wait-for"
@@ -33,6 +33,21 @@ function splitArgs(str?: string | null): string[] {
 	}
 	// split on spaces but keep quoted chunks; strip quotes
 	return (str.match(/"[^"]+"|\S+/g) || []).map((s) => s.replace(/^"(.*)"$/, "$1"))
+}
+
+function terminateDetachedProcess(chromeProcess: ChildProcess): void {
+	if (!chromeProcess.pid || chromeProcess.exitCode !== null || chromeProcess.signalCode !== null) {
+		return
+	}
+	try {
+		if (process.platform !== "win32") {
+			process.kill(-chromeProcess.pid, "SIGTERM")
+		} else {
+			chromeProcess.kill("SIGTERM")
+		}
+	} catch {
+		// Process already exited
+	}
 }
 
 export class BrowserSession {
@@ -124,17 +139,27 @@ export class BrowserSession {
 				stdio: "ignore", // Detach stdio to prevent hanging
 				shell: false, // Don't run in a shell
 			})
+			chromeProcess.once("error", (err) => {
+				Logger.error("Failed to spawn Chrome process", err)
+			})
 
 			// Unref the process to allow Node to exit independently
 			chromeProcess.unref()
 
-			// Wait a moment to ensure Chrome has time to start
-			await new Promise((resolve) => setTimeout(resolve, 1000))
+			let isRunning = false
+			try {
+				// Wait a moment to ensure Chrome has time to start
+				await new Promise((resolve) => setTimeout(resolve, 1000))
 
-			// Test if Chrome is actually running with debug port
-			const isRunning = await isPortOpen("localhost", DEBUG_PORT, 2000)
+				// Test if Chrome is actually running with debug port
+				isRunning = await isPortOpen("localhost", DEBUG_PORT, 2000)
+			} catch (error) {
+				terminateDetachedProcess(chromeProcess)
+				throw error
+			}
 
 			if (!isRunning) {
+				terminateDetachedProcess(chromeProcess)
 				throw new Error("Chrome was launched but debug port is not responding")
 			}
 
