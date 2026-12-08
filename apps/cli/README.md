@@ -93,9 +93,24 @@ Cline CLI runs in a few different shapes depending on what you need:
 
 ### Computer use (experimental)
 
-Set `CLINE_COMPUTER_USE_PORT` to qbt's agent port to give the interactive agent the raw `computer` tool. Computer use is not available in one-shot or headless runs. Set `CLINE_COMPUTER_USE_BACKEND_COMMAND="qbt serve 1234 5678"` to let Cline start qbt before its first display query and recover the backend before later computer actions. The command runs from the CLI workspace directory. Set these variables before launching the CLI and restart it after changes.
+Set `CLINE_COMPUTER_USE_PORT` to qbt's agent port to give the interactive agent desktop control through the `computer` tool. Computer use runs only in interactive mode (`cline` or `cline -i`), not in one-shot, `--yolo`, `--zen`, or `--json` runs.
 
-Plain `cargo install qbt` installs an unrelated qBittorrent client. Install qwanban's binary with `cargo install --git https://github.com/dominiccooney/qwanban.git qbt`, then see the [computer-use setup and backend command](../../sdk/packages/core/src/extensions/computer-use/README.md#backend-command) for shell rules, ports, and process ownership.
+To let Cline start qbt automatically before the initial display query, recover it if it exits, and expose `computer_restart_backend` for stuck backends, also set `CLINE_COMPUTER_USE_BACKEND_COMMAND`:
+
+```sh
+CLINE_COMPUTER_USE_PORT=1234
+CLINE_COMPUTER_USE_BACKEND_COMMAND="qbt serve 1234 5678"
+```
+
+The backend command runs from the CLI workspace directory. Set these variables before starting Cline and restart Cline after changing them.
+
+Install qwanban's `qbt` binary from its Git repository (plain `cargo install qbt` installs an unrelated qBittorrent client):
+
+```sh
+cargo install --git https://github.com/dominiccooney/qwanban.git qbt
+```
+
+See the [computer-use setup and backend command](../../sdk/packages/core/src/extensions/computer-use/README.md#backend-command) for shell rules, ports, artifact paths, and process ownership.
 
 ## Headless mode for CI/CD
 
@@ -384,6 +399,9 @@ Desktop-integrated approval mode is also supported via env wiring (`CLINE_TOOL_A
 - `CLINE_LOG_PATH` - Runtime log file path (default `<CLINE_DATA_DIR>/logs/cline.log`)
 - `CLINE_LOG_NAME` - Logger name embedded in runtime log records
 - `CLINE_DEBUG` - Set to `1`/`true` to print wrapper diagnostics (e.g. the CA bundle summary)
+- `CLINE_COMPUTER_USE_PORT` - Agent TCP port for qbt; enables the experimental `computer` tool in interactive mode
+- `CLINE_COMPUTER_USE_HOST` - Host for the computer-use backend (default `127.0.0.1`)
+- `CLINE_COMPUTER_USE_BACKEND_COMMAND` - Shell command used in interactive mode to start or recover a local qbt backend and enable `computer_restart_backend`
 - `CLINE_CLOUD_SESSIONS` - Set to `1`/`true` to enable the experimental Local/Cloud toggle (`Ctrl+O`) for running tasks in Cline Cloud sandboxes
 
 `--key` takes precedence over environment variables.

@@ -1,65 +1,188 @@
-# Computer-use tool
+# Computer-use extension
 
-Bridges Anthropic's [computer-use tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool)
-to an external screen-capture/input backend (developed out-of-tree, in Rust)
-over a small JSON-L socket protocol.
+This extension gives a Cline agent direct desktop control through a local
+screen-capture and input backend ([qwanban's `qbt`](https://github.com/dominiccooney/qwanban))
+over a newline-delimited JSON TCP protocol.
 
-This is a genuine `@cline/core` extension: `createComputerUseTool()` returns
-a plain `AgentTool`, the same contract used by every other tool in
-`sdk/packages/core/src/extensions/tools/`. Any host that builds a
-`CoreSessionConfig` (CLI, the VSCode adapter, a future standalone script,
-...) can add it via `config.extraTools` — see `createComputerUseToolFromEnv()`
-in `env.ts` for the zero-config way to opt in from `CLINE_COMPUTER_USE_PORT`.
+`createComputerUseTool()` returns a standard `AgentTool` compatible with any
+host that accepts `CoreSessionConfig.extraTools` (including the interactive CLI
+and custom SDK hosts). It works with any model provider that supports tool
+calling and image tool results. The package depends only on `@cline/shared` and
+`zod`, with no dependency on MCP, the plugin sandbox, or host-specific
+services, so it can move into an out-of-tree plugin without changing callers.
 
-This folder is deliberately isolated from the rest of `@cline/core`:
+## Quick start (interactive CLI)
 
-- It only imports `AgentTool`/`AgentToolContext`/`createTool` from
-  `@cline/shared`.
-- It has no dependency on MCP, the plugin-sandbox system, or any
-  host-specific services.
+Install qwanban's `qbt` binary on `PATH` from its Git repository. Do not run
+`cargo install qbt`, which installs an unrelated qBittorrent crate.
 
-This makes it straightforward to lift into a real out-of-tree Cline plugin
-later (see `sdk/packages/core/src/extensions/plugin/`) without touching call
-sites beyond wherever it's added to `extraTools`.
+```sh
+cargo install --git https://github.com/dominiccooney/qwanban.git qbt
+```
 
-## Why not MCP?
+Set the backend port and optional launch command before starting `cline` in
+interactive mode:
 
-MCP is Cline's real plugin/tool-integration mechanism, and it was
-considered. It was not used here because:
+```powershell
+$env:CLINE_COMPUTER_USE_PORT = '1234'
+$env:CLINE_COMPUTER_USE_BACKEND_COMMAND = 'qbt serve 1234 5678'
+cline
+```
 
-- MCP requires a JSON-RPC 2.0 handshake (`initialize`/`initialized`),
-  capability negotiation, and a tool-discovery round trip before the first
-  real call can be made. None of that is useful for a single, fixed tool
-  (`computer`) talking to a single, purpose-built backend process.
-- MCP's transports (stdio framed messages, or SSE/HTTP) add either process
-  lifecycle management or an HTTP server to what is fundamentally a
-  low-latency "send an input event, get a screenshot back" loop, called on
-  essentially every model turn during a computer-use session.
-- MCP tool names get namespaced (`server__tool`) and go through the generic
-  `McpHub`/`createMcpTools` plumbing (see `sdk/packages/core/src/extensions/mcp/`),
-  which is the right call for arbitrary third-party servers but is extra
-  indirection for a first-party, tightly-coupled bridge.
+Computer use is available only in interactive CLI sessions (`cline` or
+`cline -i`). One-shot prompts, `--yolo`, `--zen`, and `--json` runs print a
+warning when `CLINE_COMPUTER_USE_PORT` is set and do not register the tool.
+Restart the CLI after changing these environment variables.
 
-A direct socket client keeps the round-trip cost to "one write, one read"
-and keeps the protocol trivial to implement in Rust with just `tokio::net`
-and `serde_json` — no MCP SDK dependency needed on the Rust side. If/when
-this becomes a real out-of-tree plugin, it can still register as a normal
-`AgentTool` from a plugin's `setup()`; moving away from MCP was about
-avoiding protocol overhead, not about avoiding the plugin system.
+## Environment variables
+
+`createComputerUseToolFromEnv()` (`env.ts`) reads the backend address and
+returns a ready-to-use `computer` tool (or `undefined` if
+`CLINE_COMPUTER_USE_PORT` is unset). It assumes the backend is already running
+and does not wire recovery or observability. The interactive CLI honors all
+three variables:
+
+| Variable | Required | Default | Meaning |
+| --- | --- | --- | --- |
+| `CLINE_COMPUTER_USE_PORT` | yes | — | Backend TCP port (1–65535); enables computer use |
+| `CLINE_COMPUTER_USE_HOST` | no | `127.0.0.1` | Backend host |
+| `CLINE_COMPUTER_USE_BACKEND_COMMAND` | no | — | Interactive CLI only: shell command to start an absent local backend and enable `computer_restart_backend` |
+
+Display dimensions are not configurable. `createComputerUseTool()` is `async`
+and queries the backend with `get_display_info` at construction time so the
+tool description always matches the real framebuffer. A mismatched override
+would shift every coordinate the model predicts.
+
+## Backend command
+
+`CLINE_COMPUTER_USE_BACKEND_COMMAND` is optional: leave it unset if you start
+and stop `qbt` yourself.
+
+When `CLINE_COMPUTER_USE_BACKEND_COMMAND` is set and `CLINE_COMPUTER_USE_HOST`
+resolves to loopback:
+
+- **Automatic startup and recovery:** Before constructing the `computer` tool
+  and before each computer action, the CLI probes `get_display_info`. If the
+  backend responds, Cline leaves it running. If the connection is refused,
+  Cline launches the command and waits up to 120 seconds for `get_display_info`
+  to succeed. A timeout or connection reset does not prove the backend exited,
+  so automatic recovery fails without starting a duplicate.
+- **Explicit forced restart:** The agent also receives
+  `computer_restart_backend` for cases where `qbt` still answers probes but
+  cannot capture screenshots. A forced restart opens a fresh control connection
+  and sends `shutdown_backend` to ask a compatible `qbt` at the configured
+  loopback port to exit cleanly, or terminates the process tree if Cline
+  spawned it, then launches the configured command and waits for readiness. It
+  never searches for or kills processes by name.
+
+Shell and process ownership rules:
+
+- The command runs on the CLI host through its platform shell (`cmd.exe` on
+  Windows, `/bin/sh` on Unix), from the CLI workspace directory, with the CLI
+  environment. Setting `CLINE_COMPUTER_USE_HOST` to another machine does not
+  run the command remotely.
+- Use a foreground command such as `qbt serve 1234 5678`, not `start` or a
+  shell background operator, so Cline can clean up a child it spawned on
+  disposal or failed startup.
+- The first `qbt serve` port is the agent port and must match
+  `CLINE_COMPUTER_USE_PORT`. The second port is the optional observatory
+  WebSocket port. Pass `--artifact-root <dir>` to choose where `mark`,
+  `flipbook`, and `save_screenshot` write; without it, `qbt` uses its startup
+  working directory (the CLI workspace for a Cline-launched backend).
+- Installing `qbt` on `PATH` keeps the command independent of the workspace
+  directory. For a local checkout build, pass an absolute executable path or an
+  explicit directory change. PowerShell syntax requires an explicit PowerShell
+  invocation.
+- Command output is discarded; run the same command in a terminal to diagnose
+  startup failures.
+
+Other SDK hosts that want recovery must wire it explicitly: construct
+`ComputerBackendRestart`, call `ensureRunning()` before calling
+`createComputerUseTool()`, pass it as `backendAvailability`, and register
+`createComputerBackendRestartTool()` separately. Share one `ComputerUseClient`
+between the tools, recovery probes, and journal publisher, and dispose recovery
+before closing the client.
+
+## Tools and actions
+
+The `computer` tool exposes Anthropic's desktop actions plus `qbt` extensions
+for batching, synchronization, clipboard access, and artifact capture.
+
+### Core desktop actions
+
+- **Observation:** `screenshot`, `cursor_position`, `zoom` (`region: [x0, y0, x1, y1]`)
+- **Pointer:** `mouse_move`, `left_click`, `right_click`, `middle_click`,
+  `double_click`, `triple_click`, `left_mouse_down`, `left_mouse_up`,
+  `left_click_drag` (`start_coordinate`, `coordinate`), `scroll`
+  (`coordinate`, `scroll_direction`, `scroll_amount`)
+- **Keyboard:** `key`, `hold_key` (`text`, `duration`), `type` (`text`)
+- **Timing:** `wait` (`duration`), `brief_pause` (fixed 300 ms wait for
+  transient UI such as menus or dialogs, followed by a screenshot)
+
+Click actions accept two optional modifiers:
+
+- `key`: a modifier combination held during the click (for example `"ctrl"` or
+  `"ctrl+shift"`).
+- `expect_unchanged`: a `[x, y, width, height]` guard region. Before clicking,
+  `qbt` compares that region against the last full-screen screenshot sent on
+  the same connection. If it changed — or if no full-screen reference exists
+  yet (including immediately after `zoom`) — `qbt` refuses the click, stops any
+  enclosing `run_sequence`, and returns a fresh screenshot with `aborted: true`.
+  This is a visual check, not a desktop lock: the screen can still change
+  between the check and input delivery.
+
+### Sequences and work budget
+
+`run_sequence` executes 1–20 non-nested actions back-to-back, stops on the
+first failure or refused click, and returns one final screenshot.
+
+The `computer` tool validates all inputs before backend recovery or network
+activity and enforces a 120-second estimated work budget per call (shared across
+all steps of a `run_sequence`):
+
+- explicit `wait` and `hold_key` durations (each 0–120 s)
+- 90 ms per Unicode code point in `type`
+- 300 ms per `brief_pause`
+- 250 ms overhead per action (so a lone `wait` can be at most 119.75 s)
+
+The action response timeout is 150 seconds (120 seconds of work plus 30 seconds
+for execution and capture). Backend recovery and connection setup use separate
+budgets.
+
+### Clipboard and artifacts
+
+- **`get_clipboard` / `set_clipboard`:** `get_clipboard` runs standalone and
+  returns clipboard text (`text: null` when no text is present). `set_clipboard`
+  replaces clipboard text and may run inside `run_sequence` (for example before
+  pasting). Clipboard text can appear in the agent transcript and logs, so
+  avoid using these actions when secrets are on the clipboard.
+- **`save_screenshot`:** Runs standalone. Saves the retained full-screen PNG
+  for a previously returned `screenshot_id` (even when the model received a
+  `zoom` crop) to `path` (relative to or within `qbt`'s artifact root) and
+  returns the absolute `saved` path on the `qbt` host. If the retained frame
+  has expired, `qbt` returns an error rather than capturing a replacement.
+- **`mark` / `list_marks` / `flipbook` / `clear_marks`:** `mark` saves the
+  most recent screenshot with a short `label` under `qbt`'s artifact root and
+  may run inside `run_sequence`. `list_marks`, `flipbook`, and `clear_marks`
+  answer with text and run standalone only. `flipbook` encodes all or a `marks`
+  selection into a captioned animated WebP (half-size frames, 1 fps, final
+  frame held 3.5 s) and returns the WebP path plus each full-size frame path.
+  Marks live on disk and survive a backend restart.
 
 ## Wire protocol
 
-- **Transport:** plain TCP to `127.0.0.1:<port>` (loopback only). TCP is used
-  instead of a Unix domain socket / Windows named pipe so the exact same
-  client code works unmodified on Windows, macOS, and Linux.
-- **Framing:** newline-delimited JSON ("JSON Lines" / JSON-L). Every request
-  or response is exactly one JSON value serialized on one line, terminated
-  by `\n`. No `Content-Length` headers, no multipart framing — this is the
-  simplest framing that still works correctly, since JSON string values
-  always escape embedded newlines.
-- **Multiplexing:** every request carries a numeric `id`; the backend must
-  echo it back on the matching response. The client does not assume
-  in-order responses.
+The backend bridge uses plain TCP and newline-delimited JSON instead of MCP.
+MCP adds a JSON-RPC handshake, capability negotiation, tool discovery, and
+namespaced plumbing that pay off for arbitrary third-party servers, whereas
+this bridge is a first-party, low-latency loop called on almost every turn.
+Plain TCP on `127.0.0.1` works identically on Windows, macOS, and Linux, and
+JSON-L keeps the Rust backend simple (`tokio::net` and `serde_json`).
+
+- **Transport:** TCP to `127.0.0.1:<port>` (loopback only).
+- **Framing:** One JSON object per line terminated by `\n` (embedded newlines
+  are JSON-escaped).
+- **Multiplexing:** Each request carries an integer `id`; the backend echoes
+  that `id` on its response. Responses may arrive out of order.
 
 ### Request (Cline -> backend)
 
@@ -73,72 +196,37 @@ avoiding protocol overhead, not about avoiding the plugin system.
             "brief_pause" | "wait" | "zoom" | "run_sequence" |
             "mark" | "list_marks" | "flipbook" | "clear_marks" |
             "get_clipboard" | "set_clipboard" | "save_screenshot" |
-            // Internal query, not one of Anthropic's `computer` tool
-            // actions. Sent once at startup to build the tool's
-            // description/schema with the real, native display size
-            // instead of a guessed default. See "Display size" below.
-            "get_display_info",
-  "coordinate": [x, y],            // optional, pixel coordinate
-  "startCoordinate": [x, y],       // optional, for left_click_drag
-  "text": "hello world",          // for "type", "set_clipboard", "key", or "hold_key"
-  "key": "ctrl+shift",            // optional key combination to hold during a click
-  "durationSeconds": 0.5,          // optional, for "hold_key" / "wait"
-  "scrollDirection": "down",       // optional, for "scroll"
-  "scrollAmount": 3,               // optional, for "scroll"
-  "region": [x0, y0, x1, y1],     // optional, for "zoom"
+            "get_display_info" | "publish_event" | "shutdown_backend",
+  "coordinate": [x, y],                     // pixel coordinate
+  "startCoordinate": [x, y],                // left_click_drag start
+  "text": "hello world",                    // type, set_clipboard, key, hold_key
+  "key": "ctrl+shift",                      // optional click modifier
+  "durationSeconds": 0.5,                   // hold_key, wait
+  "scrollDirection": "down",                // scroll
+  "scrollAmount": 3,                        // scroll
+  "region": [x0, y0, x1, y1],               // zoom
   "expectUnchanged": [x, y, width, height], // optional click guard
-  "label": "Editor open",          // required for "mark"
-  "name": "load-file",             // required for "flipbook"
-  "marks": [1, 3] | "2-5" | "3-",  // optional for "flipbook"/"clear_marks"
-  "screenshot_id": "shot_123",     // required for "save_screenshot"
-  "path": "screenshots/setup.png", // required for "save_screenshot"
-  "actions": [                    // required for "run_sequence", 1–20 steps
+  "label": "Editor open",                   // mark
+  "name": "load-file",                      // flipbook
+  "marks": [1, 3] | "2-5" | "3-",           // flipbook, clear_marks
+  "screenshot_id": "shot_123",              // save_screenshot
+  "path": "screenshots/setup.png",          // save_screenshot
+  "actions": [                              // run_sequence (1–20 steps)
     { "action": "mouse_move", "coordinate": [x, y] },
     { "action": "key", "text": "Return" }
   ]
 }
 ```
 
-`brief_pause` waits for a fixed 300 ms and then returns a screenshot. Use it
-inside `run_sequence` after opening transient UI and before typing into it.
+Internal requests not exposed as `computer` tool actions:
 
-`mark` saves the most recent screenshot and a short label to disk under
-qbt's artifact root and answers with the PNG path; it is the one mark action
-allowed as a `run_sequence` step. `list_marks` numbers the pending marks.
-`flipbook` encodes all or a `marks` selection of them into a captioned
-animated WebP (half-size frames, 1 fps, the last frame held 3.5 s) and
-answers with its path and the path of each full-size frame. `clear_marks`
-deletes pending marks. These three answer with text, so they are rejected
-inside `run_sequence`. Marks live on disk, so they survive a backend
-restart; qbt's `--artifact-root` (default: its working directory) decides
-where. See qwanban's README for the on-disk layout.
-
-`get_clipboard` reads text (`text: null` means no text). `set_clipboard` replaces
-the clipboard text and can run inside `run_sequence`, for example before a paste.
-Use `get_clipboard` on its own to receive the text. Clipboard text can reach the
-agent and its logs; avoid using the tool with secrets on the clipboard.
-
-`save_screenshot` saves the retained full-screen PNG for the supplied ID, even
-if the agent saw a zoom crop. It takes a qbt artifact path (relative to the
-artifact root or absolute within it) and returns the absolute `saved` path on
-the qbt host. Run it on its own to receive the path. qbt reports an error if
-the retained frame has expired; the tool does not take a replacement screenshot.
-
-The `computer` tool validates input before recovery or network activity. A
-single action or sequence has a maximum 120-second estimated work budget:
-explicit `wait`/`hold_key` durations, 90 ms per Unicode code point typed, 300 ms
-per `brief_pause`, and 250 ms per action. A sequence shares this aggregate
-budget across its 1–20 steps. Each duration must be finite and between 0 and
-120 seconds; the aggregate limit still applies (a lone wait can be at most
-119.75 seconds after its overhead). The action response has a 150-second
-timeout: 120 seconds of work plus 30 seconds for execution and capture.
-Backend recovery and connection setup have separate wait budgets.
-
-`shutdown_backend` is an internal recovery request sent as the first frame on
-a fresh control connection, so it bypasses the ordinary action queue. qbt
-acknowledges it, then shuts down its agent and observatory listeners and exits
-cleanly. Cline uses this only for an explicit forced restart; normal computer
-actions never stop a responsive backend.
+- `get_display_info`: sent at startup and during readiness probes to read
+  `{ widthPx, heightPx }`.
+- `publish_event`: publishes host-side observability events (`kind`, `payload`)
+  into `qbt`'s in-memory journal.
+- `shutdown_backend`: sent as the first frame on a fresh control connection
+  during `computer_restart_backend` so it bypasses queued actions. `qbt`
+  acknowledges it, closes its agent and observatory listeners, and exits.
 
 ### Response (backend -> Cline)
 
@@ -146,24 +234,22 @@ actions never stop a responsive backend.
 {
   "id": 1,
   "ok": true,
-  "text": "optional human-readable result (e.g. cursor position)",
-  "image": {                       // present for "screenshot" and any
-    "data": "<base64>",            // action that returns a fresh screenshot
+  "text": "optional result text (or null for empty clipboard)",
+  "image": {
+    "data": "<base64>",
     "mediaType": "image/png"
   },
-  "screenshot_id": "shot_123",      // optional ID of the retained full-screen PNG
+  "screenshot_id": "shot_123",
   "foregroundWindow": { "executable": null, "title": "Editor" },
-  "display": {                     // present for "get_display_info"
-    "widthPx": 1920,
-    "heightPx": 1080
-  }
+  "saved": "/abs/path/to/screenshots/setup.png",
+  "display": { "widthPx": 1920, "heightPx": 1080 }
 }
 ```
 
-The tool reports any screenshot ID and foreground-window observation alongside
-the returned image. `foregroundWindow: null` means unknown; individual fields
-can also be null. The title is untrusted UI text. Older qbt versions may omit
-these fields or reject actions they do not implement.
+When present, `screenshot_id` and `foregroundWindow` are reported alongside the
+returned image (`foregroundWindow` and its fields may be `null`; the window
+title is untrusted UI text). Older `qbt` versions may omit these fields or
+reject newer actions.
 
 On failure:
 
@@ -171,127 +257,55 @@ On failure:
 { "id": 1, "ok": false, "error": "description of what went wrong" }
 ```
 
-A refused guarded click returns `ok: true`, `aborted: true`, explanatory `text`, and a fresh `image`. Here `ok` means the request was handled, not that a click occurred. A sequence stops at that step and returns the refusal under the sequence's request id. Guards compare against the last full screenshot sent on the same connection, not intermediate sequence screenshots. Without a full reference (including after a zoom), a guarded click is refused and returns a new full screenshot. This is a visual-change check, not a lock on the desktop: the screen can still change between the check and input delivery.
+On a refused guarded click, `qbt` returns `ok: true`, `aborted: true`,
+explanatory `text`, and a fresh `image`. Here `ok: true` means the request was
+handled, not that the click occurred.
 
-See `protocol.ts` for the exact TypeScript types and `client.ts` for the
-client-side framing/pending-request implementation.
+See `protocol.ts` for exact TypeScript types and `client.ts` for framing and
+pending-request management.
 
-## Display size
+## CLI integration and observability
 
-The `computer` tool's description embeds the display's pixel dimensions,
-which Anthropic's model uses to reason about coordinates. The backend is the
-one actually capturing the screen, so it — never configuration — is the
-source of truth for those dimensions: a configured value that disagreed with
-the real framebuffer would corrupt every coordinate the model computes.
+The interactive CLI wires computer use in
+`apps/cli/src/runtime/interactive/computer-use.ts`. It registers `computer`
+(and `computer_restart_backend` when a loopback backend command is configured)
+directly on the active agent, independent of provider, and preserves those
+tools and recording hooks across plan/act switches and session rebuilds.
 
-`createComputerUseTool()` is therefore `async`: it always calls
-`ComputerUseClient.getDisplayInfo()` (a `"get_display_info"` request) once at
-construction time and uses the backend's reported size. There is no override.
+Because `qbt` serves one agent connection at a time (most recent connection
+wins), the CLI shares a single `ComputerUseClient` across the `computer` tool,
+recovery probes, and the journal publisher.
 
-The dimensions are still a construction-time snapshot: if the display is
-resized after startup, the tool description goes stale until the tool is
-rebuilt. Making the size fully dynamic needs the backend to report dimensions
-per screenshot (they ride along naturally in the response) and the tool
-description to stop embedding them — a wire-protocol change tracked under
-"Not yet done".
+`qbt` maintains a bounded, in-memory journal for live observation by the
+qwanban observatory over its WebSocket port. `qbt` journals computer actions
+and full-screen screenshots itself as they execute; Cline publishes host-side
+events over `publish_event` via `sdk/packages/core/src/extensions/computer-observability/`:
 
-## Opting in from environment variables
+- `ComputerTaskArtifactRecorder` assigns a gap-free `clientSequence` across
+  host sources and writes to an `ArtifactEventSink`.
+- `createJournalEventSink` publishes events in emission order without blocking
+  actions, and drops into a degraded state rather than failing the session if
+  publishing stalls or fails. Before executing a computer action, the CLI
+  flushes pending transcript events so they appear ahead of the action in the
+  timeline. Hosts must call `dispose()` on the sink before closing the shared
+  client.
+- `createTranscriptRecordingHooks` records committed messages on
+  `message-added` (`transcript.message_committed`, redacting typed/keyed text
+  in computer tool previews and omitting tool-output screenshots) and run
+  transitions (`session.status_changed`).
 
-`createComputerUseToolFromEnv()` (`env.ts`) returns a ready-to-use tool (or
-`undefined` if computer-use isn't configured for the current process) and is
-also `async` for the same reason. It reads the port and host only; the backend
-must already be running. The interactive CLI additionally honors the backend
-command:
+## Limitations
 
-| Variable | Required | Default | Meaning |
-| --- | --- | --- | --- |
-| `CLINE_COMPUTER_USE_PORT` | yes (enables the tool) | — | Backend TCP port |
-| `CLINE_COMPUTER_USE_HOST` | no | `127.0.0.1` | Backend host |
-| `CLINE_COMPUTER_USE_BACKEND_COMMAND` | no | — | Interactive CLI only: shell command that starts an absent backend before the initial display query and before computer actions. Also enables `computer_restart_backend` |
-
-Display size is deliberately not configurable — see "Display size" above.
-
-### Backend command
-
-`CLINE_COMPUTER_USE_BACKEND_COMMAND` is optional in the interactive CLI: leave it unset if you manage qbt yourself. When set with a loopback backend address, the CLI probes qbt and launches the command only when a connection is refused, before constructing the computer tool and before each computer action. A timeout or reset does not prove the backend stopped, so recovery fails without launching a duplicate. The agent also gets `computer_restart_backend` to recover a backend that answers probes but cannot take screenshots. A forced restart asks a compatible qbt at the configured loopback port to shut down cleanly on a fresh control connection, or kills the process tree when Cline launched it, then starts the configured replacement. It never searches for processes by name. Restart the CLI after changing these variables.
-
-Other SDK hosts must wire recovery explicitly: construct `ComputerBackendRestart`, call `ensureRunning()` before building the computer tool, pass it as `backendAvailability`, and register `createComputerBackendRestartTool()` separately. Share the ordinary `ComputerUseClient` between tools, recovery probes, and journal publishing; dispose recovery before closing the client. `createComputerUseToolFromEnv()` does not perform this wiring or return a restart tool.
-
-Install qwanban's qbt on PATH from its Git repository. Plain `cargo install qbt` names an unrelated qBittorrent crate.
-
-```sh
-cargo install --git https://github.com/dominiccooney/qwanban.git qbt
-```
-
-Then configure the agent and observatory ports:
-
-```powershell
-$env:CLINE_COMPUTER_USE_PORT = '1234'
-$env:CLINE_COMPUTER_USE_BACKEND_COMMAND = 'qbt serve 1234 5678'
-```
-
-Replace the executable path with your qbt installation. The first port is the agent port and must match `CLINE_COMPUTER_USE_PORT`; the second is the optional observatory WebSocket port. Add `--artifact-root <dir>` to choose where `mark` and `flipbook` write; without it qbt uses the directory it was started from, which for a Cline-launched backend is the CLI workspace.
-
-The command runs on the CLI host through its platform shell (`cmd.exe` on Windows, `/bin/sh` on Unix), from the CLI workspace directory and with the CLI environment. Installing qbt on PATH makes executable lookup independent of that directory. Use an absolute executable path or an explicit directory change for a checkout-local build. PowerShell syntax inside the command requires an explicit PowerShell invocation. Setting `CLINE_COMPUTER_USE_HOST` does not run the command remotely.
-
-At startup and before each computer action, the interactive CLI probes `get_display_info` first. A responsive backend is left running; when a connection is refused, the command is launched and given up to roughly two minutes to answer. Use a foreground command such as `qbt serve`, not `start` or a shell background operator, so Cline can clean up the child it owns. Cline stops its own child during disposal or failed startup, but does not adopt or terminate an independently started backend except through the explicit cooperative restart described above. Command output is discarded; reproduce the command in a terminal to diagnose startup failures.
-
-## CLI integration
-
-The interactive CLI registers the `computer` tool directly on the current
-agent, independently of its provider. Backend recovery and driver transcript
-recording share the same client in
-`apps/cli/src/runtime/interactive/computer-use.ts`. The tools and recording
-hooks remain installed across plan/act switches and session rebuilds.
-
-Action lifecycles are observable (`ComputerUseClientOptions.observer`) and
-cancellable (`ComputerUseSendOptions.signal`); the observability contract
-that streams actions, screenshots, and transcripts to the qwanban
-observatory lives in `src/extensions/computer-observability/`.
-
-## Not yet done
-
-- No auth/handshake — this assumes the backend is a locally-spawned trusted
-  process on loopback. Do not bind the backend to a non-loopback address.
-  The observatory's unauthenticated WebSocket side binds externally by design.
-  Observers can read the journal and request fresh desktop screenshots, but
-  cannot send keyboard or mouse input. Restrict network access to trusted
-  observers; exposing it publicly exposes the desktop and transcript.
-- No reconnect/backoff policy in the client; a dropped connection fails all
+- **No authentication on the agent or observatory ports:** Do not bind `qbt`'s
+  agent port to a non-loopback address. The observatory WebSocket binds
+  externally by design and is unauthenticated: observers can read the journal
+  and request fresh screenshots, though they cannot send keyboard or mouse
+  input. Restrict network access to trusted observers.
+- **No client reconnect/backoff loop:** A dropped TCP connection fails
   in-flight requests and reconnects lazily on the next call.
-- No persisted setting/UI toggle; env-var opt-in only, matching this being a
-  proof of concept.
-- Display dimensions are a construction-time snapshot; a resize after
-  startup leaves the tool description stale. Fixing this properly means the
-  backend reporting dimensions with each screenshot and the tool description
-  no longer embedding a fixed size.
-
-## Observability
-
-The backend keeps an in-memory journal of everything observable on its host:
-it records every computer action (with a full-screen PNG for screen-capturing
-actions) as it executes it, and the agent host publishes its own events —
-the driver transcript and session status changes — over the same socket with the
-`publish_event` action. The qwanban observatory subscribes to that journal
-over the backend's WebSocket port and renders the combined timeline.
-
-On the Cline side (`src/extensions/computer-observability/`):
-
-- `ComputerTaskArtifactRecorder` assigns one total order across sources and
-  fans events into an `ArtifactEventSink`.
-- `createJournalEventSink` is the sink that publishes each event to the
-  backend via `publish_event`, in emission order, without ever blocking the
-  action path. Hosts stop its publisher with `dispose()` before closing the
-  shared client; a degraded `flush()` reports missing events but does not
-  mean the send queue has stopped.
-- `createTranscriptRecordingHooks` is an `AgentHooks` layer that records
-  every committed message (`message-added` is the canonical commit point,
-  covering user, assistant, and tool messages) as
-  `transcript.message_committed`, and run start/end as
-  `session.status_changed`. Tool outputs are reduced to name/ok — the
-  backend already journals every screenshot once, in execution order.
-
-The CLI wires all of this up in
-`apps/cli/src/runtime/interactive/computer-use.ts`, sharing one
-`ComputerUseClient` between the `computer` tool and the publisher because
-the backend serves a single agent connection at a time (most recent wins).
+- **Env-var opt-in only:** There is no persisted setting or UI toggle yet.
+- **Static display dimensions:** Display size is queried once at tool
+  construction; resizing the display afterwards leaves the tool description
+  stale until the tool is rebuilt.
+- **Best-effort observability:** `qbt`'s journal is bounded and in-memory;
+  events can be evicted or dropped and are lost on backend restart.
