@@ -19,6 +19,7 @@ const SKILLS_PACKAGE = SKILLS_CLI_PACKAGE;
 // interactively instead — not what someone scoping to Cline would expect.
 const CLINE_SCOPED_SUBCOMMANDS = new Set([
 	"add",
+	"a",
 	"install",
 	"i",
 	"update",
