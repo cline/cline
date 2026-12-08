@@ -9,7 +9,7 @@ const sources = readdirSync(here).filter(
 );
 const llmsManifest = JSON.parse(
 	readFileSync(join(here, "../../../../package.json"), "utf8"),
-) as { dependencies?: Record<string, string> };
+) as { dependencies?: Record<string, string>; files?: string[] };
 
 // The Dify provider is vendored so @cline/llms does not depend on
 // dify-ai-provider, whose @ai-sdk/provider-utils@3 dependency installs
@@ -42,6 +42,7 @@ describe("vendored Dify provider", () => {
 		expect(readFileSync(join(here, "LICENSE"), "utf8")).toContain(
 			"Copyright (c) 2024 Oscar Jiang",
 		);
+		expect(llmsManifest.files).toContain("src/providers/vendors/dify/LICENSE");
 		for (const file of sources.filter((name) => name !== "index.ts")) {
 			expect(readFileSync(join(here, file), "utf8")).toMatch(
 				/^\/\*![\s\S]*dify-ai-provider v1\.1\.1[\s\S]*MIT/,

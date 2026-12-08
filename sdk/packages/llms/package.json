@@ -28,7 +28,8 @@
 	},
 	"files": [
 		"dist",
-		"!dist/bundle-inputs.json"
+		"!dist/bundle-inputs.json",
+		"src/providers/vendors/dify/LICENSE"
 	],
 	"license": "Apache-2.0",
 	"scripts": {
