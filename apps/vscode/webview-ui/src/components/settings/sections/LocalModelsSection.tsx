@@ -60,7 +60,7 @@ interface LocalModelsSectionProps {
 }
 
 const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) => {
-	const { apiConfiguration, mode } = useExtensionState()
+	const { apiConfiguration, mode, planActSeparateModelsSetting } = useExtensionState()
 	const { apiProvider, ollamaModelId, lmStudioModelId } = getModeSpecificFields(apiConfiguration, mode)
 	const inUse = { provider: apiProvider ?? "", model: apiProvider === "lmstudio" ? lmStudioModelId : ollamaModelId }
 
@@ -162,9 +162,12 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 					patch: WriteProviderConfigPatch.create({ contextWindow: row.contextWindow }),
 				}),
 			)
-			await ModelsServiceClient.commitModelSelection(
-				CommitModelSelectionRequest.create({ providerId: shownRuntime, mode, modelId: row.model }),
-			)
+			// A commit only sets its own mode's provider, and Plan and Act share one unless set separately.
+			for (const targetMode of planActSeparateModelsSetting ? [mode] : (["plan", "act"] as const)) {
+				await ModelsServiceClient.commitModelSelection(
+					CommitModelSelectionRequest.create({ providerId: shownRuntime, mode: targetMode, modelId: row.model }),
+				)
+			}
 		})
 
 	const download = (row: LocalModelRow) => {

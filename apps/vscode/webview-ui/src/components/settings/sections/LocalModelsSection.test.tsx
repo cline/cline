@@ -14,7 +14,11 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock("@/context/ExtensionStateContext", () => ({
-	useExtensionState: () => ({ apiConfiguration: { actModeApiProvider: "cline" }, mode: "act" }),
+	useExtensionState: () => ({
+		apiConfiguration: { actModeApiProvider: "cline" },
+		mode: "act",
+		planActSeparateModelsSetting: false,
+	}),
 }))
 
 vi.mock("@/services/grpc-client", () => ({ ModelsServiceClient: mocks }))
@@ -70,14 +74,14 @@ describe("LocalModelsSection", () => {
 		})
 	})
 
-	it("loads a downloaded model, then switches the current mode to it", async () => {
+	it("loads a downloaded model, then switches both modes to it", async () => {
 		render(<LocalModelsSection renderSectionHeader={() => null} />)
 
 		expect(await screen.findByText("Apple M4 Max · 16 cores · 64 GB unified memory")).toBeTruthy()
 		expect(screen.getAllByText(/Runs well on this machine/).length).toBeGreaterThan(0)
 		fireEvent.click(screen.getByRole("button", { name: "Use with Cline" }))
 
-		await waitFor(() => expect(mocks.commitModelSelection).toHaveBeenCalledOnce())
+		await waitFor(() => expect(mocks.commitModelSelection).toHaveBeenCalledTimes(2))
 		expect(mocks.updateLocalModel).toHaveBeenCalledWith(
 			expect.objectContaining({
 				runtime: "ollama",
@@ -89,9 +93,11 @@ describe("LocalModelsSection", () => {
 		expect(mocks.writeProviderConfig).toHaveBeenCalledWith(
 			expect.objectContaining({ providerId: "ollama", patch: expect.objectContaining({ contextWindow: 65536 }) }),
 		)
-		expect(mocks.commitModelSelection).toHaveBeenCalledWith(
-			expect.objectContaining({ providerId: "ollama", mode: "act", modelId: "qwen3.8:27b" }),
-		)
+		for (const mode of ["plan", "act"]) {
+			expect(mocks.commitModelSelection).toHaveBeenCalledWith(
+				expect.objectContaining({ providerId: "ollama", mode, modelId: "qwen3.8:27b" }),
+			)
+		}
 		expect(mocks.updateLocalModel.mock.invocationCallOrder[0]).toBeLessThan(
 			mocks.commitModelSelection.mock.invocationCallOrder[0],
 		)
