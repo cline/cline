@@ -387,6 +387,20 @@ export const e2e = test
 				// Create isolated Cline data directory for this test
 				const clineTestDir = mkdtempSync(path.join(os.tmpdir(), "cline-e2e-"))
 				const clineDataDir = path.join(clineTestDir, "data")
+				// Trust the opened folder (both roots of the multi-root workspace
+				// file) so the trust prompt stays out of the way.
+				mkdirSync(path.join(clineDataDir, "settings"), { recursive: true })
+				writeFileSync(
+					path.join(clineDataDir, "settings", "trusted-workspaces.json"),
+					JSON.stringify({
+						trustedWorkspaces: [
+							workspacePath,
+							...["workspace", "workspace_2"].map((root) =>
+								path.join(E2ETestHelper.E2E_TESTS_DIR, "fixtures", root),
+							),
+						],
+					}),
+				)
 
 				const app = await _electron.launch({
 					executablePath,
