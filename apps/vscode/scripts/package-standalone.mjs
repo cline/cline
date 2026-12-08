@@ -37,6 +37,7 @@ async function main() {
 	} else {
 		console.log(`Building package for ${os.platform()}-${os.arch()}...`)
 	}
+	writeThirdPartyNotices()
 	await zipDistribution()
 }
 
@@ -114,6 +115,11 @@ async function packageAllBinaryDeps() {
 	}
 }
 
+// Needs the runtime modules installed above, so it runs here rather than in esbuild.mjs.
+function writeThirdPartyNotices() {
+	execSync("bun scripts/standalone-third-party-notices.ts", { stdio: "inherit" })
+}
+
 async function zipDistribution() {
 	// Zip the build directory (excluding any pre-existing output zip).
 	const zipPath = path.join(BUILD_DIR, "standalone.zip")
@@ -137,7 +143,8 @@ async function zipDistribution() {
 	// Add all the files from the standalone build dir.
 	archive.glob("**/*", {
 		cwd: BUILD_DIR,
-		ignore: ["standalone.zip"],
+		// .third-party holds the bundler input lists the notices were generated from.
+		ignore: ["standalone.zip", ".third-party/**"],
 	})
 
 	// Exclude the same files as the VCE vscode extension packager.

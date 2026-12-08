@@ -2512,11 +2512,12 @@ Follow the desktop send workflow instructions.`,
 			prompt: "/desktop-send-skill write the docs",
 		});
 
+		const skillDir = join(workspace, ".cline", "skills", "desktop-send-skill");
 		// The yolo preset has no skills tool, so textual expansion is the only
 		// way the instructions reach the model.
 		expect(send).toHaveBeenCalledWith(
 			expect.objectContaining({
-				prompt: "Follow the desktop send skill instructions. write the docs",
+				prompt: `<skill-root>${skillDir}</skill-root>\nFollow the desktop send skill instructions. write the docs`,
 			}),
 		);
 	});
