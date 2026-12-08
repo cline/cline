@@ -497,7 +497,10 @@ export function toLocalModelDownloadName(
 	runtime: LocalRuntime,
 	input: string,
 ): string {
-	const name = input.trim().replace(/\/+$/, "");
+	let name = input.trim();
+	while (name.endsWith("/")) {
+		name = name.slice(0, -1);
+	}
 	const page = name.match(
 		/^https?:\/\/(?:www\.)?(?:ollama\.com\/library|lmstudio\.ai\/models)\/(.+)$/,
 	);
