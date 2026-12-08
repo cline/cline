@@ -8,7 +8,9 @@ import {
 	formatContext,
 	formatGb,
 	formatMemory,
+	getLocalContextWindowOptions,
 	getLocalMemoryBudget,
+	getLocalModelPageUrl,
 	getMachineMemoryBytes,
 	getRecommendedLocalModel,
 	isLocalRuntime,
@@ -22,6 +24,7 @@ import {
 	type LocalModelsStatus,
 	type LocalRuntime,
 	normalizeLocalModelName,
+	toLocalModelDownloadName,
 } from "@cline/shared/browser";
 import {
 	Download,
@@ -52,9 +55,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { desktopClient } from "@/lib/desktop-client";
+import { Slider } from "@/components/ui/slider";
+import { desktopClient, openExternalUrl } from "@/lib/desktop-client";
 import {
 	readModelSelectionStorageFromWindow,
 	selectChatModel,
@@ -309,6 +314,11 @@ export function LocalModelsContent() {
 	const [chatSelection, setChatSelection] = useState(readChatSelection);
 	const [detailsModel, setDetailsModel] = useState<string>();
 	const [pendingDelete, setPendingDelete] = useState<InstalledModel>();
+	const [customModel, setCustomModel] = useState("");
+	/** Context lengths picked here, by model, until they are applied. */
+	const [contextChoices, setContextChoices] = useState<Record<string, number>>(
+		{},
+	);
 	const shownRuntime = runtime ?? status?.runtime ?? "ollama";
 	const runtimeName = LOCAL_RUNTIMES[shownRuntime].name;
 	const normalize = (name: string) =>
@@ -573,12 +583,17 @@ export function LocalModelsContent() {
 		const action = actions[name];
 		const error = errors[model] ?? errors[name];
 		const isActive = name === activeModel;
-		// Catalog models are run from the recommended list; the downloaded list is for storage.
-		const showRunControls = section === "recommended" || !catalogEntryFor(name);
 		const fit =
-			section === "recommended" && entry && hardware
+			entry && hardware
 				? evaluateLocalModelFit(entry.memoryGb, hardware)
 				: undefined;
+		// Runtimes won't load past the model's own limit.
+		const limit = installedModel?.contextLength ?? 0;
+		const savedContext = limit
+			? Math.min(contextWindowFor(name), limit)
+			: contextWindowFor(name);
+		const contextWindow = contextChoices[name] ?? savedContext;
+		const contextOptions = getLocalContextWindowOptions(limit);
 		const pullPercent =
 			pull && pull.total > 0 ? (pull.completed / pull.total) * 100 : 0;
 		const notEnoughDisk =
@@ -602,9 +617,6 @@ export function LocalModelsContent() {
 							In use
 						</Badge>
 					) : null}
-					{section === "recommended" && installedModel ? (
-						<Badge variant="outline">Downloaded</Badge>
-					) : null}
 					{section === "recommended"
 						? entry?.tags.map((tag) => (
 								<Badge key={tag} variant="muted">
@@ -624,7 +636,49 @@ export function LocalModelsContent() {
 							· {FIT_LABELS[fit].text}
 						</span>
 					) : null}
+					{entry ? (
+						<>
+							{" · "}
+							<button
+								className="cursor-pointer underline underline-offset-2 hover:text-foreground"
+								onClick={() =>
+									void openExternalUrl(
+										getLocalModelPageUrl(shownRuntime, entry.ids[shownRuntime]),
+									)
+								}
+								type="button"
+							>
+								Model page
+							</button>
+						</>
+					) : null}
 				</p>
+				{installedModel ? (
+					<div className="flex max-w-md items-center gap-3 text-xs text-muted-foreground">
+						<span className="shrink-0">Context length</span>
+						<Slider
+							aria-label={`Context length for ${name}`}
+							max={contextOptions.length - 1}
+							min={0}
+							onValueChange={([index]) =>
+								setContextChoices((prev) => ({
+									...prev,
+									[name]: contextOptions[index],
+								}))
+							}
+							step={1}
+							value={[
+								Math.max(
+									0,
+									contextOptions.findIndex((option) => option >= contextWindow),
+								),
+							]}
+						/>
+						<span className="w-10 shrink-0 text-foreground">
+							{Math.round(contextWindow / 1024)}K
+						</span>
+					</div>
+				) : null}
 				{runningModel ? (
 					<p className="flex items-center gap-1.5 text-xs text-foreground">
 						<span className="inline-block size-2 rounded-full bg-emerald-500" />
@@ -687,28 +741,25 @@ export function LocalModelsContent() {
 							Cancel
 						</Button>
 					) : null}
-					{installedModel && showRunControls && !isActive ? (
+					{installedModel && (!isActive || contextWindow !== savedContext) ? (
 						<Button
 							disabled={!!action}
-							onClick={() =>
-								void switchToModel(
-									name,
-									entry?.contextWindow ?? DEFAULT_LOCAL_CONTEXT_WINDOW,
-								)
-							}
+							onClick={() => void switchToModel(name, contextWindow)}
 							size="sm"
 							type="button"
 						>
 							{action === "using" ? <Loader2 className="animate-spin" /> : null}
-							Use with Cline
+							{isActive && action !== "using"
+								? "Apply context length"
+								: "Use with Cline"}
 						</Button>
 					) : null}
-					{installedModel && showRunControls && !runningModel ? (
+					{installedModel && !runningModel ? (
 						<Button
 							disabled={!!action}
 							onClick={() =>
 								void runAction(name, "loading", () =>
-									loadModel(name, contextWindowFor(name)),
+									loadModel(name, contextWindow),
 								)
 							}
 							size="sm"
@@ -723,7 +774,7 @@ export function LocalModelsContent() {
 							{action === "loading" ? "Loading…" : "Load"}
 						</Button>
 					) : null}
-					{runningModel && showRunControls ? (
+					{runningModel ? (
 						<Button
 							disabled={!!action}
 							onClick={() => void unloadModel(name)}
@@ -777,6 +828,20 @@ export function LocalModelsContent() {
 	};
 
 	const budget = hardware ? getLocalMemoryBudget(hardware) : undefined;
+	const notDownloaded = LOCAL_MODEL_CATALOG.filter(
+		(entry) => !installed.has(normalize(entry.ids[shownRuntime])),
+	);
+	// Downloads started by name aren't in either list until they finish.
+	const isListed = (model: string) =>
+		installed.has(normalize(model)) ||
+		notDownloaded.some((entry) => entry.ids[shownRuntime] === model);
+	const otherPulls = Object.values(pulls).filter(
+		(pull) => !isListed(pull.model),
+	);
+	const otherErrors = Object.entries(errors).filter(
+		([model]) => !isListed(model),
+	);
+	const customModelName = toLocalModelDownloadName(shownRuntime, customModel);
 	const deleteName = pendingDelete ? normalize(pendingDelete.name) : undefined;
 
 	return (
@@ -894,20 +959,6 @@ export function LocalModelsContent() {
 					</div>
 				) : null}
 
-				<div>
-					<SectionHeading title="Recommended models" />
-					<div className="overflow-hidden rounded-lg border">
-						{LOCAL_MODEL_CATALOG.map((entry) =>
-							renderModelRow(entry.ids[shownRuntime], {
-								title: entry.name,
-								entry,
-								section: "recommended",
-								details: `${entry.ids[shownRuntime]} · ${entry.sizeGb} GB download · needs ~${entry.memoryGb} GB memory · ${formatContext(entry.contextWindow)}`,
-							}),
-						)}
-					</div>
-				</div>
-
 				{installedBySize.length > 0 ? (
 					<div>
 						<SectionHeading
@@ -922,6 +973,7 @@ export function LocalModelsContent() {
 										catalogEntryFor(name)?.name ??
 										model.displayName ??
 										model.name,
+									entry: catalogEntryFor(name),
 									section: "downloaded",
 									details:
 										catalogEntryFor(name) || model.displayName
@@ -930,6 +982,104 @@ export function LocalModelsContent() {
 								}),
 							)}
 						</div>
+					</div>
+				) : null}
+
+				{notDownloaded.length > 0 ? (
+					<div>
+						<SectionHeading title="Recommended models" />
+						<div className="overflow-hidden rounded-lg border">
+							{notDownloaded.map((entry) =>
+								renderModelRow(entry.ids[shownRuntime], {
+									title: entry.name,
+									entry,
+									section: "recommended",
+									details: `${entry.ids[shownRuntime]} · ${entry.sizeGb} GB download · needs ~${entry.memoryGb} GB memory · ${formatContext(entry.contextWindow)}`,
+								}),
+							)}
+						</div>
+					</div>
+				) : null}
+
+				{reachable ? (
+					<div>
+						<SectionHeading title="Download another model" />
+						<form
+							className="flex max-w-xl items-center gap-2"
+							onSubmit={(event) => {
+								event.preventDefault();
+								if (customModelName) {
+									void startPull(customModelName);
+									setCustomModel("");
+								}
+							}}
+						>
+							<Input
+								aria-label="Model name or Hugging Face link"
+								onChange={(event) => setCustomModel(event.target.value)}
+								placeholder="Model name or Hugging Face link"
+								value={customModel}
+							/>
+							<Button
+								disabled={!customModelName || !!pulls[customModelName]}
+								size="sm"
+								type="submit"
+							>
+								<Download />
+								Download
+							</Button>
+						</form>
+						{otherPulls.map((pull) => {
+							const percent =
+								pull.total > 0 ? (pull.completed / pull.total) * 100 : 0;
+							return (
+								<div
+									className="mt-3 flex max-w-md flex-col gap-1"
+									key={pull.model}
+								>
+									<span className="truncate text-sm text-foreground">
+										{pull.model}
+									</span>
+									<Progress
+										aria-label={`Downloading ${pull.model}`}
+										className="h-1.5"
+										value={percent}
+									/>
+									<div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+										<span className="truncate">
+											{pull.total > 0
+												? `Downloading ${formatGb(pull.completed)} of ${formatGb(pull.total)}`
+												: pull.status}
+										</span>
+										{LOCAL_RUNTIMES[shownRuntime].canCancelDownloads ? (
+											<Button
+												onClick={() =>
+													void desktopClient.invoke("cancel_local_model_pull", {
+														runtime: shownRuntime,
+														model: pull.model,
+													})
+												}
+												size="sm"
+												type="button"
+												variant="ghost"
+											>
+												<X />
+												Cancel
+											</Button>
+										) : null}
+									</div>
+								</div>
+							);
+						})}
+						{otherErrors.map(([model, message]) => (
+							<p
+								className="mt-2 break-words text-xs text-destructive"
+								key={model}
+								role="alert"
+							>
+								{model}: {message}
+							</p>
+						))}
 					</div>
 				) : null}
 
