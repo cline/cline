@@ -12,6 +12,7 @@ import {
 	readyView,
 	reduce,
 	reply,
+	replyTo,
 	SESSION,
 	stateEvent,
 	states,
@@ -178,7 +179,7 @@ describe("skip and refresh", () => {
 
 				expect(local.pendingSkipIds).toEqual([]);
 				expect(local.refreshing).toBe(false);
-				expect(local.pendingSince).toBeUndefined();
+				expect(local.unanswered).toEqual([]);
 				expect(readyView(local).rows).toHaveLength(3);
 			}
 		}
@@ -206,8 +207,90 @@ describe("skip and refresh", () => {
 		});
 		expect(undone.pendingSkipIds).toEqual([]);
 		expect(undone.refreshing).toBe(false);
-		expect(undone.pendingSince).toBeUndefined();
+		expect(undone.unanswered).toEqual([]);
 		expect(readyView(undone).rows).toHaveLength(3);
+	});
+
+	it("keeps the deadline when the reply is to an earlier action", () => {
+		const refreshing = readyOnScreen(
+			{ type: "refresh_pending", now: NOW },
+			reply({ outcome: "ok", state: envelope(readyThree, 1), epoch: EPOCH }),
+		);
+		expect(refreshing.refreshing).toBe(true);
+
+		const undone = reduce(refreshing, {
+			type: "tick",
+			now: NOW + SUGGESTION_PENDING_UNDO_MS,
+		});
+		expect(undone.refreshing).toBe(false);
+		expect(readyView(undone).rows).toHaveLength(3);
+	});
+
+	it("ends the deadline at the reply to the pending action and keeps its paint", () => {
+		const accepted = readyOnScreen(
+			{ type: "refresh_pending", now: NOW },
+			replyTo(
+				{
+					verb: "refresh",
+					revision: readyThree.revision,
+					input: "key",
+					cause: "new_set",
+				},
+				{ outcome: "ok" },
+			),
+		);
+
+		expect(accepted.refreshing).toBe(true);
+		expect(accepted.unanswered).toEqual([]);
+		expect(
+			reduceSuggestionsLocal(accepted, {
+				type: "tick",
+				now: NOW + SUGGESTION_PENDING_UNDO_MS,
+			}),
+		).toBe(accepted);
+	});
+
+	it("keeps a later skip's deadline when an earlier skip is answered", () => {
+		const local = readyOnScreen(
+			{ type: "skip_pending", itemId: "verify", now: NOW },
+			{ type: "skip_pending", itemId: "commit", now: NOW + 500 },
+			replyTo(
+				{
+					verb: "skip",
+					revision: readyThree.revision,
+					itemId: "verify",
+					input: "key",
+				},
+				{ outcome: "ok" },
+			),
+		);
+		expect(local.pendingSkipIds).toEqual(["verify", "commit"]);
+		expect(local.unanswered).toEqual([{ itemId: "commit", since: NOW + 500 }]);
+
+		expect(
+			reduceSuggestionsLocal(local, {
+				type: "tick",
+				now: NOW + SUGGESTION_PENDING_UNDO_MS,
+			}),
+		).toBe(local);
+		expect(
+			reduce(local, {
+				type: "tick",
+				now: NOW + 500 + SUGGESTION_PENDING_UNDO_MS,
+			}).pendingSkipIds,
+		).toEqual([]);
+	});
+
+	it("keeps the deadline when the reply is to the same action on an earlier set", () => {
+		const local = readyOnScreen(
+			{ type: "refresh_pending", now: NOW },
+			replyTo(
+				{ verb: "refresh", revision: "r1", input: "key", cause: "new_set" },
+				{ outcome: "ok" },
+			),
+		);
+
+		expect(local.unanswered).toEqual([{ since: NOW }]);
 	});
 
 	it("resolves the optimistic paint when the new set arrives", () => {
@@ -218,7 +301,7 @@ describe("skip and refresh", () => {
 		);
 
 		expect(local.pendingSkipIds).toEqual([]);
-		expect(local.pendingSince).toBeUndefined();
+		expect(local.unanswered).toEqual([]);
 		expect(readyView(local).rows.map((row) => row.item.id)).toEqual([
 			"commit",
 			"reply-review",

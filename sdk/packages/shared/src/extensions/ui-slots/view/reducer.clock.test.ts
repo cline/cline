@@ -112,7 +112,7 @@ describe("clock", () => {
 		expect(readyView(local, { now: NOW + 400 }).canSend).toBe(true);
 	});
 
-	it("undoes pending changes at pendingSince + 2 s and not before", () => {
+	it("undoes pending changes 2 s after the oldest unanswered one and not before", () => {
 		const pending = readyOnScreen({
 			type: "skip_pending",
 			itemId: "commit",

@@ -80,6 +80,7 @@ export function useComposerSuggestions(
 		wasBusyRef.current = busy;
 	}, [busy]);
 
+	const unansweredSince = local.unanswered[0]?.since;
 	useEffect(() => {
 		const at = Date.now();
 		const deadlines = [
@@ -87,9 +88,9 @@ export function useComposerSuggestions(
 				? undefined
 				: local.readyAt + SUGGESTION_EXPOSURE_MS,
 			local.staleUntil,
-			local.pendingSince === undefined
+			unansweredSince === undefined
 				? undefined
-				: local.pendingSince + SUGGESTION_PENDING_UNDO_MS,
+				: unansweredSince + SUGGESTION_PENDING_UNDO_MS,
 		].filter((deadline): deadline is number => deadline !== undefined);
 		const next = Math.min(...deadlines.filter((deadline) => deadline > now));
 		if (!Number.isFinite(next)) return;
@@ -102,7 +103,7 @@ export function useComposerSuggestions(
 			Math.max(0, next - at),
 		);
 		return () => clearTimeout(timer);
-	}, [local.pendingSince, local.readyAt, local.staleUntil, now]);
+	}, [local.readyAt, local.staleUntil, now, unansweredSince]);
 
 	const sent = local.sent;
 	const sentPrompt = sent?.prompt;

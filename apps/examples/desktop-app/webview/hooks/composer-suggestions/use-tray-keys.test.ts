@@ -21,6 +21,7 @@ import {
 	highlightedPrompt,
 	type MountedTray,
 	mountTray,
+	options,
 	press,
 	settle,
 	stubBrowserApis,
@@ -179,6 +180,26 @@ describe("useSuggestionTrayKeys", () => {
 			{ verb: "refresh", revision: "r1", input: "key", cause: "new_set" },
 		]);
 		expect(actions("skip")).toEqual([]);
+	});
+
+	it("Alt+Ctrl+2 left unanswered brings the set back after 2 s, even when an earlier action's reply lands first", async () => {
+		const attach = deferred<unknown>();
+		scriptHub({
+			states: { [SESSION_ID]: [envelope(readyState("r1"))] },
+			reply: (_sessionId, action) => {
+				if (action.verb === "attach") return attach.promise;
+				if (action.verb === "refresh") return new Promise(() => {});
+				return undefined;
+			},
+		});
+		const tray = await mountTray();
+
+		await press(tray.composer(), NEW_SET);
+		expect(options(tray.container)).toHaveLength(0);
+		await act(async () => attach.resolve({ outcome: "ok", epoch: 100 }));
+		await settle(2_000);
+
+		expect(options(tray.container)).toHaveLength(ITEMS.length);
 	});
 
 	it("Esc on an unchanged used suggestion empties the box and sends clear", async () => {

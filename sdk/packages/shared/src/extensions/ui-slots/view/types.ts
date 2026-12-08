@@ -1,6 +1,7 @@
 import type { PluginUiTone } from "../constants";
 import type {
 	ComposerSuggestionItem,
+	ComposerSuggestionsAction,
 	PluginUiInvokeOutcome,
 	PluginUiInvokeResult,
 	PluginUiOrder,
@@ -46,8 +47,12 @@ export interface SuggestionsLocal {
 	pendingSkipIds: readonly string[];
 	/** Optimistic. */
 	refreshing: boolean;
-	/** When the oldest optimistic change (skip or refresh) was painted. */
-	pendingSince?: number;
+	/**
+	 * Optimistic changes whose action has no reply yet, oldest first: a skipped
+	 * row's id, or none for a refresh. The oldest one's `since` (when it was
+	 * painted) starts the deadline that undoes every optimistic change.
+	 */
+	unanswered: ReadonlyArray<{ itemId?: string; since: number }>;
 	collapsedRevision?: string;
 	staleUntil?: number;
 	/** When the derived view last became `ready` while on screen, or a new revision arrived there; unset whenever it is not. */
@@ -82,10 +87,11 @@ export type SuggestionsLocalEvent =
 	| { type: "unsent" }
 	| { type: "skip_pending"; itemId: string; now: number }
 	| { type: "refresh_pending"; now: number }
-	/** `sessionId`: the session the invoke named. */
+	/** `sessionId` and `action`: the session the invoke named and the action it sent. */
 	| {
 			type: "reply";
 			sessionId: string;
+			action: ComposerSuggestionsAction;
 			result: PluginUiInvokeResult<"composer.suggestions">;
 			now: number;
 	  }

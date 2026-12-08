@@ -175,6 +175,7 @@ export function useSlotBinding({
 				dispatch({
 					type: "reply",
 					sessionId: targetSessionId,
+					action,
 					result,
 					now: Date.now(),
 				});
@@ -186,14 +187,13 @@ export function useSlotBinding({
 
 	const attach = useCallback(
 		async (targetSessionId: string, generation: number) => {
-			const result = await invokeFor(targetSessionId, {
-				verb: "attach",
-				surface: "desktop",
-			});
+			const action = { verb: "attach", surface: "desktop" } as const;
+			const result = await invokeFor(targetSessionId, action);
 			if (generation !== generationRef.current) return;
 			dispatch({
 				type: "reply",
 				sessionId: targetSessionId,
+				action,
 				result,
 				now: Date.now(),
 			});

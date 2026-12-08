@@ -1,4 +1,5 @@
 import type {
+	ComposerSuggestionsAction,
 	ComposerSuggestionsState,
 	PluginUiInvokeResult,
 	PluginUiStateEnvelope,
@@ -43,12 +44,27 @@ export function stateEvent(env: Envelope, now = NOW): SuggestionsLocalEvent {
 	return { type: "state", envelope: env, now };
 }
 
+/** A reply to an action that painted nothing optimistic, as the bind's attach does. */
 export function reply(
 	result: PluginUiInvokeResult<"composer.suggestions">,
 	sessionId = SESSION,
 	now = NOW,
 ): SuggestionsLocalEvent {
-	return { type: "reply", sessionId, result, now };
+	return replyTo(
+		{ verb: "attach", surface: "desktop" },
+		result,
+		sessionId,
+		now,
+	);
+}
+
+export function replyTo(
+	action: ComposerSuggestionsAction,
+	result: PluginUiInvokeResult<"composer.suggestions">,
+	sessionId = SESSION,
+	now = NOW,
+): SuggestionsLocalEvent {
+	return { type: "reply", sessionId, action, result, now };
 }
 
 export function reduce(

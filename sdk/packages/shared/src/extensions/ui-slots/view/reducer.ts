@@ -1,4 +1,7 @@
-import type { ComposerSuggestionsState } from "../contracts";
+import type {
+	ComposerSuggestionsAction,
+	ComposerSuggestionsState,
+} from "../contracts";
 import { applyPluginUiState } from "../envelope";
 import {
 	SUGGESTION_PENDING_UNDO_MS,
@@ -20,6 +23,7 @@ export function createSuggestionsLocal(): SuggestionsLocal {
 		attachDue: false,
 		pendingSkipIds: [],
 		refreshing: false,
+		unanswered: [],
 		exposedRevisions: new Set(),
 	};
 }
@@ -80,7 +84,25 @@ function retryAttachAfterRun(local: SuggestionsLocal): SuggestionsLocal {
 
 function withoutOptimisticPaint(local: SuggestionsLocal): SuggestionsLocal {
 	if (local.pendingSkipIds.length === 0 && !local.refreshing) return local;
-	return { ...local, pendingSkipIds: [], refreshing: false };
+	return { ...local, pendingSkipIds: [], refreshing: false, unanswered: [] };
+}
+
+/**
+ * Ends the wait for the skip or refresh `action` made on the set on screen.
+ * Its paint stays: the plugin took the action, and its next state resolves
+ * it. A reply to any other action leaves every wait and its deadline alone.
+ */
+function withoutWaitFor(
+	local: SuggestionsLocal,
+	action: ComposerSuggestionsAction,
+): SuggestionsLocal {
+	if (action.verb !== "skip" && action.verb !== "refresh") return local;
+	if (action.revision !== local.envelope?.state?.revision) return local;
+	const itemId = action.verb === "skip" ? action.itemId : undefined;
+	const unanswered = local.unanswered.filter((wait) => wait.itemId !== itemId);
+	return unanswered.length === local.unanswered.length
+		? local
+		: { ...local, unanswered };
 }
 
 /**
@@ -109,14 +131,14 @@ function applyEnvelope(
 		next.readyAt = local.readyAt === undefined ? undefined : now;
 		next.pendingSkipIds = [];
 		next.refreshing = false;
-		next.pendingSince = undefined;
+		next.unanswered = [];
 		return next;
 	}
 	const itemIds = new Set(applied.state?.items.map((item) => item.id));
 	next.pendingSkipIds = local.pendingSkipIds.filter((id) => itemIds.has(id));
-	if (next.pendingSkipIds.length === 0 && !next.refreshing) {
-		next.pendingSince = undefined;
-	}
+	next.unanswered = local.unanswered.filter(
+		(wait) => wait.itemId === undefined || itemIds.has(wait.itemId),
+	);
 	return next;
 }
 
@@ -132,6 +154,7 @@ function applyReply(
 		: local;
 	switch (result.outcome) {
 		case "ok":
+			next = withoutWaitFor(next, event.action);
 			break;
 		case "refused":
 			next = {
@@ -149,9 +172,7 @@ function applyReply(
 				next = { ...next, envelope: undefined, sent: undefined };
 			break;
 	}
-	return next.pendingSince === undefined
-		? next
-		: { ...next, pendingSince: undefined };
+	return next;
 }
 
 function refFor(
@@ -269,22 +290,24 @@ export function reduceSuggestionsLocal(
 				...local,
 				highlightId: highlightAfterSkip(local, event.itemId),
 				pendingSkipIds: [...local.pendingSkipIds, event.itemId],
-				pendingSince: local.pendingSince ?? event.now,
+				unanswered: [
+					...local.unanswered,
+					{ itemId: event.itemId, since: event.now },
+				],
 			};
 		case "refresh_pending":
 			if (local.refreshing) return local;
 			return {
 				...local,
 				refreshing: true,
-				pendingSince: local.pendingSince ?? event.now,
+				unanswered: [...local.unanswered, { since: event.now }],
 			};
-		case "tick":
-			if (
-				local.pendingSince === undefined ||
-				event.now - local.pendingSince < SUGGESTION_PENDING_UNDO_MS
-			)
+		case "tick": {
+			const oldest = local.unanswered[0];
+			if (!oldest || event.now - oldest.since < SUGGESTION_PENDING_UNDO_MS)
 				return local;
-			return { ...withoutOptimisticPaint(local), pendingSince: undefined };
+			return withoutOptimisticPaint(local);
+		}
 		case "collapse": {
 			const revision = local.envelope?.state?.revision;
 			if (revision === undefined || revision === local.collapsedRevision)
