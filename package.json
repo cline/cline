@@ -83,7 +83,8 @@
         "@sap-cloud-sdk/http-client": "4.9.1",
         "@sap-cloud-sdk/openapi": "4.9.1",
         "@sap-cloud-sdk/resilience": "4.9.1",
-        "@sap-cloud-sdk/util": "4.9.1"
+        "@sap-cloud-sdk/util": "4.9.1",
+        "unzipper": "^0.12.5"
     },
     "trustedDependencies": [
         "better-sqlite3",
