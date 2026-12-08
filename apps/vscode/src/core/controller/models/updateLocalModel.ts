@@ -1,4 +1,4 @@
-import { cancelLocalModelPull, LOCAL_RUNTIME_BACKENDS, startLocalModelPull } from "@cline/core"
+import { cancelLocalModelPull, clearPublicModelsCatalogCache, LOCAL_RUNTIME_BACKENDS, startLocalModelPull } from "@cline/core"
 import { isLocalRuntime, LOCAL_RUNTIMES } from "@cline/shared"
 import { Empty } from "@shared/proto/cline/common"
 import { LocalModelAction, type UpdateLocalModelRequest } from "@shared/proto/cline/models"
@@ -43,6 +43,8 @@ export async function updateLocalModel(_controller: Controller, request: UpdateL
 			break
 		case LocalModelAction.DELETE_LOCAL_MODEL:
 			await backend.delete(model)
+			// Model pickers list a cached copy of the runtime's models.
+			clearPublicModelsCatalogCache()
 			break
 		default:
 			throw new Error(`Unsupported local model action: ${request.action}`)

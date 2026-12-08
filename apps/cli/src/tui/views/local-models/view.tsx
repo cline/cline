@@ -1,5 +1,6 @@
 import {
 	cancelLocalModelPull,
+	clearPublicModelsCatalogCache,
 	getLocalModelsStatus,
 	LOCAL_RUNTIME_BACKENDS,
 	type ProviderSettingsManager,
@@ -342,6 +343,8 @@ function LocalModelsContent(
 				await backend.unload(row.model);
 			}
 			await backend.delete(row.model);
+			// Model pickers list a cached copy of the runtime's models.
+			clearPublicModelsCatalogCache();
 		});
 
 	const handleKey: KeyHandler = (key) => {
