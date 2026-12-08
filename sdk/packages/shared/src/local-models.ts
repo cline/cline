@@ -364,6 +364,8 @@ export interface LocalModelRow {
 	quantization: string;
 	/** The context window Cline runs the model at. */
 	contextWindow: number;
+	/** The longest context the model supports, or 0 if unknown. */
+	maxContextWindow: number;
 	/** Unknown when the runtime doesn't report capabilities. */
 	tools?: boolean;
 	/** Only known for models in the catalog. */
@@ -390,7 +392,9 @@ export function buildLocalModelRows(
 	const catalog = new Map(
 		LOCAL_MODEL_CATALOG.map((entry) => [normalize(entry.ids[runtime]), entry]),
 	);
-	const running = new Set(status.running.map((model) => normalize(model.name)));
+	const running = new Map(
+		status.running.map((model) => [normalize(model.name), model.contextLength]),
+	);
 	const activeModel =
 		inUse?.provider === runtime && inUse.model
 			? normalize(inUse.model)
@@ -402,10 +406,12 @@ export function buildLocalModelRows(
 		.map((installed): LocalModelRow => {
 			const model = normalize(installed.name);
 			const entry = catalog.get(model);
+			// The model in use keeps the window saved for it. LM Studio saves none
+			// with the provider, so there the window it is loaded with stands in.
 			const preferred =
-				model === activeModel && status.contextWindow
-					? status.contextWindow
-					: (entry?.contextWindow ?? DEFAULT_LOCAL_CONTEXT_WINDOW);
+				(model === activeModel &&
+					(status.contextWindow || running.get(model))) ||
+				(entry?.contextWindow ?? DEFAULT_LOCAL_CONTEXT_WINDOW);
 			return {
 				model,
 				section: "downloaded",
@@ -415,6 +421,7 @@ export function buildLocalModelRows(
 				contextWindow: installed.contextLength
 					? Math.min(preferred, installed.contextLength)
 					: preferred,
+				maxContextWindow: installed.contextLength,
 				tools:
 					installed.capabilities.length > 0
 						? installed.capabilities.includes("tools")
@@ -441,6 +448,7 @@ export function buildLocalModelRows(
 				size: `${entry.sizeGb} GB`,
 				quantization: "",
 				contextWindow: entry.contextWindow,
+				maxContextWindow: 0,
 				tools: true,
 				fit: evaluateLocalModelFit(entry.memoryGb, status.hardware),
 				recommended: entry === recommended,
@@ -453,6 +461,58 @@ export function buildLocalModelRows(
 		);
 
 	return [...downloaded, ...notDownloaded];
+}
+
+/**
+ * Context windows a user can pick for a model: powers of two from 4K up to
+ * the model's own limit, which is included even when it isn't one.
+ */
+export function getLocalContextWindowOptions(
+	maxContextWindow: number,
+): number[] {
+	const max = maxContextWindow > 0 ? maxContextWindow : 131072;
+	const options: number[] = [];
+	for (let size = 4096; size < max; size *= 2) {
+		options.push(size);
+	}
+	return [...options, max];
+}
+
+/** Where a runtime describes one of its models. */
+export function getLocalModelPageUrl(
+	runtime: LocalRuntime,
+	model: string,
+): string {
+	return runtime === "ollama"
+		? `https://ollama.com/library/${model.split(":")[0]}`
+		: `https://lmstudio.ai/models/${model}`;
+}
+
+/**
+ * Turns what a user typed or pasted into a name the runtime can download.
+ * Ollama pulls Hugging Face repos as `hf.co/<user>/<repo>`; LM Studio takes
+ * the link to the repo.
+ */
+export function toLocalModelDownloadName(
+	runtime: LocalRuntime,
+	input: string,
+): string {
+	const name = input.trim().replace(/\/+$/, "");
+	const page = name.match(
+		/^https?:\/\/(?:www\.)?(?:ollama\.com\/library|lmstudio\.ai\/models)\/(.+)$/,
+	);
+	if (page) {
+		return page[1];
+	}
+	const huggingFace = name.match(
+		/^https?:\/\/(?:www\.)?(?:huggingface\.co|hf\.co)\/([^/]+\/[^/?#]+)/,
+	);
+	if (!huggingFace) {
+		return name;
+	}
+	return runtime === "ollama"
+		? `hf.co/${huggingFace[1]}`
+		: `https://huggingface.co/${huggingFace[1]}`;
 }
 
 /**

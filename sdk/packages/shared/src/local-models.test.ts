@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
 	buildLocalModelRows,
 	evaluateLocalModelFit,
+	getLocalContextWindowOptions,
+	getLocalModelPageUrl,
 	getMachineMemoryBytes,
 	getRecommendedLocalModel,
 	type LocalModelsStatus,
 	normalizeLocalModelName,
 	parseOllamaParameters,
+	toLocalModelDownloadName,
 } from "./local-models";
 
 const mac = (totalMemoryGb: number) => ({
@@ -125,6 +128,47 @@ function status(overrides: Partial<LocalModelsStatus> = {}): LocalModelsStatus {
 		...overrides,
 	};
 }
+
+describe("local model downloads and context windows", () => {
+	it("offers context windows up to the model's limit", () => {
+		expect(getLocalContextWindowOptions(32768)).toEqual([
+			4096, 8192, 16384, 32768,
+		]);
+		expect(getLocalContextWindowOptions(40960).at(-1)).toBe(40960);
+		// Unknown limit.
+		expect(getLocalContextWindowOptions(0).at(-1)).toBe(131072);
+	});
+
+	it("links each runtime's model page", () => {
+		expect(getLocalModelPageUrl("ollama", "qwen3:8b")).toBe(
+			"https://ollama.com/library/qwen3",
+		);
+		expect(getLocalModelPageUrl("lmstudio", "qwen/qwen3-8b")).toBe(
+			"https://lmstudio.ai/models/qwen/qwen3-8b",
+		);
+	});
+
+	it("turns pasted links into names the runtime can download", () => {
+		const link =
+			"https://huggingface.co/lmstudio-community/Qwen3-0.6B-GGUF/tree/main";
+		expect(toLocalModelDownloadName("ollama", link)).toBe(
+			"hf.co/lmstudio-community/Qwen3-0.6B-GGUF",
+		);
+		expect(toLocalModelDownloadName("lmstudio", link)).toBe(
+			"https://huggingface.co/lmstudio-community/Qwen3-0.6B-GGUF",
+		);
+		expect(
+			toLocalModelDownloadName("ollama", "https://ollama.com/library/qwen3:8b"),
+		).toBe("qwen3:8b");
+		expect(
+			toLocalModelDownloadName(
+				"lmstudio",
+				"https://lmstudio.ai/models/qwen/qwen3-8b",
+			),
+		).toBe("qwen/qwen3-8b");
+		expect(toLocalModelDownloadName("ollama", "  llama3.2  ")).toBe("llama3.2");
+	});
+});
 
 describe("buildLocalModelRows", () => {
 	it("lists downloaded models largest first, then the rest of the catalog", () => {
