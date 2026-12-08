@@ -6,10 +6,12 @@ import { exposedSuggestionMemory } from "./exposed-memory";
 import { fakeDesktop } from "./test-support/fake-client";
 import {
 	deferred,
+	ENVIRONMENT_ID,
 	envelope,
 	expectEveryActionParses,
 	ITEMS,
 	invokedActions,
+	OLDER_SESSION_ID,
 	readyState,
 	SESSION_ID,
 	scriptHub,
@@ -635,6 +637,63 @@ describe("useSuggestionTrayKeys", () => {
 		);
 		expect(onUndoTurn).not.toHaveBeenCalled();
 		expect(actions("undo")).toEqual([]);
+	});
+
+	it.each([
+		["chat_session_ended", { reason: "aborted" }],
+		["chat_session_status", { status: "idle" }],
+	])("Ctrl+3 finishes after its pane closed during the stop, on %s", async (eventName, fields) => {
+		const onUndoTurn = vi.fn(async () => undefined);
+		const abort = vi.fn(async () => undefined);
+		const tray = await mountReady({ abort, onUndoTurn });
+		await sendFirstSuggestion(tray);
+		await tray.update({
+			status: "running",
+			messages: [userMessage("m-sent", SENT_PROMPT, 1)],
+		});
+
+		await press(tray.composer(), UNDO);
+		expect(abort).toHaveBeenCalledTimes(1);
+		await tray.unmount();
+		fakeDesktop.emit(eventName, {
+			environmentId: ENVIRONMENT_ID,
+			sessionId: SESSION_ID,
+			...fields,
+		});
+		await settle(100);
+
+		expect(actions("undo")).toHaveLength(1);
+		expect(onUndoTurn).toHaveBeenCalledWith("m-sent", SENT_PROMPT, 1, []);
+		expect(toastMock).not.toHaveBeenCalled();
+	});
+
+	it("Ctrl+3 keeps waiting after its pane closed while the run is not reported over", async () => {
+		const onUndoTurn = vi.fn(async () => undefined);
+		const tray = await mountReady({ onUndoTurn });
+		await sendFirstSuggestion(tray);
+		await tray.update({
+			status: "running",
+			messages: [userMessage("m-sent", SENT_PROMPT, 1)],
+		});
+
+		await press(tray.composer(), UNDO);
+		await tray.unmount();
+		fakeDesktop.emit("chat_session_ended", {
+			environmentId: ENVIRONMENT_ID,
+			sessionId: OLDER_SESSION_ID,
+			reason: "aborted",
+		});
+		fakeDesktop.emit("chat_session_status", {
+			environmentId: ENVIRONMENT_ID,
+			sessionId: SESSION_ID,
+			status: "running",
+		});
+		await settle(5_000);
+
+		expect(toastMock).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "Still stopping — try again" }),
+		);
+		expect(onUndoTurn).not.toHaveBeenCalled();
 	});
 
 	it("a rejected fork shows the destructive toast", async () => {

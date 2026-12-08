@@ -8,6 +8,8 @@ import { type RefObject, useCallback, useRef } from "react";
 import { BUSY_STATUSES } from "@/hooks/use-chat-session";
 import { toast } from "@/hooks/use-toast";
 import type { ChatSessionStatus } from "@/lib/chat-schema";
+import { desktopClient } from "@/lib/desktop-client";
+import { eventEnvironmentId } from "@/lib/session-identity";
 import {
 	findSentMessage,
 	type SendSnapshot,
@@ -28,6 +30,44 @@ const STOP_POLL_MS = 50;
 const STILL_STOPPING = "Still stopping — try again";
 /** The queue would not give the prompt back: it already started, or the sidecar does not know its id yet. */
 const NOT_TAKEN_BACK = "Couldn't take it back yet — try again";
+/** The sidecar's statuses for a run that has not ended; `provisioning` is its name for `starting`. */
+const RUNNING_STATUSES: ReadonlySet<string> = new Set([
+	...BUSY_STATUSES,
+	"provisioning",
+]);
+
+/**
+ * Listens for the sidecar reporting a session's run over. A pane that closed
+ * no longer renders its chat's status, so the status it last rendered cannot
+ * tell that a stop finished.
+ */
+function watchRunEnd(environmentId: string, sessionId: string) {
+	let ended = false;
+	const ofSession = (payload: unknown) => {
+		if (!payload || typeof payload !== "object") return undefined;
+		const record = payload as { sessionId?: unknown; status?: unknown };
+		return record.sessionId === sessionId &&
+			eventEnvironmentId(payload) === environmentId
+			? record
+			: undefined;
+	};
+	const unsubscribes = [
+		desktopClient.subscribe("chat_session_ended", (payload) => {
+			if (ofSession(payload)) ended = true;
+		}),
+		desktopClient.subscribe("chat_session_status", (payload) => {
+			const status = ofSession(payload)?.status;
+			if (typeof status !== "string" || !status.trim()) return;
+			if (!RUNNING_STATUSES.has(status.trim())) ended = true;
+		}),
+	];
+	return {
+		ended: () => ended,
+		close: () => {
+			for (const unsubscribe of unsubscribes) unsubscribe();
+		},
+	};
+}
 
 export function useUndoSent({
 	status,
@@ -67,8 +107,14 @@ export function useUndoSent({
 			const sent = localRef.current.sent;
 			if (!sent || undoInFlightRef.current) return;
 			undoInFlightRef.current = true;
-			const { abort, onAttachFiles, onRemoveQueuedPrompt, promptsInQueue } =
-				latest.current;
+			const {
+				abort,
+				environmentId,
+				sessionId,
+				onAttachFiles,
+				onRemoveQueuedPrompt,
+				promptsInQueue,
+			} = latest.current;
 			const findTarget = () =>
 				findSentMessage(
 					latest.current.messages,
@@ -100,17 +146,21 @@ export function useUndoSent({
 					return;
 				}
 				if (BUSY_STATUSES.has(statusRef.current)) {
-					void abort();
-					const deadline = Date.now() + STOP_WAIT_MS;
-					while (
-						BUSY_STATUSES.has(statusRef.current) &&
-						Date.now() < deadline
-					) {
-						await delay(STOP_POLL_MS);
-					}
-					if (BUSY_STATUSES.has(statusRef.current)) {
-						toast({ title: STILL_STOPPING });
-						return;
+					const run = watchRunEnd(environmentId, sessionId ?? "");
+					const stopping = () =>
+						BUSY_STATUSES.has(statusRef.current) && !run.ended();
+					try {
+						void abort();
+						const deadline = Date.now() + STOP_WAIT_MS;
+						while (stopping() && Date.now() < deadline) {
+							await delay(STOP_POLL_MS);
+						}
+						if (stopping()) {
+							toast({ title: STILL_STOPPING });
+							return;
+						}
+					} finally {
+						run.close();
 					}
 				}
 				await Promise.race([
