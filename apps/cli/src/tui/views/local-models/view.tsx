@@ -11,6 +11,7 @@ import {
 	describeLocalHardware,
 	describeMemoryBudget,
 	formatGb,
+	getLocalContextWindowOptions,
 	LOCAL_RUNTIMES,
 	type LocalModelPullProgress,
 	type LocalModelRow,
@@ -42,6 +43,7 @@ import {
 } from "./model";
 
 const POLL_MS = 5000;
+const RUNTIME_IDS = Object.keys(LOCAL_RUNTIMES) as LocalRuntime[];
 /** Lines of the screen that aren't model rows. */
 const CHROME_LINES = 18;
 const PROGRESS_BAR_WIDTH = 12;
@@ -214,6 +216,12 @@ function LocalModelsContent(
 	const switchAfterPullRef = useRef<string | undefined>(undefined);
 	/** Loading takes a while, so only the latest switch takes effect. */
 	const switchAttemptRef = useRef(0);
+	/** Set while the cursor is on a runtime instead of a model. */
+	const [focusedRuntime, setFocusedRuntime] = useState<LocalRuntime>();
+	/** Context lengths picked with the arrow keys, by model, until they are applied. */
+	const [contextChoices, setContextChoices] = useState<Record<string, number>>(
+		{},
+	);
 
 	const refresh = useCallback(async () => {
 		const requested = runtimeRef.current;
@@ -241,7 +249,11 @@ function LocalModelsContent(
 		return () => clearInterval(timer);
 	}, [refresh]);
 
-	const rows = status ? buildLocalModelRows(status, inUse) : [];
+	const savedRows = status ? buildLocalModelRows(status, inUse) : [];
+	const rows = savedRows.map((row) => ({
+		...row,
+		contextWindow: contextChoices[row.model] ?? row.contextWindow,
+	}));
 	const selectedIndex = Math.max(
 		0,
 		rows.findIndex((row) => row.model === selectedModel),
@@ -360,24 +372,40 @@ function LocalModelsContent(
 		}
 		const confirming = confirmingDelete;
 		setConfirmingDelete(undefined);
-		if (key.name === "up" || key.name === "k") {
-			setSelectedModel(rows[Math.max(0, selectedIndex - 1)]?.model);
-			return;
-		}
-		if (key.name === "down" || key.name === "j") {
-			setSelectedModel(
-				rows[Math.min(rows.length - 1, selectedIndex + 1)]?.model,
-			);
-			return;
-		}
-		if (key.name === "r") {
-			const next = nextLocalRuntime(shownRuntime);
+		const showRuntime = (next: LocalRuntime) => {
 			runtimeRef.current = next;
 			setRuntime(next);
 			setStatus(undefined);
 			setSelectedModel(undefined);
 			setMessage(undefined);
 			void refresh();
+		};
+		// The runtimes sit above the first model, so the cursor moves through both.
+		const focusedRuntimeIndex = focusedRuntime
+			? RUNTIME_IDS.indexOf(focusedRuntime)
+			: -1;
+		if (key.name === "up" || key.name === "k") {
+			if (focusedRuntime) {
+				setFocusedRuntime(RUNTIME_IDS[Math.max(0, focusedRuntimeIndex - 1)]);
+			} else if (selectedIndex === 0) {
+				setFocusedRuntime(RUNTIME_IDS[RUNTIME_IDS.length - 1]);
+			} else {
+				setSelectedModel(rows[selectedIndex - 1]?.model);
+			}
+			return;
+		}
+		if (key.name === "down" || key.name === "j") {
+			if (focusedRuntime) {
+				setFocusedRuntime(RUNTIME_IDS[focusedRuntimeIndex + 1]);
+			} else {
+				setSelectedModel(
+					rows[Math.min(rows.length - 1, selectedIndex + 1)]?.model,
+				);
+			}
+			return;
+		}
+		if (key.name === "r") {
+			showRuntime(nextLocalRuntime(shownRuntime));
 			return;
 		}
 		if (key.name === "s" && canStart && !busy[shownRuntime]) {
@@ -390,7 +418,40 @@ function LocalModelsContent(
 			});
 			return;
 		}
+		if (focusedRuntime) {
+			if (
+				(key.name === "return" || key.name === "enter") &&
+				focusedRuntime !== shownRuntime
+			) {
+				showRuntime(focusedRuntime);
+			}
+			return;
+		}
 		if (!selectedRow || !status?.reachable || busy[selectedRow.model]) {
+			return;
+		}
+		if (
+			(key.name === "left" || key.name === "right") &&
+			selectedRow.installed
+		) {
+			const options = getLocalContextWindowOptions(
+				selectedRow.maxContextWindow,
+			);
+			const current = options.findIndex(
+				(option) => option >= selectedRow.contextWindow,
+			);
+			const next =
+				options[
+					Math.max(
+						0,
+						Math.min(
+							options.length - 1,
+							(current < 0 ? options.length - 1 : current) +
+								(key.name === "left" ? -1 : 1),
+						),
+					)
+				];
+			setContextChoices((prev) => ({ ...prev, [selectedRow.model]: next }));
 			return;
 		}
 		const pulling = !!pullFor(selectedRow.model);
@@ -457,21 +518,28 @@ function LocalModelsContent(
 
 	const selectedPull = selectedRow ? pullFor(selectedRow.model) : undefined;
 	const footer = [
-		...(!selectedRow || !status?.reachable
-			? []
-			: selectedPull
-				? [
-						LOCAL_RUNTIMES[shownRuntime].canCancelDownloads
-							? "C cancel download"
-							: "",
-					]
-				: selectedRow.installed
+		...(focusedRuntime
+			? [
+					focusedRuntime === shownRuntime
+						? ""
+						: `Enter show ${LOCAL_RUNTIMES[focusedRuntime].name}`,
+				]
+			: !selectedRow || !status?.reachable
+				? []
+				: selectedPull
 					? [
-							"Enter use with Cline",
-							selectedRow.loaded ? "L unload" : "L load",
-							"D delete",
+							LOCAL_RUNTIMES[shownRuntime].canCancelDownloads
+								? "C cancel download"
+								: "",
 						]
-					: ["Enter download and use", "P download only"]),
+					: selectedRow.installed
+						? [
+								"Enter use with Cline",
+								"←/→ context",
+								selectedRow.loaded ? "L unload" : "L load",
+								"D delete",
+							]
+						: ["Enter download and use", "P download only"]),
 		canStart ? `S start ${runtimeName}` : "",
 		"R switch runtime",
 		onUse ? "Esc back" : "Esc exit",
@@ -508,25 +576,37 @@ function LocalModelsContent(
 				<text fg={c.fg}>
 					<strong>Runtimes</strong>
 				</text>
-				{(Object.keys(LOCAL_RUNTIMES) as LocalRuntime[]).map((id) => {
+				{RUNTIME_IDS.map((id) => {
 					const state = status?.runtimes[id];
 					const isShown = id === shownRuntime;
+					const focused = id === focusedRuntime;
+					const on = (color: string | undefined) =>
+						focused ? c.textOnSelection : color;
 					return (
-						<text key={id}>
-							<span fg={c.accent}>{isShown ? " ❯ " : "   "}</span>
-							<span fg={state?.reachable ? c.success : c.muted}>
-								{state?.reachable ? "● " : "○ "}
-							</span>
-							<span fg={isShown ? c.accent : c.fg}>
-								{LOCAL_RUNTIMES[id].name.padEnd(13)}
-							</span>
-							<span fg={state?.reachable ? c.fg : c.muted}>
-								{(state ? describeRuntimeState(state) : "").padEnd(26)}
-							</span>
-							{isShown && status ? (
-								<span fg={c.muted}>{getRuntimeAddress(status)}</span>
-							) : null}
-						</text>
+						<box
+							key={id}
+							height={1}
+							flexShrink={0}
+							backgroundColor={focused ? c.selection : undefined}
+						>
+							<text>
+								<span fg={on(c.accent)}>
+									{(focusedRuntime ? focused : isShown) ? " ❯ " : "   "}
+								</span>
+								<span fg={on(state?.reachable ? c.success : c.muted)}>
+									{state?.reachable ? "● " : "○ "}
+								</span>
+								<span fg={on(isShown ? c.accent : c.fg)}>
+									{LOCAL_RUNTIMES[id].name.padEnd(13)}
+								</span>
+								<span fg={on(state?.reachable ? c.fg : c.muted)}>
+									{(state ? describeRuntimeState(state) : "").padEnd(26)}
+								</span>
+								{isShown && status ? (
+									<span fg={on(c.muted)}>{getRuntimeAddress(status)}</span>
+								) : null}
+							</text>
+						</box>
 					);
 				})}
 			</box>
@@ -564,7 +644,9 @@ function LocalModelsContent(
 						<ModelRow
 							row={row}
 							layout={layout}
-							selected={range.start + index === selectedIndex}
+							selected={
+								!focusedRuntime && range.start + index === selectedIndex
+							}
 							pull={pullFor(row.model)}
 							busy={busy[row.model]}
 						/>
