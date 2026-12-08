@@ -28,7 +28,8 @@ describe("SdkTaskStartCoordinator", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
 		// clearAllMocks keeps mockReturnValue; reset the stage so it cannot leak between tests.
-		vi.mocked(featureFlagsService.getClineProviderStage).mockReturnValue(undefined)
+		// The real stage is hardcoded to "removed"; default to an open one so unrelated tests keep their Cline fixtures.
+		vi.mocked(featureFlagsService.getClineProviderStage).mockReturnValue({ stage: "paused" })
 		vi.mocked(isDirectory).mockResolvedValue(false)
 	})
 
@@ -162,9 +163,9 @@ describe("SdkTaskStartCoordinator", () => {
 	it.each([
 		"cline",
 		"cline-pass",
-	])("blocks new %s tasks after retirement without touching auth or settings", async (providerId) => {
+	])("blocks new %s tasks after retirement without touching auth or settings, and settles the turn", async (providerId) => {
 		vi.mocked(featureFlagsService.getClineProviderStage).mockReturnValue({ stage: "removed" })
-		const { coordinator, options } = makeCoordinator({ config: { providerId, modelId: "model", apiKey: "" } })
+		const { coordinator, options, state } = makeCoordinator({ config: { providerId, modelId: "model", apiKey: "" } })
 
 		const sessionId = await coordinator.initTask("new work")
 
@@ -178,6 +179,15 @@ describe("SdkTaskStartCoordinator", () => {
 			expect.objectContaining({ say: "error", text: CLINE_PROVIDER_REMOVED_MESSAGE }),
 		])
 		expect(emitted[1].ts).toBeGreaterThan(emitted[0].ts)
+		// Without this the chat stays on Thinking + Cancel forever: nothing is running.
+		expect(options.onStartBlocked).toHaveBeenCalledWith(state.task, {
+			prompt: "new work",
+			images: undefined,
+			files: undefined,
+		})
+		expect(options.onStartBlocked.mock.invocationCallOrder[0]).toBeLessThan(
+			options.postStateToWebview.mock.invocationCallOrder[0],
+		)
 	})
 
 	it("keeps Cline tasks available during the warning stage", async () => {
@@ -395,6 +405,7 @@ function makeCoordinator(input: Partial<MakeCoordinatorInput> = {}) {
 		resolveContextMentions: vi.fn(async (text: string) => `resolved: ${text}`),
 		isClineManagedProviderActive: vi.fn(() => false),
 		emitClineAuthError: vi.fn(),
+		onStartBlocked: vi.fn(),
 		captureProviderApiError: vi.fn(),
 		postStateToWebview: vi.fn().mockResolvedValue(undefined),
 	} as unknown as SdkTaskStartCoordinatorOptions & {
@@ -421,6 +432,7 @@ function makeCoordinator(input: Partial<MakeCoordinatorInput> = {}) {
 		resolveContextMentions: ReturnType<typeof vi.fn>
 		isClineManagedProviderActive: ReturnType<typeof vi.fn>
 		emitClineAuthError: ReturnType<typeof vi.fn>
+		onStartBlocked: ReturnType<typeof vi.fn>
 		captureProviderApiError: ReturnType<typeof vi.fn>
 		postStateToWebview: ReturnType<typeof vi.fn>
 	}

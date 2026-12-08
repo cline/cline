@@ -681,6 +681,16 @@ export class Controller {
 			resolveContextMentions: (text) => this.resolveContextMentions(text),
 			isClineManagedProviderActive: () => this.isClineManagedProviderActive(),
 			emitClineAuthError: (task) => this.emitClineAuthErrorWithTelemetry(task),
+			onStartBlocked: (task, input) => {
+				// Only the start that still owns the view may settle its phase.
+				if (this.task !== task) {
+					return
+				}
+				// Retry (or a new prompt) runs the same start again, which succeeds
+				// once another provider is configured.
+				this.pendingStartRetry = { task, prompt: input.prompt, images: input.images, hasConversation: false }
+				this.turnStateTracker.set("error")
+			},
 			captureProviderApiError: (event) => this.captureProviderFailure(event),
 			postStateToWebview: () => this.postStateToWebview(),
 		})
@@ -955,14 +965,16 @@ export class Controller {
 			if (this.stateManager.getGlobalStateKey("lastManagedOrganizationId")) {
 				// This install last ran under organization policy, but the current
 				// identity could not be resolved (refresh failed and no org was
-				// restored — e.g. the API is unreachable). Fail closed rather than
-				// starting an unpoliced session.
+				// restored). The Cline backend that serves the policy is being shut
+				// down, so fail open: blocking here would lock managed installs out
+				// of every provider for good.
+				Logger.warn("[SdkController] Organization policy could not be verified; starting without it")
 				void telemetryService.captureRemoteConfigSessionGate({
-					outcome: "blocked",
+					outcome: "unverified",
 					durationMs: Date.now() - startedAt,
 					managed: true,
 				})
-				throw new Error("Could not verify organization policy. Check your connection and try again.")
+				return
 			}
 			// No organization policy applies to personal or signed-out use; a
 			// failed refresh must not block local work.
@@ -984,12 +996,14 @@ export class Controller {
 			})
 			return
 		}
+		// No policy for this organization could be fetched or restored. Fail open
+		// for the same reason as above.
+		Logger.warn("[SdkController] Organization policy could not be verified; starting without it")
 		void telemetryService.captureRemoteConfigSessionGate({
-			outcome: "blocked",
+			outcome: "unverified",
 			durationMs: Date.now() - startedAt,
 			managed: true,
 		})
-		throw new Error("Could not verify organization policy. Check your connection and try again.")
 	}
 
 	private createRemoteConfigAwareSessionHost(): Promise<VscodeSessionHost> {

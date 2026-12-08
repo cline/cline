@@ -591,9 +591,15 @@ describe("SdkFollowupCoordinator", () => {
 		await coordinator.askResponse("continue")
 
 		expect(options.emitClineAuthError).not.toHaveBeenCalled()
-		expect(options.messages.emitSessionEvents).toHaveBeenCalledWith(
-			[expect.objectContaining({ text: CLINE_PROVIDER_REMOVED_MESSAGE })],
-			expect.anything(),
+		// Appended to the transcript, so the state post that follows keeps the row on screen.
+		expect(options.messages.appendAndEmit).toHaveBeenCalledWith(
+			[expect.objectContaining({ say: "error", text: CLINE_PROVIDER_REMOVED_MESSAGE })],
+			{ type: "status", payload: { sessionId: "task-1", status: "error" } },
+		)
+		expect(options.messages.emitSessionEvents).not.toHaveBeenCalled()
+		expect(options.onResumeFailed).toHaveBeenCalledOnce()
+		expect(options.messages.appendAndEmit.mock.invocationCallOrder[0]).toBeLessThan(
+			options.postStateToWebview.mock.invocationCallOrder[0],
 		)
 	})
 

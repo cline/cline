@@ -55,6 +55,8 @@ export interface SdkTaskStartCoordinatorOptions {
 	resolveContextMentions: (text: string) => Promise<string>
 	isClineManagedProviderActive: () => boolean
 	emitClineAuthError: (task?: string) => void
+	/** A start was refused before any session existed (retired Cline provider). */
+	onStartBlocked: (task: TaskProxy, input: { prompt: string; images?: string[]; files?: string[] }) => void
 	captureProviderApiError?: (event: ProviderFailureTelemetry) => void
 	postStateToWebview: () => Promise<void>
 }
@@ -102,10 +104,13 @@ export class SdkTaskStartCoordinator {
 				if (isClineProviderRemoved(config.providerId)) {
 					// Show the prompt as the task so the error renders as a chat row, not as the task text.
 					const blockedId = createSessionId()
-					this.createAndSetTask(blockedId)
+					const blockedTask = this.createAndSetTask(blockedId)
 					const taskTs = this.emitInitialTaskMessage(blockedId, prompt ?? "", images, files)
 					// The webview keys messages by ts, so the error needs a later one.
 					this.handleInitError(new ClineProviderRemovedError(), blockedId, taskTs + 1)
+					// Nothing is running: settle the streaming phase set for this start, so the
+					// chat offers Retry / Start New Task instead of an endless Thinking + Cancel.
+					this.options.onStartBlocked(blockedTask, { prompt: prompt ?? "", images, files })
 					await this.options.postStateToWebview()
 					return undefined
 				}

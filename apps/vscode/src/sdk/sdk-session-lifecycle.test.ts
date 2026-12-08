@@ -30,7 +30,8 @@ vi.mock("./vscode-session-host", () => ({
 describe("SdkSessionLifecycle", () => {
 	beforeEach(() => {
 		mockCreateSessionHost.mockReset()
-		vi.mocked(featureFlagsService.getClineProviderStage).mockReturnValue(undefined)
+		// The real stage is hardcoded to "removed"; default to an open one so unrelated tests keep their Cline fixtures.
+		vi.mocked(featureFlagsService.getClineProviderStage).mockReturnValue({ stage: "paused" })
 	})
 
 	it.each(["cline", "cline-pass"])("blocks every local %s session start after removal", async (providerId) => {

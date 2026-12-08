@@ -248,7 +248,7 @@ describe("SDK remote-config coordination", () => {
 		)
 	})
 
-	it("blocks session start when the install was managed but the identity cannot be resolved", async () => {
+	it("does not block session start when the install was managed but the identity cannot be resolved", async () => {
 		const controller = {
 			waitForInitialRemoteConfig: vi.fn().mockResolvedValue(undefined),
 			refreshRemoteConfig: vi.fn().mockResolvedValue(false),
@@ -257,15 +257,15 @@ describe("SDK remote-config coordination", () => {
 			remoteConfigBundle: undefined,
 		}
 
-		await expect(SdkController.prototype["ensureRemoteConfigForSessionStart"].call(controller as never)).rejects.toThrow(
-			"Could not verify organization policy",
-		)
+		await expect(
+			SdkController.prototype["ensureRemoteConfigForSessionStart"].call(controller as never),
+		).resolves.toBeUndefined()
 		expect(telemetryService.captureRemoteConfigSessionGate).toHaveBeenCalledWith(
-			expect.objectContaining({ outcome: "blocked", managed: true }),
+			expect.objectContaining({ outcome: "unverified", managed: true }),
 		)
 	})
 
-	it("blocks session start when current organization policy cannot be verified", async () => {
+	it("does not block session start when current organization policy cannot be verified", async () => {
 		const controller = {
 			waitForInitialRemoteConfig: vi.fn().mockResolvedValue(undefined),
 			refreshRemoteConfig: vi.fn().mockResolvedValue(false),
@@ -273,11 +273,11 @@ describe("SDK remote-config coordination", () => {
 			remoteConfigBundle: { metadata: { organizationId: "org-old" } },
 		}
 
-		await expect(SdkController.prototype["ensureRemoteConfigForSessionStart"].call(controller as never)).rejects.toThrow(
-			"Could not verify organization policy",
-		)
+		await expect(
+			SdkController.prototype["ensureRemoteConfigForSessionStart"].call(controller as never),
+		).resolves.toBeUndefined()
 		expect(telemetryService.captureRemoteConfigSessionGate).toHaveBeenCalledWith(
-			expect.objectContaining({ outcome: "blocked", managed: true }),
+			expect.objectContaining({ outcome: "unverified", managed: true }),
 		)
 	})
 

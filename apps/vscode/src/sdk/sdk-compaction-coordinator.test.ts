@@ -31,7 +31,8 @@ vi.mock("@/shared/services/Logger", () => ({
 describe("SdkCompactionCoordinator", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
-		vi.mocked(featureFlagsService.getClineProviderStage).mockReturnValue(undefined)
+		// The real stage is hardcoded to "removed"; default to an open one so unrelated tests keep their Cline fixtures.
+		vi.mocked(featureFlagsService.getClineProviderStage).mockReturnValue({ stage: "paused" })
 	})
 
 	it("reports when there is no active session or displayed task", async () => {
