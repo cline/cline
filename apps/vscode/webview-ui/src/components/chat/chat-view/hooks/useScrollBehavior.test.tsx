@@ -88,7 +88,7 @@ describe("useScrollBehavior", () => {
 		expect(scrollTo).not.toHaveBeenCalled()
 	})
 
-	it("disables auto-scroll when the list scrolls up away from the bottom without a wheel event", () => {
+	it("disables auto-scroll when the list scrolls up after a scroll key or touch", () => {
 		const { result } = renderHook(() => useScrollBehavior([], [], [], {}, vi.fn()))
 		const container = document.createElement("div")
 		const scroller = document.createElement("div")
@@ -97,7 +97,7 @@ describe("useScrollBehavior", () => {
 		document.body.appendChild(container)
 		;(result.current.scrollContainerRef as MutableRefObject<HTMLDivElement | null>).current = container
 
-		const scroll = (scrollTop: number, scrollHeight: number) => {
+		const scroll = (scrollTop: number, scrollHeight = 1000) => {
 			Object.defineProperties(scroller, {
 				scrollTop: { value: scrollTop, configurable: true },
 				scrollHeight: { value: scrollHeight, configurable: true },
@@ -106,13 +106,24 @@ describe("useScrollBehavior", () => {
 			scroller.dispatchEvent(new Event("scroll"))
 		}
 
-		// Pinned to the bottom, then the last row shrinks and the browser clamps scrollTop
-		scroll(800, 1000)
-		scroll(700, 900)
+		// A layout shift moves the list up with no user input
+		scroll(800)
+		scroll(700)
 		expect(result.current.disableAutoScrollRef.current).toBe(false)
 
-		// Keyboard, scrollbar drag or touch moves the list up
-		scroll(600, 900)
+		// The last row shrinks right after a key press and the browser clamps scrollTop to the new bottom
+		window.dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp" }))
+		scroll(600, 800)
+		expect(result.current.disableAutoScrollRef.current).toBe(false)
+
+		scroll(500, 800)
+		expect(result.current.disableAutoScrollRef.current).toBe(true)
+
+		scroller.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }))
+		expect(result.current.disableAutoScrollRef.current).toBe(false)
+
+		window.dispatchEvent(new Event("touchmove"))
+		scroll(400, 800)
 		expect(result.current.disableAutoScrollRef.current).toBe(true)
 
 		container.remove()

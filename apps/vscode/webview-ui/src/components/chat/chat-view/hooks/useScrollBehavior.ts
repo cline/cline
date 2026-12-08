@@ -11,6 +11,10 @@ const STICKY_HEADER_HEIGHT = 32
 // Matches Virtuoso's atBottomThreshold in MessagesArea
 const AT_BOTTOM_THRESHOLD = 10
 
+const SCROLL_UP_KEYS = ["ArrowUp", "PageUp", "Home"]
+// How long after a scroll-up key or touch an upward move of the list still counts as the user's
+const SCROLL_UP_INPUT_WINDOW_MS = 500
+
 /**
  * Custom hook for managing scroll behavior
  * Handles auto-scrolling, manual scrolling, and scroll-to-message functionality
@@ -333,22 +337,37 @@ export function useScrollBehavior(
 	}, [])
 	useEvent("wheel", handleWheel, window, { passive: true }) // passive improves scrolling performance
 
-	// Wheel-up is only one way to scroll back. Keyboard, scrollbar drag and touch emit no wheel event,
-	// so also treat any upward move of the list that leaves the bottom as the user reading earlier
-	// output. Our own scrolls only move down, and content shrinking at the bottom stays at the bottom.
-	const lastScrollRef = useRef<{ target: EventTarget | null; top: number }>({ target: null, top: 0 })
+	// Keyboard and touch scrolling emit no wheel event. Treat the list moving up away from the bottom
+	// right after one of those inputs as the user scrolling up too. Requiring the input keeps layout
+	// shifts (rows resizing, Virtuoso positioning a newly opened task) from turning auto-scroll off.
+	const lastScrollUpInputRef = useRef(0)
+	const lastScrollTopRef = useRef(0)
+	const handleScrollInput = useCallback((event: Event) => {
+		const { key, target } = event as KeyboardEvent
+		if (event.type === "touchmove" || SCROLL_UP_KEYS.includes(key)) {
+			lastScrollUpInputRef.current = Date.now()
+		} else if (key === "End" && scrollContainerRef.current?.contains(target as Node)) {
+			// The browser's scroll to the end lands short of the bottom while content streams in
+			disableAutoScrollRef.current = false
+		}
+	}, [])
 	const handleScroll = useCallback((event: Event) => {
 		const scroller = event.target as HTMLElement
 		if (!scroller.matches?.('[data-virtuoso-scroller="true"]') || !scrollContainerRef.current?.contains(scroller)) {
 			return
 		}
 		const { scrollTop, scrollHeight, clientHeight } = scroller
-		const last = lastScrollRef.current
-		if (last.target === scroller && scrollTop < last.top && scrollHeight - scrollTop - clientHeight > AT_BOTTOM_THRESHOLD) {
+		if (
+			scrollTop < lastScrollTopRef.current &&
+			scrollHeight - scrollTop - clientHeight > AT_BOTTOM_THRESHOLD &&
+			Date.now() - lastScrollUpInputRef.current < SCROLL_UP_INPUT_WINDOW_MS
+		) {
 			disableAutoScrollRef.current = true
 		}
-		lastScrollRef.current = { target: scroller, top: scrollTop }
+		lastScrollTopRef.current = scrollTop
 	}, [])
+	useEvent("keydown", handleScrollInput, window, { passive: true })
+	useEvent("touchmove", handleScrollInput, window, { passive: true })
 	useEvent("scroll", handleScroll, window, { capture: true, passive: true }) // scroll doesn't bubble, so capture
 
 	return {
