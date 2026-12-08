@@ -690,6 +690,24 @@ export function formatMessagesForAiSdk(
 		});
 	}
 
+	// Strict providers (OpenAI Responses, Vercel AI Gateway) reject a request
+	// that carries more than one `function_call_output` for a call_id, or an
+	// output with no matching call. History repair passes and codec round-trips
+	// can produce both, so the pairing invariant is enforced here — the last
+	// point shared by every provider's wire converter.
+	const toolCallIds = new Set<string>();
+	for (const message of messages) {
+		if (message.role !== "assistant" || typeof message.content === "string") {
+			continue;
+		}
+		for (const part of message.content) {
+			if (part.type === "tool-call") {
+				toolCallIds.add(part.toolCallId);
+			}
+		}
+	}
+	const answeredToolCallIds = new Set<string>();
+
 	for (const message of messages) {
 		const contentParts = message.content;
 
@@ -819,6 +837,16 @@ export function formatMessagesForAiSdk(
 					}
 					break;
 				case "tool-result": {
+					// The first result for a call wins: later duplicates are appended by
+					// repair passes that only checked a different id space, so they carry
+					// a synthesized placeholder rather than the recorded output.
+					if (
+						!toolCallIds.has(part.toolCallId) ||
+						answeredToolCallIds.has(part.toolCallId)
+					) {
+						break;
+					}
+					answeredToolCallIds.add(part.toolCallId);
 					toolResultParts.push({
 						type: "tool-result",
 						toolCallId: part.toolCallId,
