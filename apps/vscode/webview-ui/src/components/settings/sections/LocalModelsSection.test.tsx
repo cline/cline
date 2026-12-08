@@ -23,6 +23,20 @@ vi.mock("@/context/ExtensionStateContext", () => ({
 
 vi.mock("@/services/grpc-client", () => ({ ModelsServiceClient: mocks }))
 
+vi.mock("@/hooks/useProviderConfig", () => ({
+	useProviderConfig: () => ({ config: { apiKeyLength: 0 }, write: mocks.writeProviderConfig }),
+}))
+
+vi.mock("../common/BaseUrlField", () => ({
+	BaseUrlField: ({ onChange }: { onChange: (value: string) => void }) => (
+		<button onClick={() => onChange("http://other:11434")} type="button">
+			Change server
+		</button>
+	),
+}))
+
+vi.mock("../common/ApiKeyField", () => ({ ApiKeyField: () => null }))
+
 vi.mock("@vscode/webview-ui-toolkit/react", () => ({
 	VSCodeLink: ({ children, href }: { children?: ReactNode; href?: string }) => <a href={href}>{children}</a>,
 }))
@@ -183,6 +197,30 @@ describe("LocalModelsSection", () => {
 			}),
 		)
 		expect(await screen.findByText("hf.co/lmstudio-community/Qwen3-0.6B-GGUF")).toBeTruthy()
+	})
+
+	it("drops a read of the previous server that lands after the address changed", async () => {
+		render(<LocalModelsSection renderSectionHeader={() => null} />)
+		await screen.findByRole("button", { name: "Use with Cline" })
+
+		// A read of the old server is still in flight when the address is saved.
+		let finishOldRead = () => {}
+		mocks.getLocalModelsStatus.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finishOldRead = () => resolve({ value: JSON.stringify(status) })
+				}),
+		)
+		fireEvent(window, new Event("focus"))
+		mocks.getLocalModelsStatus.mockResolvedValue({ value: JSON.stringify({ ...status, installed: [] }) })
+
+		fireEvent.click(screen.getByRole("button", { name: /^Server:/ }))
+		fireEvent.click(screen.getByRole("button", { name: "Change server" }))
+		expect(screen.queryByRole("button", { name: "Use with Cline" })).toBeNull()
+		await screen.findByText("Recommended models")
+		await act(async () => finishOldRead())
+
+		expect(screen.queryByRole("button", { name: "Use with Cline" })).toBeNull()
 	})
 
 	it("starts a download and shows its progress", async () => {

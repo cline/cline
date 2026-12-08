@@ -115,6 +115,8 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 	const [runtime, setRuntime] = useState<LocalRuntime | undefined>(isLocalRuntime(apiProvider) ? apiProvider : undefined)
 	const runtimeRef = useRef(runtime)
 	const [status, setStatus] = useState<LocalModelsStatus>()
+	/** Bumped around a server settings change, so a read of the previous server is never shown. */
+	const serverEpochRef = useRef(0)
 	const [refreshing, setRefreshing] = useState(false)
 	const [pulls, setPulls] = useState<Record<string, LocalModelPullProgress>>({})
 	const [busy, setBusy] = useState<Record<string, Busy>>({})
@@ -137,11 +139,12 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 
 	const refresh = useCallback(async () => {
 		const requested = runtimeRef.current
+		const serverEpoch = serverEpochRef.current
 		setRefreshing(true)
 		try {
 			const response = await ModelsServiceClient.getLocalModelsStatus(StringRequest.create({ value: requested ?? "" }))
 			const next = JSON.parse(response.value) as LocalModelsStatus
-			if (requested !== runtimeRef.current) {
+			if (requested !== runtimeRef.current || serverEpoch !== serverEpochRef.current) {
 				return
 			}
 			if (!requested) {
@@ -260,12 +263,14 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 	// Actions go to whichever address is saved, so the old server's models leave the screen first.
 	const saveServerSettings = useCallback(
 		async (write: () => Promise<unknown>) => {
+			serverEpochRef.current++
 			setStatus(undefined)
 			setPulls({})
 			setConfirmingDelete(undefined)
 			try {
 				await write()
 			} finally {
+				serverEpochRef.current++
 				void refresh()
 			}
 		},
