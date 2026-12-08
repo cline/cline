@@ -17,6 +17,7 @@ import { EmptyRequest, StringRequest } from "@shared/proto/cline/common"
 import {
 	CommitModelSelectionRequest,
 	LocalModelAction,
+	ModelOverrides,
 	UpdateLocalModelRequest,
 	WriteProviderConfigPatch,
 	WriteProviderConfigRequest,
@@ -162,6 +163,7 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 			if (attempt !== switchAttemptRef.current) {
 				return
 			}
+			// Ollama reads its context window from the provider config, LM Studio from the model's overrides.
 			await ModelsServiceClient.writeProviderConfig(
 				WriteProviderConfigRequest.create({
 					providerId: shownRuntime,
@@ -171,7 +173,12 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 			// A commit only sets its own mode's provider, and Plan and Act share one unless set separately.
 			for (const targetMode of planActSeparateModelsSetting ? [mode] : (["plan", "act"] as const)) {
 				await ModelsServiceClient.commitModelSelection(
-					CommitModelSelectionRequest.create({ providerId: shownRuntime, mode: targetMode, modelId: row.model }),
+					CommitModelSelectionRequest.create({
+						providerId: shownRuntime,
+						mode: targetMode,
+						modelId: row.model,
+						overrides: ModelOverrides.create({ contextWindow: row.contextWindow }),
+					}),
 				)
 			}
 		})

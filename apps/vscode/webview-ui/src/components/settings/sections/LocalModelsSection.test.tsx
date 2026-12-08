@@ -95,7 +95,12 @@ describe("LocalModelsSection", () => {
 		)
 		for (const mode of ["plan", "act"]) {
 			expect(mocks.commitModelSelection).toHaveBeenCalledWith(
-				expect.objectContaining({ providerId: "ollama", mode, modelId: "qwen3.8:27b" }),
+				expect.objectContaining({
+					providerId: "ollama",
+					mode,
+					modelId: "qwen3.8:27b",
+					overrides: expect.objectContaining({ contextWindow: 65536 }),
+				}),
 			)
 		}
 		expect(mocks.updateLocalModel.mock.invocationCallOrder[0]).toBeLessThan(
