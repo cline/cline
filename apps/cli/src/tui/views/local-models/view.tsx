@@ -211,6 +211,8 @@ function LocalModelsContent(
 	});
 	/** A model to switch Cline to once its download finishes. */
 	const switchAfterPullRef = useRef<string | undefined>(undefined);
+	/** Loading takes a while, so only the latest switch takes effect. */
+	const switchAttemptRef = useRef(0);
 
 	const refresh = useCallback(async () => {
 		const requested = runtimeRef.current;
@@ -270,8 +272,12 @@ function LocalModelsContent(
 
 	const switchToModel = (row: LocalModelRow) =>
 		run(row.model, "using", async () => {
+			const attempt = ++switchAttemptRef.current;
 			// Loading first means a model that can't run here is never switched to.
 			await backend.load(row.model, row.contextWindow);
+			if (attempt !== switchAttemptRef.current) {
+				return;
+			}
 			const existing =
 				providerSettingsManager.getProviderSettings(shownRuntime);
 			providerSettingsManager.saveProviderSettings(
@@ -343,6 +349,9 @@ function LocalModelsContent(
 			for (const pull of Object.values(pulls)) {
 				cancelLocalModelPull(pull.runtime, pull.model);
 			}
+			// A download or load still running must not switch models after leaving.
+			switchAfterPullRef.current = undefined;
+			switchAttemptRef.current++;
 			onExit();
 			return;
 		}

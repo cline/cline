@@ -103,6 +103,29 @@ describe("LocalModelsSection", () => {
 		)
 	})
 
+	it("keeps the latest choice when an earlier model finishes loading after it", async () => {
+		mocks.getLocalModelsStatus.mockResolvedValue({
+			value: JSON.stringify({ ...status, installed: [...status.installed, { ...status.installed[0], name: "qwen3:8b" }] }),
+		})
+		let finishFirstLoad = () => {}
+		mocks.updateLocalModel.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finishFirstLoad = () => resolve({})
+				}),
+		)
+		render(<LocalModelsSection renderSectionHeader={() => null} />)
+
+		const [earlier, latest] = await screen.findAllByRole("button", { name: "Use with Cline" })
+		fireEvent.click(earlier)
+		fireEvent.click(latest)
+		await waitFor(() => expect(mocks.commitModelSelection).toHaveBeenCalledTimes(2))
+		await act(async () => finishFirstLoad())
+
+		const [, latestLoad] = mocks.updateLocalModel.mock.calls.map(([request]) => request.model)
+		expect(mocks.commitModelSelection.mock.calls.map(([request]) => request.modelId)).toEqual([latestLoad, latestLoad])
+	})
+
 	it("starts a download and shows its progress", async () => {
 		render(<LocalModelsSection renderSectionHeader={() => null} />)
 

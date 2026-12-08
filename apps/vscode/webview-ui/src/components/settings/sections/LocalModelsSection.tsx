@@ -72,6 +72,8 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 	const [busy, setBusy] = useState<Record<string, Busy>>({})
 	const [error, setError] = useState<string>()
 	const [confirmingDelete, setConfirmingDelete] = useState<string>()
+	/** Loading takes a while, so only the latest switch takes effect. */
+	const switchAttemptRef = useRef(0)
 
 	const refresh = useCallback(async () => {
 		const requested = runtimeRef.current
@@ -154,8 +156,12 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 
 	const switchToModel = (row: LocalModelRow) =>
 		run(row.model, "using", async () => {
+			const attempt = ++switchAttemptRef.current
 			// Loading first means a model that can't run here is never switched to.
 			await update(LocalModelAction.LOAD_LOCAL_MODEL, row.model, row.contextWindow)
+			if (attempt !== switchAttemptRef.current) {
+				return
+			}
 			await ModelsServiceClient.writeProviderConfig(
 				WriteProviderConfigRequest.create({
 					providerId: shownRuntime,
