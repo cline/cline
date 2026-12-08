@@ -162,6 +162,7 @@ function historyItemToTaskResponse(item: HistoryItem): TaskResponse {
 	return TaskResponse.create({
 		id: item.id,
 		task: formatDisplayUserInput(item.task),
+		customTitle: item.customTitle ?? "",
 		ts: item.ts,
 		isFavorited: item.isFavorited ?? false,
 		size: item.size ?? 0,
@@ -2378,7 +2379,8 @@ export class Controller {
 			const query = searchQuery.toLowerCase()
 			filteredTasks = filteredTasks.filter((item) => {
 				const task = metadataString(item.metadata, "title") ?? item.prompt ?? ""
-				return task.toLowerCase().includes(query)
+				const customTitle = metadataString(item.metadata, "customTitle")
+				return customTitle?.toLowerCase().includes(query) === true || task.toLowerCase().includes(query)
 			})
 		}
 
@@ -2419,6 +2421,7 @@ export class Controller {
 			return {
 				id: item.sessionId,
 				task: formatDisplayUserInput(metadataString(metadata, "title") ?? item.prompt ?? ""),
+				customTitle: metadataString(metadata, "customTitle") ?? "",
 				ts: dateStringToTimestamp(item.updatedAt ?? item.endedAt ?? item.startedAt),
 				isFavorited: metadataBoolean(metadata, "isFavorited") ?? metadataBoolean(metadata, "is_favorited") ?? false,
 				size: metadataNumber(metadata, "size") ?? 0,
@@ -2450,6 +2453,7 @@ export class Controller {
 				tasks.unshift({
 					id: this.task.taskId,
 					task: formatDisplayUserInput(taskMessage.text),
+					customTitle: "",
 					ts: taskMessage.ts || Date.now(),
 					isFavorited: false,
 					size: 0,
@@ -2560,6 +2564,21 @@ export class Controller {
 
 	async updateTaskHistory(item: HistoryItem): Promise<HistoryItem[]> {
 		return this.taskHistory.updateTaskHistory(item)
+	}
+
+	async updateTaskTitle(taskId: string, title: string): Promise<void> {
+		const customTitle = title.trim()
+		if (!customTitle) {
+			Logger.warn(`[updateTaskTitle] Empty title for task: ${taskId}`)
+			return
+		}
+		const historyItem = await this.taskHistory.findHistoryItem(taskId)
+		if (!historyItem) {
+			Logger.log(`[updateTaskTitle] Task not found in history: ${taskId}`)
+			return
+		}
+		await this.taskHistory.updateTaskHistory({ ...historyItem, customTitle })
+		await this.postStateToWebview()
 	}
 
 	async toggleTaskFavorite(taskId: string, isFavorited: boolean): Promise<void> {

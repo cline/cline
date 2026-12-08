@@ -841,6 +841,53 @@ describe("cancelling a provisioning cloud task", () => {
 	})
 })
 
+describe("custom task titles", () => {
+	it("persists a trimmed title and refreshes webview state", async () => {
+		const historyItem = { id: "task-1", task: "Original prompt" }
+		const taskHistory = {
+			findHistoryItem: vi.fn().mockResolvedValue(historyItem),
+			updateTaskHistory: vi.fn().mockResolvedValue([]),
+		}
+		const controller = { taskHistory, postStateToWebview: vi.fn().mockResolvedValue(undefined) }
+
+		await SdkController.prototype.updateTaskTitle.call(controller as never, "task-1", "  Release checks  ")
+
+		expect(taskHistory.updateTaskHistory).toHaveBeenCalledWith({
+			...historyItem,
+			customTitle: "Release checks",
+		})
+		expect(controller.postStateToWebview).toHaveBeenCalledOnce()
+	})
+
+	it("searches both custom titles and original prompts", async () => {
+		const history = [
+			{
+				sessionId: "task-1",
+				prompt: "Original prompt",
+				startedAt: new Date(1_000_000).toISOString(),
+				updatedAt: new Date(1_000_000).toISOString(),
+				metadata: { title: "Original prompt", customTitle: "Release checks" },
+			},
+		]
+		const controller = {
+			task: undefined,
+			taskHistory: { listHistory: vi.fn(async () => history) },
+			cloud: { getCurrentTaskInfo: () => undefined },
+			getWorkspaceRoot: async () => "/workspace",
+		}
+
+		for (const searchQuery of ["release checks", "original prompt"]) {
+			const page = await SdkController.prototype.getTaskHistory.call(
+				controller as never,
+				GetTaskHistoryRequest.create({ searchQuery }),
+			)
+			expect(page.tasks).toHaveLength(1)
+			expect(page.tasks[0].customTitle).toBe("Release checks")
+			expect(page.tasks[0].task).toBe("Original prompt")
+		}
+	})
+})
+
 describe("getTaskHistory with Cloud Only", () => {
 	function record(sessionId: string, updatedAt: number, executionTarget?: "cloud") {
 		return {

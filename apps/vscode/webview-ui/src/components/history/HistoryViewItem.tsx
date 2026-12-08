@@ -16,6 +16,7 @@ import {
 } from "lucide-react"
 import { memo, useCallback, useMemo, useState } from "react"
 import { CloudStatusPill } from "@/components/cloud/CloudStatusPill"
+import { EditableTaskTitle } from "@/components/common/EditableTaskTitle"
 import { Button } from "@/components/ui/button"
 import { useUsageCostVisibility } from "@/hooks/useUsageCostVisibility"
 import { cn } from "@/lib/utils"
@@ -28,6 +29,7 @@ type HistoryViewItemProps = {
 	selectedItems: string[]
 	pendingFavoriteToggles: Record<string, boolean>
 	handleDeleteHistoryItem: (id: string) => void
+	handleTaskTitleUpdate: (taskId: string, title: string) => void
 	toggleFavorite: (id: string, isCurrentlyFavorited: boolean) => void
 	handleHistorySelect: (itemId: string, checked: boolean) => void
 }
@@ -36,6 +38,7 @@ const HistoryViewItem = ({
 	item,
 	pendingFavoriteToggles,
 	handleDeleteHistoryItem,
+	handleTaskTitleUpdate,
 	toggleFavorite,
 	handleHistorySelect,
 	selectedItems,
@@ -102,9 +105,16 @@ const HistoryViewItem = ({
 					handleShowTaskWithId(item.id)
 				}}>
 				<div className="flex items-center gap-2">
-					<div className="line-clamp-1 overflow-hidden break-words whitespace-pre-wrap flex-1 min-w-0">
-						<span className="ph-no-capture">{item.task}</span>
-					</div>
+					<EditableTaskTitle
+						buttonClassName="opacity-0 group-hover:opacity-100 transition-opacity"
+						canRename={!isCloud}
+						className="line-clamp-1 overflow-hidden break-words whitespace-pre-wrap flex-1 min-w-0"
+						customTitle={item.customTitle}
+						onSaved={(title) => handleTaskTitleUpdate(item.id, title)}
+						task={item.task}
+						taskId={item.id}
+						textClassName="ph-no-capture"
+					/>
 					{item.isLegacy && (
 						<span className="text-xs uppercase rounded px-1.5 py-0.5 bg-accent/20 text-description flex-shrink-0">
 							Legacy
