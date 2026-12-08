@@ -1,0 +1,48 @@
+{
+  "$schema": "https://0xcopy.github.io/models-metadata/schemas/facts.v0.json",
+  "layer": "provider",
+  "as_of": "2026-12-02",
+  "scope": {
+    "provider": "openrouter",
+    "model": "anthropic/claude-sonnet-5.5"
+  },
+  "limit": {
+    "context": 1000000,
+    "output": 128000,
+    "source": "https://openrouter.ai/api/v1/models",
+    "basis": "published"
+  },
+  "access": {
+    "credentials_required": true,
+    "auth": ["apiKey"],
+    "basis": "reported",
+    "note": "Captured per provider route: an OpenRouter key must resolve before the route is pinned. A keyless pin surfaces only at the next rebuild as a generic provider-configuration error."
+  },
+  "pricing": {
+    "billing": "metered",
+    "currency": "USD",
+    "tokens": {
+      "per": 1,
+      "input": 2e-06,
+      "output": 1e-05,
+      "cache_read": 1e-07,
+      "cache_write": {
+        "PT5M": 2.5e-06,
+        "PT1H": 4e-06
+      }
+    },
+    "calls": {
+      "web_search": 0.01
+    },
+    "source": "https://openrouter.ai/api/v1/models",
+    "basis": "published",
+    "note": "Catalog fields prompt, completion, input_cache_read, input_cache_write, input_cache_write_1h, carried in the catalog's per-token unit. input_cache_write is read as the 5-minute write because the 1-hour write is listed separately."
+  },
+  "routing": {
+    "aggregator": true,
+    "upstream_field": "/provider",
+    "source": "https://openrouter.ai/docs/api/reference/overview",
+    "basis": "published",
+    "note": "A response names the upstream that served it, and echoes service_tier."
+  }
+}
