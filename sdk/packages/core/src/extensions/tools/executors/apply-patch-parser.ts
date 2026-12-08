@@ -309,34 +309,20 @@ export class PatchParser {
 	}
 }
 
+const MAX_FUZZY_CONTEXT_LENGTH = 5000;
+
 function calculateSimilarity(str1: string, str2: string): number {
 	const longer = str1.length > str2.length ? str1 : str2;
 	const shorter = str1.length > str2.length ? str2 : str1;
 	if (longer.length === 0) {
 		return 1;
 	}
-
-	const MAX_LENGTH = 5000;
-	let longerToCompare = longer;
-	let shorterToCompare = shorter;
-	let wasTruncated = false;
-
-	if (longerToCompare.length > MAX_LENGTH) {
-		wasTruncated = true;
-		longerToCompare = longerToCompare.slice(0, MAX_LENGTH);
-		shorterToCompare = shorterToCompare.slice(0, MAX_LENGTH);
+	// Exact and whitespace-normalized matches are still checked by findContext.
+	// Do not guess from a prefix when the full fuzzy comparison is too costly.
+	if (longer.length > MAX_FUZZY_CONTEXT_LENGTH) {
+		return 0;
 	}
-
-	const editDistance = levenshteinDistance(shorterToCompare, longerToCompare);
-
-	if (wasTruncated) {
-		const tailLonger = longer.length - MAX_LENGTH;
-		const tailShorter = Math.max(0, shorter.length - MAX_LENGTH);
-		const tailDiff = Math.abs(tailLonger - tailShorter);
-		const totalEstimatedEdits = editDistance + tailDiff;
-		return Math.max(0, (longer.length - totalEstimatedEdits) / longer.length);
-	}
-
+	const editDistance = levenshteinDistance(shorter, longer);
 	return (longer.length - editDistance) / longer.length;
 }
 
@@ -353,13 +339,11 @@ function levenshteinDistance(str1: string, str2: string): number {
 		currRow[0] = i;
 		for (let j = 1; j <= str1.length; j++) {
 			if (str2[i - 1] === str1[j - 1]) {
-				currRow[j] = prevRow[j - 1];
+				currRow[j] = prevRow[j - 1] ?? 0;
 			} else {
-				currRow[j] = 1 + Math.min(
-					prevRow[j - 1], // substitution
-					prevRow[j],     // deletion
-					currRow[j - 1]  // insertion
-				);
+				currRow[j] =
+					1 +
+					Math.min(prevRow[j - 1] ?? 0, prevRow[j] ?? 0, currRow[j - 1] ?? 0);
 			}
 		}
 		const temp = prevRow;
@@ -367,7 +351,7 @@ function levenshteinDistance(str1: string, str2: string): number {
 		currRow = temp;
 	}
 
-	return prevRow[str1.length];
+	return prevRow[str1.length] ?? 0;
 }
 
 function findContext(
