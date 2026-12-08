@@ -63,8 +63,9 @@ export function createBedrockCachePointProviderOptions() {
  * after that message's content, caching the prefix (tools, system, and
  * history) up to it.
  *
- * Tool results are `role: "tool"`, so marking only user messages would leave
- * every step of a turn cached no further than the person's message. The
+ * Tool-result messages count as user messages here: Converse carries them in
+ * the user turn, and a tool loop adds no other user message, so skipping them
+ * would leave the checkpoint on the original prompt for the whole loop. The
  * newest mark writes at the end of the request; the one before it sits where
  * the previous request wrote, so the read holds even when a step with many
  * parallel tool calls adds more than Bedrock's ~20-block lookback.

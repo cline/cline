@@ -40,6 +40,7 @@ import {
 	formatUserCommandBlock,
 	type SessionPluginIssue,
 } from "@cline/shared";
+import { isWorkspaceTrusted } from "@cline/shared/storage";
 import {
 	deleteMaterializedAttachments,
 	discardAllTrackedAttachments,
@@ -1012,6 +1013,27 @@ function getSessionManager(
 		.sessionManager;
 }
 
+/**
+ * The webview shows the trust prompt, but only in the chat pane. This keeps a
+ * session from starting in an untrusted local folder from anywhere else.
+ */
+function assertWorkspaceTrusted(
+	binding: Pick<SessionRuntimeBinding, "kind">,
+	config: JsonRecord,
+): void {
+	if (binding.kind !== "local") return;
+	for (const value of [
+		config.cwd,
+		config.workspaceRoot,
+		config.workspace_root,
+	]) {
+		const workspacePath = typeof value === "string" ? value.trim() : "";
+		if (workspacePath && !isWorkspaceTrusted(workspacePath)) {
+			throw new Error(`Workspace is not trusted: ${workspacePath}`);
+		}
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Chat session action handlers
 // ---------------------------------------------------------------------------
@@ -1027,6 +1049,7 @@ async function handleStart(
 		readEnvironmentId(request.config),
 	);
 	const manager = binding.sessionManager;
+	assertWorkspaceTrusted(binding, request.config);
 	const config =
 		binding.kind === "ssh"
 			? await withRemoteProviderCredentials(request.config)
@@ -2230,6 +2253,7 @@ async function handleForkUnlocked(
 			request.config?.cwd ||
 			"",
 	};
+	assertWorkspaceTrusted(binding, baseForkConfig);
 	const forkConfig =
 		binding.kind === "ssh"
 			? await withRemoteProviderCredentials(baseForkConfig)
@@ -2412,6 +2436,7 @@ async function handleRestoreCheckpoint(
 		sourceSessionId,
 		readEnvironmentId(requestedConfig),
 	);
+	assertWorkspaceTrusted(binding, requestedConfig);
 	const manager = binding.sessionManager;
 	const config =
 		binding.kind === "ssh"

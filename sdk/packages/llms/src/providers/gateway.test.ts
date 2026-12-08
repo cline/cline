@@ -5497,7 +5497,7 @@ describe("sdk-gateway", () => {
 						cache_control: { type: "ephemeral" },
 					}),
 					anthropic: expect.not.objectContaining({
-						cache_control: { type: "ephemeral" },
+						cacheControl: { type: "ephemeral" },
 					}),
 				}),
 			}),

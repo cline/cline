@@ -38,6 +38,7 @@ import {
 	enableCloudHandoffGates,
 	localRuntimeContext,
 	localSessionManager,
+	useIsolatedTrustList,
 } from "./session-test-helpers";
 import type { SidecarContext } from "./types";
 
@@ -265,6 +266,8 @@ describe("plugin UI slot catalog", () => {
 	const desktopCatalog = { uiSlots: ["composer.suggestions"] };
 	let dataDir: string;
 	let originalDataDir: string | undefined;
+
+	useIsolatedTrustList([workspaceRoot]);
 
 	beforeEach(() => {
 		originalDataDir = process.env.CLINE_SESSION_DATA_DIR;
@@ -633,6 +636,54 @@ describe("pathless session starts", () => {
 	});
 });
 
+describe("untrusted workspace starts", () => {
+	useIsolatedTrustList();
+
+	it("refuses to start a local session in an untrusted folder", async () => {
+		const start = vi.fn();
+		const ctx = {
+			liveSessions: new Map(),
+			...localRuntimeContext({ start }),
+		} as unknown as SidecarContext;
+		for (const workspace of [
+			{ cwd: "/untrusted/project" },
+			{ cwd: "", workspaceRoot: "/untrusted/project" },
+		]) {
+			await expect(
+				handleChatSessionCommand(ctx, {
+					action: "start",
+					config: { provider: "cline", model: "m", ...workspace },
+				}),
+			).rejects.toThrow("Workspace is not trusted: /untrusted/project");
+		}
+		expect(start).not.toHaveBeenCalled();
+	});
+
+	it("refuses to fork a session saved in an untrusted folder", async () => {
+		const sessionId = "untrusted-source-session";
+		const start = vi.fn();
+		const ctx = {
+			liveSessions: new Map([
+				[
+					sessionId,
+					{ config: {}, messages: [{ role: "user", content: "hi" }] },
+				],
+			]),
+			...localRuntimeContext(
+				{
+					get: vi.fn(async () => ({ sessionId, cwd: "/untrusted/project" })),
+					start,
+				},
+				{ sessionIds: [sessionId] },
+			),
+		} as unknown as SidecarContext;
+		await expect(
+			handleChatSessionCommand(ctx, { action: "fork", sessionId }),
+		).rejects.toThrow("Workspace is not trusted: /untrusted/project");
+		expect(start).not.toHaveBeenCalled();
+	});
+});
+
 describe("environment-bound session attach", () => {
 	it("does not fall through to another host when the requested environment lacks the session", async () => {
 		const sessionId = "same-session-id";
@@ -746,6 +797,8 @@ describe("environment-bound session attach", () => {
 });
 
 describe("session forks", () => {
+	useIsolatedTrustList(["/workspace/project"]);
+
 	it("restores the selected workspace checkpoint before forking for message editing", async () => {
 		const sourceSessionId = `source-fork-${Date.now()}`;
 		const sourceMessages = [
@@ -3523,11 +3576,12 @@ Follow the desktop send workflow instructions.`,
 			prompt: "/desktop-send-skill write the docs",
 		});
 
+		const skillDir = join(workspace, ".cline", "skills", "desktop-send-skill");
 		// The yolo preset has no skills tool, so textual expansion is the only
 		// way the instructions reach the model.
 		expect(send).toHaveBeenCalledWith(
 			expect.objectContaining({
-				prompt: "Follow the desktop send skill instructions. write the docs",
+				prompt: `<skill-root>${skillDir}</skill-root>\nFollow the desktop send skill instructions. write the docs`,
 			}),
 		);
 	});
@@ -4366,7 +4420,6 @@ describe("mistake-limit prompt", () => {
 			config: {
 				provider: "cline",
 				model: "anthropic/claude-sonnet-4.6",
-				cwd: "/tmp/ws",
 			},
 		});
 		expect(start).toHaveBeenCalledTimes(1);
