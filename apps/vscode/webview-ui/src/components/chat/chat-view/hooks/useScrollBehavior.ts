@@ -347,7 +347,8 @@ export function useScrollBehavior(
 		if (event.type === "touchmove" || SCROLL_UP_KEYS.includes(key)) {
 			lastScrollUpInputRef.current = Date.now()
 		} else if (key === "End" && scrollContainerRef.current?.contains(target as Node)) {
-			// The browser's scroll to the end lands short of the bottom while content streams in
+			// The browser's scroll to the end lands short of the bottom while content streams in,
+			// so Virtuoso never reports reaching it. Re-pin here instead.
 			disableAutoScrollRef.current = false
 		}
 	}, [])
