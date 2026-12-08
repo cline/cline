@@ -164,6 +164,7 @@ export async function activateProvider(
 	manager: ProviderSettingsManager,
 	providerId: string,
 	onModelChange: () => Promise<void>,
+	modelId?: string,
 ): Promise<void> {
 	await refreshProviderModelsFromSource(manager, providerId).catch(() => {});
 	const settings = manager.getProviderSettings(providerId);
@@ -190,10 +191,10 @@ export async function activateProvider(
 	);
 	config.knownModels = resolved?.knownModels;
 	const modelIds = Object.keys(resolved?.knownModels ?? {});
-	if (settings?.model) {
-		config.modelId = settings.model;
-	} else if (modelIds[0]) {
-		config.modelId = modelIds[0];
+	// The refresh above resets the saved model to the catalog's default.
+	const selectedModelId = modelId ?? settings?.model ?? modelIds[0];
+	if (selectedModelId) {
+		config.modelId = selectedModelId;
 	}
 
 	await onModelChange();
