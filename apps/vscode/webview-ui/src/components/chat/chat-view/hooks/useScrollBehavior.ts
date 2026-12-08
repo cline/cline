@@ -8,6 +8,9 @@ import { ScrollBehavior } from "../types/chatTypes"
 // Height of the sticky user message header (padding + content)
 const STICKY_HEADER_HEIGHT = 32
 
+// Matches Virtuoso's atBottomThreshold in MessagesArea
+const AT_BOTTOM_THRESHOLD = 10
+
 /**
  * Custom hook for managing scroll behavior
  * Handles auto-scrolling, manual scrolling, and scroll-to-message functionality
@@ -329,6 +332,24 @@ export function useScrollBehavior(
 		}
 	}, [])
 	useEvent("wheel", handleWheel, window, { passive: true }) // passive improves scrolling performance
+
+	// Wheel-up is only one way to scroll back. Keyboard, scrollbar drag and touch emit no wheel event,
+	// so also treat any upward move of the list that leaves the bottom as the user reading earlier
+	// output. Our own scrolls only move down, and content shrinking at the bottom stays at the bottom.
+	const lastScrollRef = useRef<{ target: EventTarget | null; top: number }>({ target: null, top: 0 })
+	const handleScroll = useCallback((event: Event) => {
+		const scroller = event.target as HTMLElement
+		if (!scroller.matches?.('[data-virtuoso-scroller="true"]') || !scrollContainerRef.current?.contains(scroller)) {
+			return
+		}
+		const { scrollTop, scrollHeight, clientHeight } = scroller
+		const last = lastScrollRef.current
+		if (last.target === scroller && scrollTop < last.top && scrollHeight - scrollTop - clientHeight > AT_BOTTOM_THRESHOLD) {
+			disableAutoScrollRef.current = true
+		}
+		lastScrollRef.current = { target: scroller, top: scrollTop }
+	}, [])
+	useEvent("scroll", handleScroll, window, { capture: true, passive: true }) // scroll doesn't bubble, so capture
 
 	return {
 		virtuosoRef,

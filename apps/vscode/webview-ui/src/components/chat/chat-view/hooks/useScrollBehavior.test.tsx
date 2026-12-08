@@ -88,6 +88,36 @@ describe("useScrollBehavior", () => {
 		expect(scrollTo).not.toHaveBeenCalled()
 	})
 
+	it("disables auto-scroll when the list scrolls up away from the bottom without a wheel event", () => {
+		const { result } = renderHook(() => useScrollBehavior([], [], [], {}, vi.fn()))
+		const container = document.createElement("div")
+		const scroller = document.createElement("div")
+		scroller.dataset.virtuosoScroller = "true"
+		container.appendChild(scroller)
+		document.body.appendChild(container)
+		;(result.current.scrollContainerRef as MutableRefObject<HTMLDivElement | null>).current = container
+
+		const scroll = (scrollTop: number, scrollHeight: number) => {
+			Object.defineProperties(scroller, {
+				scrollTop: { value: scrollTop, configurable: true },
+				scrollHeight: { value: scrollHeight, configurable: true },
+				clientHeight: { value: 200, configurable: true },
+			})
+			scroller.dispatchEvent(new Event("scroll"))
+		}
+
+		// Pinned to the bottom, then the last row shrinks and the browser clamps scrollTop
+		scroll(800, 1000)
+		scroll(700, 900)
+		expect(result.current.disableAutoScrollRef.current).toBe(false)
+
+		// Keyboard, scrollbar drag or touch moves the list up
+		scroll(600, 900)
+		expect(result.current.disableAutoScrollRef.current).toBe(true)
+
+		container.remove()
+	})
+
 	it("disables auto-scroll when a user expands a row", () => {
 		const { result } = renderHook(() => useScrollBehavior([], [], [commandMessage as any], {}, vi.fn()))
 
