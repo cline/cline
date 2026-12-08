@@ -223,8 +223,9 @@ cline local --json
 
 | Key | Action |
 |-----|--------|
-| `↑` / `↓` | Select a model |
-| `Enter` | Use the model with Cline. Downloads it first if needed, saves it as your provider and model with the right context window, and loads it |
+| `↑` / `↓` | Select a model. Moving up past the first model selects a runtime |
+| `←` / `→` | Change the context length a downloaded model is loaded with |
+| `Enter` | Use the model with Cline. Downloads it first if needed, saves it as your provider and model with the context length shown, and loads it. On a runtime, shows that runtime's models |
 | `P` | Download the model without switching to it |
 | `C` | Cancel the download (Ollama only) |
 | `L` | Load the model into memory, or unload it |

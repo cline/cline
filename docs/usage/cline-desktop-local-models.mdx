@@ -23,8 +23,9 @@ The page shows:
 - **Run models with**: whether Cline manages models through Ollama or LM Studio, and whether each one is running.
 - **Setup**: if the runtime you picked isn't installed or running, the page walks you through setting it up.
 - **Loaded in memory**: models that are using memory right now, and how much.
-- **Recommended models**: models picked for agentic coding with Cline, each labeled with how well it fits your machine. The best fit gets a **Recommended for you** badge.
-- **Downloaded models**: every model on your disk, how much space each takes, and how much space is left.
+- **Downloaded models**: every model on your disk, how much space each takes, and how much space is left. This is where you load a model or use it with Cline.
+- **Recommended models**: models picked for agentic coding with Cline that you haven't downloaded yet, each labeled with how well it fits your machine. The best fit gets a **Recommended for you** badge.
+- **Download another model**: download any other model by name or Hugging Face link.
 
 ## Choose Ollama or LM Studio
 
@@ -91,12 +92,14 @@ The download keeps going if you leave settings or start a session. Reopen the Lo
 
 If a model is bigger than the free space on your disk, its **Download** button is turned off and the page shows how much space is free.
 
+To download a model that isn't recommended, type its name under **Download another model**, or paste a link to its Hugging Face page. Once downloaded, it appears under **Downloaded models**.
+
 ## Use a model with Cline
 
 Click **Use with Cline** on a downloaded model. Cline will:
 
 1. Switch the chat to the **Ollama** or **LM Studio** provider and the model you picked. New sessions use it too.
-2. Save the model's recommended context window to that provider's settings.
+2. Save the context length shown on the model's **Context length** slider to that provider's settings. The slider starts at the recommended length, and larger lengths use more memory.
 3. Load the model into memory, so your first message doesn't wait for it to load.
 
 The model then shows an **In use** badge. You can switch back to another provider or model from the pickers below the message box at any time.
