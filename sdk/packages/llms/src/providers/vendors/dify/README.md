@@ -34,6 +34,8 @@ install.
   declared it but dropped it, so `@cline/llms` passing `config.fetch` (proxy
   and sticky-session wrappers) had no effect and Dify always used the global
   `fetch`. `wire.test.ts` covers this.
+- `stream-parser.ts`, `dify-chat-language-model.ts`: attachment uploads use
+  that `fetch` too. Upstream always uploaded through the global `fetch`.
 
 Behaviour is otherwise unchanged. Upstream's model and stream-parser tests are
 copied alongside and pass unmodified apart from the fixture change above.

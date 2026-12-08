@@ -686,6 +686,7 @@ export class DifyChatLanguageModel implements LanguageModelV2 {
 			this.config.baseURL,
 			this.config.headers,
 			this.logger,
+			this.config.fetch,
 		);
 
 		// System Prompt

@@ -24,6 +24,9 @@ describe("dify provider through createDifyProviderModule", () => {
 		const requests: Array<{ url: string; init?: RequestInit }> = [];
 		const fetchStub = (async (input, init) => {
 			requests.push({ url: String(input), init });
+			if (String(input).endsWith("/files/upload")) {
+				return Response.json({ id: "file-1" });
+			}
 			return new Response(
 				events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
 				{ headers: { "content-type": "text/event-stream" } },
@@ -40,17 +43,34 @@ describe("dify provider through createDifyProviderModule", () => {
 			model: module.operations.language("dify-app") as Parameters<
 				typeof streamText
 			>[0]["model"],
-			prompt: "Say hello.",
+			messages: [
+				{
+					role: "user",
+					content: [
+						{ type: "text", text: "Say hello." },
+						{ type: "file", data: "aGk=", mediaType: "image/png" },
+					],
+				},
+			],
 		});
 
 		expect(await result.text).toBe("Hello");
 		expect((await result.totalUsage).outputTokens).toBe(2);
-		expect(requests).toHaveLength(1);
-		expect(requests[0]?.url).toBe("https://dify.example/v1/chat-messages");
-		const headers = new Headers(requests[0]?.init?.headers);
+		expect(requests.map((request) => request.url)).toEqual([
+			"https://dify.example/v1/files/upload",
+			"https://dify.example/v1/chat-messages",
+		]);
+		const headers = new Headers(requests[1]?.init?.headers);
 		expect(headers.get("authorization")).toBe("Bearer test-key");
-		const body = JSON.parse(String(requests[0]?.init?.body));
+		const body = JSON.parse(String(requests[1]?.init?.body));
 		expect(body.response_mode).toBe("streaming");
 		expect(body.query).toContain("Say hello.");
+		expect(body.files).toEqual([
+			{
+				type: "image",
+				transfer_method: "local_file",
+				upload_file_id: "file-1",
+			},
+		]);
 	});
 });

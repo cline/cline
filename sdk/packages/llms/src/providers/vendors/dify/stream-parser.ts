@@ -346,6 +346,7 @@ export async function uploadFileToDify(
 	baseURL: string,
 	headers: () => Record<string, string>,
 	logger?: Logger,
+	fetchImpl: typeof fetch = fetch,
 ): Promise<string | undefined> {
 	try {
 		let blob: Blob;
@@ -360,7 +361,7 @@ export async function uploadFileToDify(
 		form.append("user", user);
 
 		const { "content-type": _, "Content-Type": __, ...authHeaders } = headers();
-		const res = await fetch(`${baseURL}/files/upload`, {
+		const res = await fetchImpl(`${baseURL}/files/upload`, {
 			method: "POST",
 			headers: { ...authHeaders },
 			body: form,
@@ -390,6 +391,7 @@ export async function extractFileAttachments(
 	baseURL: string,
 	headers: () => Record<string, string>,
 	logger?: Logger,
+	fetchImpl?: typeof fetch,
 ): Promise<DifyFileAttachment[]> {
 	const uploadPromises: Promise<DifyFileAttachment | undefined>[] = [];
 
@@ -420,6 +422,7 @@ export async function extractFileAttachments(
 					baseURL,
 					headers,
 					logger,
+					fetchImpl,
 				).then((uploadId): DifyFileAttachment | undefined => {
 					if (uploadId) {
 						return {
