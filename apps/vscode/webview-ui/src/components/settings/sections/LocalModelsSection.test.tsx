@@ -152,6 +152,39 @@ describe("LocalModelsSection", () => {
 		expect(mocks.commitModelSelection.mock.calls.map(([request]) => request.modelId)).toEqual([latestLoad, latestLoad])
 	})
 
+	it("loads and saves the context length picked for a model", async () => {
+		render(<LocalModelsSection renderSectionHeader={() => null} />)
+
+		// Options run 4K, 8K, ... up to the model's 256K limit; index 5 is 128K.
+		fireEvent.change(await screen.findByLabelText("Context length for qwen3.8:27b"), { target: { value: "5" } })
+		fireEvent.click(screen.getByRole("button", { name: "Use with Cline" }))
+
+		await waitFor(() => expect(mocks.commitModelSelection).toHaveBeenCalled())
+		expect(mocks.updateLocalModel).toHaveBeenCalledWith(
+			expect.objectContaining({ action: LocalModelAction.LOAD_LOCAL_MODEL, contextWindow: 131072 }),
+		)
+		expect(mocks.writeProviderConfig).toHaveBeenCalledWith(
+			expect.objectContaining({ patch: expect.objectContaining({ contextWindow: 131072 }) }),
+		)
+	})
+
+	it("downloads a model from a pasted Hugging Face link", async () => {
+		render(<LocalModelsSection renderSectionHeader={() => null} />)
+
+		fireEvent.change(await screen.findByLabelText("Model name or Hugging Face link"), {
+			target: { value: "https://huggingface.co/lmstudio-community/Qwen3-0.6B-GGUF" },
+		})
+		fireEvent.click(screen.getByRole("button", { name: "Download" }))
+
+		expect(mocks.updateLocalModel).toHaveBeenCalledWith(
+			expect.objectContaining({
+				action: LocalModelAction.PULL_LOCAL_MODEL,
+				model: "hf.co/lmstudio-community/Qwen3-0.6B-GGUF",
+			}),
+		)
+		expect(await screen.findByText("hf.co/lmstudio-community/Qwen3-0.6B-GGUF")).toBeTruthy()
+	})
+
 	it("starts a download and shows its progress", async () => {
 		render(<LocalModelsSection renderSectionHeader={() => null} />)
 

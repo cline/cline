@@ -3,6 +3,8 @@ import {
 	describeLocalHardware,
 	describeMemoryBudget,
 	formatContext,
+	getLocalContextWindowOptions,
+	getLocalModelPageUrl,
 	isLocalRuntime,
 	LOCAL_MODEL_CATALOG,
 	LOCAL_RUNTIMES,
@@ -12,6 +14,7 @@ import {
 	type LocalModelsStatus,
 	type LocalRuntime,
 	normalizeLocalModelName,
+	toLocalModelDownloadName,
 } from "@cline/shared/browser"
 import { EmptyRequest, StringRequest } from "@shared/proto/cline/common"
 import {
@@ -23,15 +26,20 @@ import {
 	WriteProviderConfigRequest,
 } from "@shared/proto/cline/models"
 import { VSCodeLink } from "@vscode/webview-ui-toolkit/react"
-import { Check, Download, Laptop, RefreshCw, X } from "lucide-react"
+import { Check, ChevronDown, ChevronRight, Download, Laptop, RefreshCw, X } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
 import { useExtensionState } from "@/context/ExtensionStateContext"
+import { useProviderConfig } from "@/hooks/useProviderConfig"
 import { cn } from "@/lib/utils"
 import { ModelsServiceClient } from "@/services/grpc-client"
+import { ApiKeyField } from "../common/ApiKeyField"
+import { BaseUrlField } from "../common/BaseUrlField"
 import Section from "../Section"
 import { getModeSpecificFields } from "../utils/providerUtils"
+import { useProviderApiKeyField } from "../utils/useProviderApiKeyField"
 
 type Busy = "using" | "loading" | "unloading" | "deleting" | "starting"
 
@@ -56,6 +64,44 @@ function Chip({ children, className }: { children: ReactNode; className?: string
 	)
 }
 
+/** The runtime provider's own server address and key, the same ones API Configuration edits. */
+function ServerSettings({ runtime, onSaved }: { runtime: LocalRuntime; onSaved: () => void }) {
+	const { config, write } = useProviderConfig(runtime)
+	const name = LOCAL_RUNTIMES[runtime].name
+	const save = useCallback(
+		async (patch: { baseUrl?: string; apiKey?: string }) => {
+			await write(patch)
+			onSaved()
+		},
+		[write, onSaved],
+	)
+	const { savedApiKeyMask, handleApiKeyChange } = useProviderApiKeyField({
+		apiKeyLength: config?.apiKeyLength,
+		providerName: name,
+		write: save,
+	})
+	return (
+		<div className={cn(CARD, "flex flex-col gap-2 px-3 py-2.5")}>
+			<BaseUrlField
+				initialValue={config?.baseUrl}
+				label={`Use ${name} on another address`}
+				onChange={(baseUrl) =>
+					void save({ baseUrl }).catch((error) => console.error(`Failed to update ${name} server URL:`, error))
+				}
+				onClear={() => save({ baseUrl: "" })}
+				placeholder={`Default: ${LOCAL_RUNTIMES[runtime].defaultBaseUrl}`}
+			/>
+			<ApiKeyField
+				helpText="Only needed if the server requires a key. Stored locally."
+				initialValue={savedApiKeyMask}
+				onChange={handleApiKeyChange}
+				placeholder="Enter API key (optional)..."
+				providerName={name}
+			/>
+		</div>
+	)
+}
+
 interface LocalModelsSectionProps {
 	renderSectionHeader: (tabId: string) => JSX.Element | null
 }
@@ -73,6 +119,18 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 	const [busy, setBusy] = useState<Record<string, Busy>>({})
 	const [error, setError] = useState<string>()
 	const [confirmingDelete, setConfirmingDelete] = useState<string>()
+	const errorRef = useRef<HTMLDivElement>(null)
+	// An error can come from a control further down the list than the message.
+	useEffect(() => {
+		if (error) {
+			errorRef.current?.scrollIntoView?.({ block: "nearest" })
+		}
+	}, [error])
+	const [showServerSettings, setShowServerSettings] = useState(false)
+	const [customModel, setCustomModel] = useState("")
+	/** Context lengths picked here, by model, until they are applied. */
+	const [contextChoices, setContextChoices] = useState<Record<string, number>>({})
+	const contextFor = (row: LocalModelRow) => contextChoices[row.model] ?? row.contextWindow
 	/** Loading takes a while, so only the latest switch takes effect. */
 	const switchAttemptRef = useRef(0)
 
@@ -158,21 +216,21 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 	const switchToModel = (row: LocalModelRow) =>
 		run(row.model, "using", async () => {
 			const attempt = ++switchAttemptRef.current
+			const contextWindow = contextFor(row)
 			// Loading first means a model that can't run here is never switched to.
-			await update(LocalModelAction.LOAD_LOCAL_MODEL, row.model, row.contextWindow)
+			await update(LocalModelAction.LOAD_LOCAL_MODEL, row.model, contextWindow)
 			if (attempt !== switchAttemptRef.current) {
 				return
 			}
 			await ModelsServiceClient.writeProviderConfig(
 				WriteProviderConfigRequest.create({
 					providerId: shownRuntime,
-					patch: WriteProviderConfigPatch.create({ contextWindow: row.contextWindow }),
+					patch: WriteProviderConfigPatch.create({ contextWindow }),
 				}),
 			)
 			// Ollama reads its context window from the provider config written above. LM Studio has no such
 			// setting, so its window goes with the selection, replacing any overrides saved for that model.
-			const overrides =
-				shownRuntime === "lmstudio" ? ModelOverrides.create({ contextWindow: row.contextWindow }) : undefined
+			const overrides = shownRuntime === "lmstudio" ? ModelOverrides.create({ contextWindow }) : undefined
 			// A commit only sets its own mode's provider, and Plan and Act share one unless set separately.
 			for (const targetMode of planActSeparateModelsSetting ? [mode] : (["plan", "act"] as const)) {
 				await ModelsServiceClient.commitModelSelection(
@@ -186,14 +244,14 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 			}
 		})
 
-	const download = (row: LocalModelRow) => {
+	const download = (model: string) => {
 		setError(undefined)
 		setPulls((prev) => ({
 			...prev,
-			[row.model]: { runtime: shownRuntime, model: row.model, status: "starting", completed: 0, total: 0 },
+			[model]: { runtime: shownRuntime, model, status: "starting", completed: 0, total: 0 },
 		}))
-		update(LocalModelAction.PULL_LOCAL_MODEL, row.model).catch((pullError) => {
-			setPulls(({ [row.model]: _, ...rest }) => rest)
+		update(LocalModelAction.PULL_LOCAL_MODEL, model).catch((pullError) => {
+			setPulls(({ [model]: _, ...rest }) => rest)
 			setError(pullError instanceof Error ? pullError.message : String(pullError))
 		})
 	}
@@ -210,13 +268,39 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 		void refresh()
 	}
 
+	const renderPullProgress = (pull: LocalModelPullProgress) => {
+		const percent = pull.total > 0 ? (pull.completed / pull.total) * 100 : 0
+		return (
+			<div className="flex flex-col gap-1">
+				<Progress aria-label={`Downloading ${pull.model}`} className="h-1" value={percent} />
+				<div className="flex justify-between gap-2 text-xs text-description">
+					<span className="truncate">{pull.total > 0 ? `Downloading ${Math.floor(percent)}%` : pull.status}</span>
+				</div>
+			</div>
+		)
+	}
+
+	const renderCancel = (pull: LocalModelPullProgress) =>
+		LOCAL_RUNTIMES[shownRuntime].canCancelDownloads ? (
+			<Button
+				className={QUIET_BUTTON}
+				onClick={() => void update(LocalModelAction.CANCEL_LOCAL_MODEL_PULL, pull.model)}
+				size="sm"
+				type="button"
+				variant="ghost">
+				<X />
+				Cancel
+			</Button>
+		) : null
+
 	const renderRow = (row: LocalModelRow) => {
 		const entry = LOCAL_MODEL_CATALOG.find(
 			(candidate) => normalizeLocalModelName(shownRuntime, candidate.ids[shownRuntime]) === row.model,
 		)
 		const pull = pulls[row.model]
 		const action = busy[row.model]
-		const percent = pull && pull.total > 0 ? (pull.completed / pull.total) * 100 : 0
+		const contextOptions = getLocalContextWindowOptions(row.maxContextWindow)
+		const contextWindow = contextFor(row)
 		const notEnoughDisk = !!status?.disk && row.downloadBytes > status.disk.freeBytes
 		return (
 			<div
@@ -247,21 +331,43 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 						.filter(Boolean)
 						.join(" · ")}
 					{row.fit ? <span className={FIT_LABELS[row.fit].className}> · {FIT_LABELS[row.fit].text}</span> : null}
+					{entry ? (
+						<>
+							{" · "}
+							<VSCodeLink className="inline" href={getLocalModelPageUrl(shownRuntime, entry.ids[shownRuntime])}>
+								Model page
+							</VSCodeLink>
+						</>
+					) : null}
 				</div>
-				{pull ? (
-					<div className="flex flex-col gap-1">
-						<Progress aria-label={`Downloading ${row.model}`} className="h-1" value={percent} />
-						<div className="flex justify-between gap-2 text-xs text-description">
-							<span className="truncate">
-								{pull.total > 0 ? `Downloading ${Math.floor(percent)}%` : pull.status}
-							</span>
-						</div>
-					</div>
+				{row.installed ? (
+					<label className="flex items-center gap-2 text-xs text-description">
+						<span className="shrink-0">Context length</span>
+						<input
+							aria-label={`Context length for ${row.model}`}
+							className="min-w-0 max-w-44 flex-1 accent-[var(--vscode-button-background)]"
+							max={contextOptions.length - 1}
+							min={0}
+							onChange={(event) => {
+								const next = contextOptions[Number(event.target.value)]
+								setContextChoices((prev) => ({ ...prev, [row.model]: next }))
+							}}
+							step={1}
+							title="Larger context lengths use more memory"
+							type="range"
+							value={Math.max(
+								0,
+								contextOptions.findIndex((option) => option >= contextWindow),
+							)}
+						/>
+						<span className="shrink-0 text-foreground">{Math.round(contextWindow / 1024)}K</span>
+					</label>
 				) : null}
+				{pull ? renderPullProgress(pull) : null}
 				<div className="flex flex-wrap items-center gap-2">
-					{row.installed && !row.inUse ? (
+					{row.installed && (!row.inUse || contextWindow !== row.contextWindow) ? (
 						<Button disabled={!!action} onClick={() => void switchToModel(row)} size="sm" type="button">
-							{action === "using" ? "Switching…" : "Use with Cline"}
+							{action === "using" ? "Switching…" : row.inUse ? "Apply context length" : "Use with Cline"}
 						</Button>
 					) : null}
 					{row.installed ? (
@@ -272,7 +378,7 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 								void run(row.model, row.loaded ? "unloading" : "loading", () =>
 									row.loaded
 										? update(LocalModelAction.UNLOAD_LOCAL_MODEL, row.model)
-										: update(LocalModelAction.LOAD_LOCAL_MODEL, row.model, row.contextWindow),
+										: update(LocalModelAction.LOAD_LOCAL_MODEL, row.model, contextWindow),
 								)
 							}
 							size="sm"
@@ -313,7 +419,7 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 						<Button
 							className={row.fit === "too-large" ? QUIET_BUTTON : undefined}
 							disabled={!status?.reachable || notEnoughDisk}
-							onClick={() => download(row)}
+							onClick={() => download(row.model)}
 							size="sm"
 							type="button"
 							variant={row.fit === "too-large" ? "ghost" : "default"}>
@@ -324,17 +430,7 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 					{!row.installed && !pull && notEnoughDisk ? (
 						<span className="text-xs text-error">Not enough disk space</span>
 					) : null}
-					{pull && LOCAL_RUNTIMES[shownRuntime].canCancelDownloads ? (
-						<Button
-							className={QUIET_BUTTON}
-							onClick={() => void update(LocalModelAction.CANCEL_LOCAL_MODEL_PULL, row.model)}
-							size="sm"
-							type="button"
-							variant="ghost">
-							<X />
-							Cancel
-						</Button>
-					) : null}
+					{pull ? renderCancel(pull) : null}
 				</div>
 			</div>
 		)
@@ -342,6 +438,9 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 
 	const downloaded = rows.filter((row) => row.section === "downloaded")
 	const recommended = rows.filter((row) => row.section === "recommended")
+	// Downloads started by name aren't in either list until they finish.
+	const otherPulls = Object.values(pulls).filter((pull) => !rows.some((row) => row.model === pull.model))
+	const customModelName = toLocalModelDownloadName(shownRuntime, customModel)
 
 	return (
 		<div>
@@ -416,7 +515,19 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 							)
 						})}
 					</div>
+					<button
+						aria-expanded={showServerSettings}
+						className="mt-1.5 flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-xs text-description hover:text-foreground"
+						onClick={() => setShowServerSettings((shown) => !shown)}
+						type="button">
+						{showServerSettings ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+						Server: {status?.baseUrl || LOCAL_RUNTIMES[shownRuntime].defaultBaseUrl}
+					</button>
 				</div>
+
+				{showServerSettings ? (
+					<ServerSettings key={shownRuntime} onSaved={() => void refresh()} runtime={shownRuntime} />
+				) : null}
 
 				{status && !status.reachable ? (
 					<div className={cn(CARD, "flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm")}>
@@ -450,7 +561,7 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 				) : null}
 
 				{error ? (
-					<div className="break-words text-xs text-error" role="alert">
+					<div className="break-words text-xs text-error" ref={errorRef} role="alert">
 						{error}
 					</div>
 				) : null}
@@ -473,9 +584,43 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 					</div>
 				) : null}
 
-				<div className="text-xs text-description">
-					Models loaded here stay in memory until you unload them. Change the server URL under API Configuration.
-				</div>
+				{status?.reachable ? (
+					<div>
+						<div className="mb-1.5 text-xs font-medium uppercase tracking-wider text-foreground/80">
+							Download another model
+						</div>
+						<form
+							className="flex items-center gap-2"
+							onSubmit={(event) => {
+								event.preventDefault()
+								if (customModelName) {
+									download(customModelName)
+									setCustomModel("")
+								}
+							}}>
+							<Input
+								aria-label="Model name or Hugging Face link"
+								className="h-7 min-w-0 flex-1 px-2 py-1 text-sm"
+								onChange={(event) => setCustomModel(event.target.value)}
+								placeholder="Model name or Hugging Face link"
+								value={customModel}
+							/>
+							<Button disabled={!customModelName || !!pulls[customModelName]} size="sm" type="submit">
+								<Download />
+								Download
+							</Button>
+						</form>
+						{otherPulls.map((pull) => (
+							<div className="mt-2 flex flex-col gap-1.5" key={pull.model}>
+								<div className="truncate text-xs text-foreground">{pull.model}</div>
+								{renderPullProgress(pull)}
+								<div>{renderCancel(pull)}</div>
+							</div>
+						))}
+					</div>
+				) : null}
+
+				<div className="text-xs text-description">Models loaded here stay in memory until you unload them.</div>
 			</Section>
 		</div>
 	)
