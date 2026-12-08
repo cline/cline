@@ -99,12 +99,33 @@ describe("LocalModelsSection", () => {
 					providerId: "ollama",
 					mode,
 					modelId: "qwen3.8:27b",
-					overrides: expect.objectContaining({ contextWindow: 65536 }),
+					// Overrides replace whatever is saved for the model, and Ollama doesn't need one.
+					overrides: undefined,
 				}),
 			)
 		}
 		expect(mocks.updateLocalModel.mock.invocationCallOrder[0]).toBeLessThan(
 			mocks.commitModelSelection.mock.invocationCallOrder[0],
+		)
+	})
+
+	it("sends the context window with the selection for LM Studio", async () => {
+		mocks.getLocalModelsStatus.mockResolvedValue({
+			value: JSON.stringify({
+				...status,
+				runtime: "lmstudio",
+				runtimes: { ollama: { reachable: false, installed: false }, lmstudio: { reachable: true, installed: true } },
+			}),
+		})
+		render(<LocalModelsSection renderSectionHeader={() => null} />)
+
+		fireEvent.click(await screen.findByRole("button", { name: "Use with Cline" }))
+
+		await waitFor(() => expect(mocks.commitModelSelection).toHaveBeenCalledTimes(2))
+		const { contextWindow } = mocks.updateLocalModel.mock.calls[0][0]
+		expect(contextWindow).toBeGreaterThan(0)
+		expect(mocks.commitModelSelection).toHaveBeenCalledWith(
+			expect.objectContaining({ providerId: "lmstudio", overrides: expect.objectContaining({ contextWindow }) }),
 		)
 	})
 
