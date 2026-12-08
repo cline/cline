@@ -1,5 +1,6 @@
 import type { ProviderSettingsManager } from "@cline/core";
 import { useTerminalDimensions } from "@opentui/react";
+import { getPersistedProviderApiKey } from "../../../utils/provider-auth";
 import { useMouseTracker } from "../../components/tracked-robot";
 import { HOME_VIEW_MAX_WIDTH } from "../../types";
 import { LocalModelsView } from "../local-models/view";
@@ -41,7 +42,17 @@ export function OnboardingView(props: OnboardingViewProps) {
 		return (
 			<LocalModelsView
 				providerSettingsManager={state.providerSettingsManager}
-				onUse={props.onComplete}
+				onUse={(result) =>
+					props.onComplete({
+						...result,
+						apiKey: getPersistedProviderApiKey(
+							result.providerId,
+							state.providerSettingsManager.getProviderSettings(
+								result.providerId,
+							),
+						),
+					})
+				}
 				onExit={state.showMenu}
 			/>
 		);
