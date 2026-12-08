@@ -83,6 +83,8 @@ if (!buildOptions.skipSdkBuild) {
 }
 
 const binaries: Record<string, string> = {};
+// Every platform's bundle, for the notices at the root of the cline wrapper package.
+const allBundleInputs = new Set<string>();
 
 function findFreePort(): Promise<number> {
 	return new Promise((resolvePort, reject) => {
@@ -136,6 +138,8 @@ async function assertIgnoresLaunchDirectoryConfig(
 			USERPROFILE: home,
 			CLINE_DIR: join(home, ".cline"),
 			CLINE_DATA_DIR: join(home, "data"),
+			// The launch directory is a fresh folder nobody has trusted.
+			CLINE_TRUST_WORKSPACE: "1",
 		};
 		delete env.CLINE_MCP_SETTINGS_PATH;
 
@@ -178,6 +182,7 @@ for (const item of targets) {
 
 	try {
 		const { bundleInputs } = await compileCliBinary({ bunTarget, outfile });
+		for (const input of bundleInputs) allBundleInputs.add(input);
 		writeCliThirdPartyNotices({
 			product: "Cline CLI",
 			bundleInputs,
@@ -278,6 +283,12 @@ for (const item of targets) {
 	binaries[name] = version;
 	console.log(`  Built ${name}`);
 }
+
+writeCliThirdPartyNotices({
+	product: "Cline CLI",
+	bundleInputs: [...allBundleInputs],
+	outFile: join(cliDir, "dist/THIRD_PARTY_NOTICES.txt"),
+});
 
 console.log(`\nBuild complete. ${Object.keys(binaries).length} targets built.`);
 console.log("Packages:");

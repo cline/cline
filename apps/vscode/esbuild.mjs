@@ -126,12 +126,6 @@ if (process.env.OTEL_METRICS_EXPORTER) {
 if (process.env.OTEL_TRACES_EXPORTER) {
 	buildEnvVars["process.env.OTEL_TRACES_EXPORTER"] = JSON.stringify(process.env.OTEL_TRACES_EXPORTER)
 }
-if (process.env.CLINE_TRACE_SAMPLE_PERCENT) {
-	buildEnvVars["process.env.CLINE_TRACE_SAMPLE_PERCENT"] = JSON.stringify(process.env.CLINE_TRACE_SAMPLE_PERCENT)
-}
-if (process.env.CLINE_TRACE_RECORD_CONTENT) {
-	buildEnvVars["process.env.CLINE_TRACE_RECORD_CONTENT"] = JSON.stringify(process.env.CLINE_TRACE_RECORD_CONTENT)
-}
 if (process.env.OTEL_EXPORTER_OTLP_PROTOCOL) {
 	buildEnvVars["process.env.OTEL_EXPORTER_OTLP_PROTOCOL"] = JSON.stringify(process.env.OTEL_EXPORTER_OTLP_PROTOCOL)
 }
@@ -191,6 +185,20 @@ const thirdPartyNoticesPlugin = {
 	},
 }
 
+// The standalone notices also cover the runtime node_modules, which package-standalone.mjs installs after
+// this build; record what esbuild bundled for that step (see scripts/standalone-third-party-notices.ts).
+const recordStandaloneInputsPlugin = {
+	name: "record-standalone-inputs",
+	setup(build) {
+		build.onEnd((result) => {
+			if (result.errors.length > 0 || !result.metafile) return
+			const outFile = path.join(__dirname, destDir, ".third-party/cline-core-inputs.json")
+			fs.mkdirSync(path.dirname(outFile), { recursive: true })
+			fs.writeFileSync(outFile, JSON.stringify(Object.keys(result.metafile.inputs)))
+		})
+	},
+}
+
 // Extension-specific configuration
 const extensionConfig = {
 	...baseConfig,
@@ -204,6 +212,8 @@ const extensionConfig = {
 // Standalone-specific configuration
 const standaloneConfig = {
 	...baseConfig,
+	plugins: [aliasResolverPlugin, recordStandaloneInputsPlugin, esbuildProblemMatcherPlugin],
+	metafile: true,
 	entryPoints: ["src/standalone/cline-core.ts"],
 	outfile: `${destDir}/cline-core.js`,
 	// These modules need to load files from the module directory at runtime,

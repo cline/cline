@@ -365,6 +365,7 @@ Desktop-integrated approval mode is also supported via env wiring (`CLINE_TOOL_A
 - `AI_GATEWAY_API_KEY` - API key for Vercel AI Gateway (when using `-P vercel-ai-gateway`)
 - `V0_API_KEY` - API key for v0 (when using `-P v0`)
 - `CLINE_DATA_DIR` - Base data directory for sessions/settings/teams/hooks
+- `CLINE_TRUST_WORKSPACE` - Set to `1` to run in a folder that is not on the trusted list. Needed for non-interactive runs (CI, scripts) in such a folder, which are refused otherwise
 - `CLINE_SANDBOX` - Set to `1` to force sandbox mode
 - `CLINE_SANDBOX_DATA_DIR` - Override sandbox state directory
 - `CLINE_TEAM_DATA_DIR` - Override team persistence directory

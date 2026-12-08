@@ -783,6 +783,7 @@ export function createSkillsTool(
 		"When users reference a slash command, invoke it with this tool. " +
 		'Input: `skill` (required) and optional `args`. Example: `skill: "pdf"`, `skill: "commit", args: "-m \\"Fix bug\\""`, `skill: "review-pr", args: "123"`, `skill: "ms-office-suite:pdf"`. ' +
 		"When a skill matches the user's request, invoking this tool is a blocking requirement before any other response. " +
+		"Resolve paths referenced by the loaded skill relative to its <skill-root>. " +
 		"Never mention a skill without invoking this tool.";
 
 	const tool = createTool<SkillsInput, string>({
@@ -810,9 +811,13 @@ export function createSkillsTool(
 		get() {
 			const skills = executor.configuredSkills
 				?.filter((s) => !s.disabled)
-				.map((s) => (s.id.includes(":") ? s.id : s.name));
+				.map(({ id, name, description }) => {
+					const skillName = id.includes(":") ? id : name;
+					const summary = description?.replace(/\s+/g, " ").trim();
+					return summary ? `- ${skillName}: ${summary}` : `- ${skillName}`;
+				});
 			if (skills && skills.length > 0) {
-				return `${baseDescription} Available skills: ${skills.join(", ")}.`;
+				return `${baseDescription}\n\nAvailable skills:\n${skills.join("\n")}`;
 			}
 			return baseDescription;
 		},

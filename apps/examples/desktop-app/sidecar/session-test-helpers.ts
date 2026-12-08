@@ -1,7 +1,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { vi } from "vitest";
+import { trustWorkspace } from "@cline/shared/storage";
+import { afterEach, beforeEach, vi } from "vitest";
 import type { SidecarContext } from "./types";
 
 export function localRuntimeContext(
@@ -62,4 +63,18 @@ export function cleanupCloudHandoffGates(): void {
 	for (const dataDir of handoffOptInDataDirs.splice(0)) {
 		rmSync(dataDir, { recursive: true, force: true });
 	}
+}
+
+/** Gives each test in the enclosing scope its own trusted-folder list. */
+export function useIsolatedTrustList(trusted: string[] = []): void {
+	let dataDir = "";
+	beforeEach(() => {
+		dataDir = mkdtempSync(join(tmpdir(), "cline-trust-list-"));
+		process.env.CLINE_DATA_DIR = dataDir;
+		for (const workspacePath of trusted) trustWorkspace(workspacePath);
+	});
+	afterEach(() => {
+		delete process.env.CLINE_DATA_DIR;
+		rmSync(dataDir, { recursive: true, force: true });
+	});
 }
