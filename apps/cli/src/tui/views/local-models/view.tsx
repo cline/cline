@@ -367,7 +367,7 @@ function LocalModelsContent(
 							(entry) => entry.model === progress.model,
 						)
 					: undefined;
-				if (switchNext && downloaded) {
+				if (switchNext && downloaded?.installed) {
 					void switchToModel(downloaded);
 				}
 			});

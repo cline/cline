@@ -316,9 +316,11 @@ export const lmstudioBackend: LocalRuntimeBackend = {
 	},
 
 	async pull(model, onProgress) {
+		const before = new Set((await listModels()).map((entry) => entry.key));
 		let job = await request<LmStudioDownloadJob>("/api/v1/models/download", {
 			model,
 		});
+		const alreadyDownloaded = job.status === "already_downloaded";
 		while (job.status !== "completed" && job.status !== "already_downloaded") {
 			if (job.status === "failed" || !job.job_id) {
 				throw new Error(`LM Studio couldn't download ${model}.`);
@@ -337,6 +339,19 @@ export const lmstudioBackend: LocalRuntimeBackend = {
 			job = await request<LmStudioDownloadJob>(
 				`/api/v1/models/download/status/${job.job_id}`,
 			);
+		}
+		// LM Studio lists a model a moment after its download job completes, and
+		// callers read the list as soon as this returns. A link has no key to look
+		// for, so any model that wasn't listed before counts.
+		const deadline = Date.now() + 10_000;
+		while (!alreadyDownloaded && Date.now() < deadline) {
+			const models = await listModels();
+			if (
+				models.some((entry) => entry.key === model || !before.has(entry.key))
+			) {
+				break;
+			}
+			await new Promise((resolve) => setTimeout(resolve, 250));
 		}
 	},
 
