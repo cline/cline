@@ -531,6 +531,44 @@ function usageEventFromPayload(
 	};
 }
 
+function extractErrorText(value: unknown): string | undefined {
+	if (typeof value === "string") {
+		const trimmed = value.trim();
+		return trimmed || undefined;
+	}
+	if (value instanceof Error) {
+		const trimmed = value.message.trim();
+		return trimmed || undefined;
+	}
+	if (value && typeof value === "object" && !Array.isArray(value)) {
+		const message = (value as Record<string, unknown>).message;
+		if (typeof message === "string") {
+			const trimmed = message.trim();
+			return trimmed || undefined;
+		}
+	}
+	return undefined;
+}
+
+function extractFailedRunErrorMessage(
+	payload: Record<string, unknown> | undefined,
+): string {
+	const result =
+		payload?.result &&
+		typeof payload.result === "object" &&
+		!Array.isArray(payload.result)
+			? (payload.result as Record<string, unknown>)
+			: undefined;
+	return (
+		extractErrorText(payload?.error) ??
+		extractErrorText(result?.error) ??
+		extractErrorText(result?.text) ??
+		extractErrorText(payload?.text) ??
+		extractErrorText(payload?.message) ??
+		"The agent run failed."
+	);
+}
+
 function doneEventFromPayload(
 	payload: Record<string, unknown> | undefined,
 ): AgentEvent {
@@ -1495,6 +1533,10 @@ export class HubRuntimeHost implements RuntimeHost {
 		return { updated: reply.ok };
 	}
 
+	async updateSessionModel(sessionId: string, modelId: string): Promise<void> {
+		await this.updateSessionConnection(sessionId, { modelId });
+	}
+
 	async updateSessionConnection(
 		sessionId: string,
 		updates: SessionConnectionUpdate,
@@ -2128,6 +2170,32 @@ export class HubRuntimeHost implements RuntimeHost {
 							: event.event === "run.failed"
 								? "error"
 								: "completed";
+				if (event.event === "run.failed") {
+					const result =
+						event.payload?.result &&
+						typeof event.payload.result === "object" &&
+						!Array.isArray(event.payload.result)
+							? (event.payload.result as Record<string, unknown>)
+							: undefined;
+					const iteration =
+						typeof event.payload?.iterations === "number"
+							? event.payload.iterations
+							: typeof result?.iterations === "number"
+								? result.iterations
+								: 0;
+					emit({
+						type: "agent_event",
+						payload: {
+							sessionId,
+							event: {
+								type: "error",
+								error: new Error(extractFailedRunErrorMessage(event.payload)),
+								recoverable: false,
+								iteration,
+							},
+						},
+					});
+				}
 				this.emitAgentDoneIfNeeded({
 					sessionId,
 					payload: {
