@@ -311,6 +311,7 @@ function configuredSkills(
 					: undefined,
 			disabled: record.item.disabled === true,
 			skill: record.item,
+			filePath: record.filePath,
 		}))
 		.filter((entry) => isSkillAllowed(entry.id, entry.name, allowed));
 }
@@ -334,13 +335,13 @@ function createSnapshotSkillsExecutor(
 				: `Skill "${skillName}" not found.`;
 		}
 		const skill = enabled[0].skill as SkillConfig;
-		return formatSkillInvocation(skill, args);
+		return formatSkillInvocation(skill, enabled[0].filePath, args);
 	}) as SkillsExecutor;
 
 	Object.defineProperty(executor, "configuredSkills", {
 		get: () =>
 			configuredSkills(snapshot, allowedSkillNames).map(
-				({ skill: _skill, ...metadata }) => metadata,
+				({ skill: _skill, filePath: _filePath, ...metadata }) => metadata,
 			),
 		enumerable: true,
 	});

@@ -87,6 +87,18 @@ describe("desktop settings commands", () => {
 			"trusted desktop connection",
 		);
 	});
+	it("only lets the desktop UI trust a folder", async () => {
+		const { ctx } = createContext();
+		const args = { path: "/some/project" };
+		await expect(handleCommand(ctx, "trust_workspace", args)).rejects.toThrow(
+			"trusted desktop connection",
+		);
+		expect(await handleCommand(ctx, "is_workspace_trusted", args)).toBe(false);
+		await handleCommand(ctx, "trust_workspace", args, {
+			connection: { send: vi.fn(), data: { canApproveTools: true } },
+		});
+		expect(await handleCommand(ctx, "is_workspace_trusted", args)).toBe(true);
+	});
 	it("lists only current gateway transcription models for voice input", async () => {
 		const { ctx } = createContext();
 		vi.stubGlobal(

@@ -322,6 +322,7 @@ cline kanban
 |----------|-------------|
 | `CLINE_DIR` | Custom configuration directory (replaces `~/.cline/`), like `--config` |
 | `CLINE_DATA_DIR` | Custom data directory (replaces `~/.cline/data/`) |
+| `CLINE_TRUST_WORKSPACE` | Set to `1` to run in a folder that is not on the trusted list. Non-interactive runs (CI, scripts) in such a folder are refused without it |
 | `CLINE_HUB_PORT` | Port of the local hub (default: `25463`) |
 | `CLINE_HUB_ADDRESS` | Hub address for `cline schedule` commands, like their `--address` option |
 | `CLINE_SESSION_BACKEND_MODE` | Force backend mode (`local`, `hub`, `remote`, `auto`) |

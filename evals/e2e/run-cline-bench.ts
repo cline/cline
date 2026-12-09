@@ -129,7 +129,20 @@ function runHarborTask(clineBenchDir: string, taskId: string, options: RunOption
 	}
 
 	// Build Harbor command
-	const harborArgs = ["run", "-p", `tasks/${taskId}`, "-a", "cline-cli", "-m", harborModel, "--env", options.env]
+	const harborArgs = [
+		"run",
+		"-p",
+		`tasks/${taskId}`,
+		"-a",
+		"cline-cli",
+		"-m",
+		harborModel,
+		"--env",
+		options.env,
+		// The task repo inside the sandbox is a folder nobody has trusted.
+		"--ae",
+		"CLINE_TRUST_WORKSPACE=1",
+	]
 
 	console.log(`  Running: harbor ${harborArgs.join(" ")}`)
 
