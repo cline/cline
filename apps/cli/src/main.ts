@@ -333,6 +333,10 @@ export async function runCli(): Promise<void> {
 		.option("--force", "Replace an existing install for the same source")
 		.option("--json", "Output as JSON")
 		.option("--cwd <path>", "Install to <path>/.cline/plugins")
+		.addHelpText(
+			"after",
+			"\nEnvironment:\n  CLINE_NPM_COMMAND  Override the package manager binary (npm, pnpm, or bun; auto-detected from PATH if unset)\n",
+		)
 		.action(async (source: string) => {
 			const opts = pluginInstallCmd.opts<{
 				npm?: boolean;

@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import {
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
@@ -17,9 +18,13 @@ import {
 } from "@cline/shared/storage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	buildInstallNpmPackageArgs,
+	buildInstallPackageDependenciesArgs,
 	installPlugin,
 	isOfficialPluginSlug,
 	parsePluginSource,
+	resolvePackageManagerKind,
+	resolvePluginInstaller,
 } from "./plugin-install";
 
 type FetchCall = (
@@ -274,5 +279,125 @@ export default {
 
 		expect(second.installPath).toBe(first.installPath);
 		expect(existsSync(second.entryPaths[0] ?? "")).toBe(true);
+	});
+
+	it("detects package manager kind from command names and paths", () => {
+		expect(resolvePackageManagerKind("npm")).toBe("npm");
+		expect(resolvePackageManagerKind("npm.cmd")).toBe("npm");
+		expect(resolvePackageManagerKind("/tmp/fake-npm.sh")).toBe("npm");
+		expect(resolvePackageManagerKind("pnpm")).toBe("pnpm");
+		expect(resolvePackageManagerKind("C:\\tools\\pnpm.cmd")).toBe("pnpm");
+		expect(resolvePackageManagerKind("bun")).toBe("bun");
+		expect(resolvePackageManagerKind("/usr/local/bin/bun.exe")).toBe("bun");
+	});
+
+	it("auto-detects npm, pnpm, or bun from PATH and errors clearly when none exist", () => {
+		const pmDir = join(root, "pm-bin");
+		mkdirSync(pmDir, { recursive: true });
+		const pnpmFile = join(
+			pmDir,
+			process.platform === "win32" ? "pnpm.cmd" : "pnpm",
+		);
+		writeFileSync(pnpmFile, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+
+		expect(
+			resolvePluginInstaller(undefined, { PATH: pmDir }, process.platform),
+		).toEqual({
+			command: process.platform === "win32" ? "pnpm.cmd" : "pnpm",
+			packageManager: "pnpm",
+		});
+
+		const emptyDir = join(root, "empty-bin");
+		mkdirSync(emptyDir, { recursive: true });
+		expect(() =>
+			resolvePluginInstaller(undefined, { PATH: emptyDir }, process.platform),
+		).toThrow(/No supported package manager found on PATH/);
+	});
+
+	it("builds manager-specific arguments without npm-only flags for pnpm and bun", () => {
+		expect(buildInstallNpmPackageArgs("pnpm", "my-plugin", "/tmp/pkg")).toEqual(
+			[
+				"add",
+				"my-plugin",
+				"--dir",
+				"/tmp/pkg",
+				"--prod",
+				"--node-linker=hoisted",
+			],
+		);
+		expect(buildInstallPackageDependenciesArgs("pnpm")).toEqual([
+			"install",
+			"--prod",
+			"--no-frozen-lockfile",
+			"--node-linker=hoisted",
+		]);
+		expect(buildInstallNpmPackageArgs("bun", "my-plugin", "/tmp/pkg")).toEqual([
+			"add",
+			"my-plugin",
+			"--production",
+			"--cwd",
+			"/tmp/pkg",
+		]);
+		expect(buildInstallPackageDependenciesArgs("bun")).toEqual([
+			"install",
+			"--production",
+		]);
+	});
+
+	it("uses pnpm flags end-to-end when pnpm is selected via npmCommand", async () => {
+		const pluginDir = join(root, "pnpm-local-plugin");
+		await mkdir(pluginDir, { recursive: true });
+		await writeFile(
+			join(pluginDir, "package.json"),
+			JSON.stringify(
+				{
+					name: "pnpm-local-plugin",
+					version: "1.0.0",
+					cline: { plugins: [{ paths: ["./index.js"] }] },
+				},
+				null,
+				2,
+			),
+			"utf8",
+		);
+		await writeFile(
+			join(pluginDir, "index.js"),
+			"export default { name: 'pnpm-local-plugin', manifest: { capabilities: ['tools'] } };",
+			"utf8",
+		);
+
+		const argsLogPath = join(root, "pnpm-args.json");
+		const fakeBinDir = join(root, "fake-pnpm");
+		await mkdir(fakeBinDir, { recursive: true });
+		const fakePnpmPath = join(
+			fakeBinDir,
+			process.platform === "win32" ? "pnpm.cmd" : "pnpm",
+		);
+		const loggerScriptPath = join(root, "log-args.mjs");
+		await writeFile(
+			loggerScriptPath,
+			`import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(argsLogPath)}, JSON.stringify(process.argv.slice(2)), "utf8");\n`,
+			"utf8",
+		);
+		const wrapperContent =
+			process.platform === "win32"
+				? `@echo off\r\n"${process.execPath}" "${loggerScriptPath}" %*\r\n`
+				: `#!/bin/sh\n"${process.execPath}" "${loggerScriptPath}" "$@"\n`;
+		writeFileSync(fakePnpmPath, wrapperContent, { mode: 0o755 });
+
+		await installPlugin({
+			source: pluginDir,
+			npmCommand: fakePnpmPath,
+		});
+
+		const capturedArgs = JSON.parse(
+			readFileSync(argsLogPath, "utf8"),
+		) as string[];
+		expect(capturedArgs).toEqual([
+			"install",
+			"--prod",
+			"--no-frozen-lockfile",
+			"--node-linker=hoisted",
+		]);
 	});
 });

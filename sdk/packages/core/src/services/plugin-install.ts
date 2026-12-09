@@ -1,8 +1,10 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+	accessSync,
 	type Dirent,
 	existsSync,
+	constants as fsConstants,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
@@ -12,7 +14,15 @@ import {
 } from "node:fs";
 import { cp, mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, extname, join, relative, resolve } from "node:path";
+import {
+	basename,
+	delimiter,
+	dirname,
+	extname,
+	join,
+	relative,
+	resolve,
+} from "node:path";
 import { toPosixSeparators } from "@cline/shared";
 import {
 	isPluginModulePath,
@@ -28,6 +38,13 @@ import {
 	type PluginMcpSettingsSyncResult,
 	syncPluginMcpServersToSettings,
 } from "./plugin-mcp-settings";
+
+export type PluginPackageManager = "npm" | "pnpm" | "bun";
+
+export interface ResolvedPluginInstaller {
+	command: string;
+	packageManager: PluginPackageManager;
+}
 
 export interface PluginInstallOptions {
 	source: string;
@@ -527,13 +544,178 @@ function getWrapperPackageName(
 	return sanitizeSegment(basename(resolve(cwd, resolveHomePath(parsed.path))));
 }
 
+function getPathEntries(env: NodeJS.ProcessEnv): string[] {
+	const pathValue = env.PATH ?? env.Path ?? env.path;
+	if (!pathValue) {
+		return [];
+	}
+	return pathValue
+		.split(delimiter)
+		.map((entry) => entry.trim().replace(/^"(.*)"$/u, "$1"))
+		.filter((entry) => entry.length > 0);
+}
+
+function pathExists(candidatePath: string, platform: NodeJS.Platform): boolean {
+	try {
+		accessSync(
+			candidatePath,
+			platform === "win32" ? fsConstants.F_OK : fsConstants.X_OK,
+		);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+function isCommandAvailableOnPath(
+	command: string,
+	env: NodeJS.ProcessEnv = process.env,
+	platform: NodeJS.Platform = process.platform,
+): boolean {
+	const commandHasExtension = extname(command).length > 0;
+	const pathExtensions =
+		platform === "win32"
+			? (env.PATHEXT ?? ".EXE;.CMD;.BAT;.COM")
+					.split(";")
+					.filter((extension) => extension.length > 0)
+			: [];
+
+	for (const pathEntry of getPathEntries(env)) {
+		const commandPath = join(pathEntry, command);
+		if (pathExists(commandPath, platform)) {
+			return true;
+		}
+		if (!commandHasExtension && platform === "win32") {
+			for (const extension of pathExtensions) {
+				if (pathExists(`${commandPath}${extension}`, platform)) {
+					return true;
+				}
+			}
+		}
+	}
+
+	return false;
+}
+
+export function resolvePackageManagerKind(
+	command: string,
+): PluginPackageManager {
+	const name = basename(command)
+		.toLowerCase()
+		.replace(/\.(?:cmd|bat|exe|com)$/u, "");
+	if (name === "pnpm") {
+		return "pnpm";
+	}
+	if (name === "bun") {
+		return "bun";
+	}
+	return "npm";
+}
+
+export function resolvePluginInstaller(
+	explicitCommand?: string,
+	env: NodeJS.ProcessEnv = process.env,
+	platform: NodeJS.Platform = process.platform,
+): ResolvedPluginInstaller {
+	const override = explicitCommand?.trim() || env.CLINE_NPM_COMMAND?.trim();
+	if (override) {
+		return {
+			command: override,
+			packageManager: resolvePackageManagerKind(override),
+		};
+	}
+
+	for (const packageManager of ["npm", "pnpm", "bun"] as const) {
+		const command =
+			platform === "win32" && packageManager !== "bun"
+				? `${packageManager}.cmd`
+				: packageManager;
+		if (
+			isCommandAvailableOnPath(command, env, platform) ||
+			(platform === "win32" &&
+				command !== packageManager &&
+				isCommandAvailableOnPath(packageManager, env, platform))
+		) {
+			return { command, packageManager };
+		}
+	}
+
+	throw new Error(
+		"No supported package manager found on PATH (tried npm, pnpm, bun). Install one or set CLINE_NPM_COMMAND.",
+	);
+}
+
+export function buildInstallNpmPackageArgs(
+	packageManager: PluginPackageManager,
+	spec: string,
+	packageRoot: string,
+): string[] {
+	if (packageManager === "pnpm") {
+		return [
+			"add",
+			spec,
+			"--dir",
+			packageRoot,
+			"--prod",
+			"--node-linker=hoisted",
+		];
+	}
+	if (packageManager === "bun") {
+		return ["add", spec, "--production", "--cwd", packageRoot];
+	}
+	return [
+		"install",
+		spec,
+		"--prefix",
+		packageRoot,
+		"--omit=dev",
+		"--omit=peer",
+		"--legacy-peer-deps",
+		"--no-audit",
+		"--no-fund",
+		"--package-lock=false",
+	];
+}
+
+export function buildInstallPackageDependenciesArgs(
+	packageManager: PluginPackageManager,
+): string[] {
+	if (packageManager === "pnpm") {
+		return [
+			"install",
+			"--prod",
+			"--no-frozen-lockfile",
+			"--node-linker=hoisted",
+		];
+	}
+	if (packageManager === "bun") {
+		return ["install", "--production"];
+	}
+	return [
+		"install",
+		"--omit=dev",
+		"--omit=peer",
+		"--legacy-peer-deps",
+		"--no-audit",
+		"--no-fund",
+		"--package-lock=false",
+	];
+}
+
 async function runCommand(
 	command: string,
 	args: string[],
 	options: { cwd?: string } = {},
 ): Promise<void> {
+	const ext = extname(command).toLowerCase();
+	const needsCmdOnWin =
+		process.platform === "win32" && (ext === ".cmd" || ext === ".bat");
+	const spawnCommand = needsCmdOnWin
+		? (process.env.ComSpec ?? "cmd.exe")
+		: command;
+	const spawnArgs = needsCmdOnWin ? ["/d", "/c", command, ...args] : args;
 	await new Promise<void>((resolvePromise, reject) => {
-		const child = spawn(command, args, {
+		const child = spawn(spawnCommand, spawnArgs, {
 			cwd: options.cwd,
 			stdio: ["ignore", "ignore", "pipe"],
 			env: process.env,
@@ -749,7 +931,7 @@ async function writeWrapperManifest(
 async function installNpmPackage(
 	parsed: Extract<ParsedPluginSource, { type: "npm" }>,
 	stagingRoot: string,
-	npmCommand: string,
+	installer: ResolvedPluginInstaller,
 ): Promise<string> {
 	const packageRoot = join(stagingRoot, PACKAGE_DIRECTORY_NAME);
 	await mkdir(packageRoot, { recursive: true });
@@ -758,41 +940,29 @@ async function installNpmPackage(
 		JSON.stringify({ name: "cline-plugin-install", private: true }, null, 2),
 		"utf8",
 	);
-	await runCommand(npmCommand, [
-		"install",
-		parsed.spec,
-		"--prefix",
-		packageRoot,
-		"--omit=dev",
-		"--omit=peer",
-		"--legacy-peer-deps",
-		"--no-audit",
-		"--no-fund",
-		"--package-lock=false",
-	]);
+	await runCommand(
+		installer.command,
+		buildInstallNpmPackageArgs(
+			installer.packageManager,
+			parsed.spec,
+			packageRoot,
+		),
+	);
 	removeInstalledHostProvidedSdkDependencies(packageRoot, parsed.name);
 	return join(packageRoot, "node_modules", parsed.name);
 }
 
 async function installPackageDependencies(
 	packageRoot: string,
-	npmCommand: string,
+	installer: ResolvedPluginInstaller,
 ): Promise<void> {
 	if (!existsSync(join(packageRoot, "package.json"))) {
 		return;
 	}
 	await removeHostProvidedSdkDependencies(packageRoot);
 	await runCommand(
-		npmCommand,
-		[
-			"install",
-			"--omit=dev",
-			"--omit=peer",
-			"--legacy-peer-deps",
-			"--no-audit",
-			"--no-fund",
-			"--package-lock=false",
-		],
+		installer.command,
+		buildInstallPackageDependenciesArgs(installer.packageManager),
 		{ cwd: packageRoot },
 	);
 }
@@ -800,7 +970,7 @@ async function installPackageDependencies(
 async function installGitPackage(
 	parsed: Extract<ParsedPluginSource, { type: "git" }>,
 	stagingRoot: string,
-	npmCommand: string,
+	installer: ResolvedPluginInstaller,
 ): Promise<string> {
 	if (parsed.ref?.startsWith("-")) {
 		throw new Error(`Invalid git ref "${parsed.ref}".`);
@@ -828,14 +998,14 @@ async function installGitPackage(
 			cwd: packageRoot,
 		});
 	}
-	await installPackageDependencies(packageRoot, npmCommand);
+	await installPackageDependencies(packageRoot, installer);
 	return packageRoot;
 }
 
 async function installOfficialPlugin(
 	parsed: Extract<ParsedPluginSource, { type: "official" }>,
 	stagingRoot: string,
-	npmCommand: string,
+	installer: ResolvedPluginInstaller,
 	officialPluginsRepo: string,
 ): Promise<string> {
 	const repoRoot = join(stagingRoot, "repo");
@@ -865,7 +1035,7 @@ async function installOfficialPlugin(
 		},
 	});
 	rmSync(repoRoot, { recursive: true, force: true });
-	await installPackageDependencies(packageRoot, npmCommand);
+	await installPackageDependencies(packageRoot, installer);
 	return packageRoot;
 }
 
@@ -963,7 +1133,7 @@ async function installLocalPackage(
 	parsed: Extract<ParsedPluginSource, { type: "local" }>,
 	stagingRoot: string,
 	cwd: string,
-	npmCommand: string,
+	installer: ResolvedPluginInstaller,
 ): Promise<string> {
 	const absolutePath = resolve(cwd, resolveHomePath(parsed.path));
 	if (!existsSync(absolutePath)) {
@@ -992,7 +1162,7 @@ async function installLocalPackage(
 			return name !== ".git" && name !== "node_modules";
 		},
 	});
-	await installPackageDependencies(packageRoot, npmCommand);
+	await installPackageDependencies(packageRoot, installer);
 	return packageRoot;
 }
 
@@ -1136,24 +1306,22 @@ export async function installPlugin(
 		stagingParent,
 		`${Date.now()}-${process.pid}-${hashSource(`${source}:${Math.random()}`)}`,
 	);
-	const npmCommand =
-		options.npmCommand ?? (process.env.CLINE_NPM_COMMAND?.trim() || "npm");
-
 	const force = options.force === true;
 	assertCanInstall(installPath, force);
+	const installer = resolvePluginInstaller(options.npmCommand);
 	await mkdir(stagingParent, { recursive: true });
 
 	let packageRoot: string;
 	try {
 		if (parsed.type === "npm") {
-			packageRoot = await installNpmPackage(parsed, stagingRoot, npmCommand);
+			packageRoot = await installNpmPackage(parsed, stagingRoot, installer);
 		} else if (parsed.type === "git") {
-			packageRoot = await installGitPackage(parsed, stagingRoot, npmCommand);
+			packageRoot = await installGitPackage(parsed, stagingRoot, installer);
 		} else if (parsed.type === "official") {
 			packageRoot = await installOfficialPlugin(
 				parsed,
 				stagingRoot,
-				npmCommand,
+				installer,
 				officialPluginsRepo,
 			);
 		} else if (parsed.type === "remote") {
@@ -1163,7 +1331,7 @@ export async function installPlugin(
 				parsed,
 				stagingRoot,
 				cwd,
-				npmCommand,
+				installer,
 			);
 		}
 
