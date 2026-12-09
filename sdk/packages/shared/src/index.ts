@@ -282,6 +282,7 @@ export {
 	USER_REJECTED_TOOL_REASON,
 } from "./llms/tools";
 export type { StreamingAudioTranscriptionSession } from "./llms/transcription";
+export * from "./local-models";
 export {
 	type BasicLogger,
 	type BasicLogMetadata,

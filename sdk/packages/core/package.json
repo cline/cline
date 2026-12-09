@@ -73,6 +73,7 @@
 		"jiti": "^2.7.0",
 		"node-machine-id": "^1.1.12",
 		"nanoid": "^5.1.7",
+		"ollama": "^0.6.4",
 		"proxy-from-env": "^2.1.0",
 		"simple-git": "3.36.0",
 		"ws": "^8.20.0",

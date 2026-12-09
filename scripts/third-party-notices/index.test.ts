@@ -52,6 +52,20 @@ describe("collectPackageEntries", () => {
 		expect(names([join(root, "packages/lib/src/index.ts")])).toEqual([]);
 	});
 
+	test("lists third-party source vendored into the repo", () => {
+		const [entry] = collectPackageEntries(
+			[
+				join(
+					import.meta.dirname,
+					"../../sdk/packages/llms/src/providers/vendors/dify/index.ts",
+				),
+			],
+			root,
+		);
+		expect(entry.name).toBe("dify-ai-provider");
+		expect(entry.texts[0].content).toContain("Copyright (c) 2024 Oscar Jiang");
+	});
+
 	test("includes packages a stylesheet imports", () => {
 		pkg("node_modules/css-framework", "css-framework");
 		pkg("node_modules/@fonts/sans", "@fonts/sans");
