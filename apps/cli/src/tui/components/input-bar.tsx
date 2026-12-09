@@ -26,6 +26,8 @@ export type TextareaHandle = Pick<
 	| "virtualLineCount"
 	| "extmarks"
 	| "getSelection"
+	| "getTextRange"
+	| "setSelection"
 >;
 
 export interface InputBarProps {

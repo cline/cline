@@ -10,6 +10,7 @@ import {
 import type { TextareaHandle } from "../components/input-bar";
 import { useSession } from "../contexts/session-context";
 import type { AppView, TuiProps } from "../types";
+import { insertSelectedMention } from "../utils/mention-input";
 import {
 	createUniquePastedTextSnippetMarker,
 	expandPastedTextSnippets,
@@ -240,16 +241,7 @@ export function usePromptInputController(input: {
 					ta.cursorOffset = slash.slashIndex + option.value.length;
 				}
 			} else if (autocomplete.mode === "@") {
-				const text = inputValueRef.current;
-				const offset = ta.cursorOffset;
-				const before = text.slice(0, offset);
-				const atIdx = before.lastIndexOf("@");
-				if (atIdx >= 0) {
-					const newText =
-						text.slice(0, atIdx) + option.value + text.slice(offset);
-					ta.setText(newText);
-					ta.cursorOffset = atIdx + option.value.length;
-				}
+				insertSelectedMention(ta, option.value);
 			}
 			autocomplete.close();
 			setInputValue(ta.plainText);
