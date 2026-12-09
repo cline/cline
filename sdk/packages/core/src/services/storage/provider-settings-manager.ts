@@ -303,12 +303,20 @@ export class ProviderSettingsManager {
 	setReasoningOverride(
 		providerId: string,
 		mode: "plan" | "act",
-		reasoning: unknown,
+		reasoning: ProviderSettings["reasoning"],
 	): void {
 		const state = this.read();
 		if (reasoning === undefined) {
-			if (state.modes[mode]?.reasoning)
-				delete state.modes[mode].reasoning[providerId];
+			const settings = state.modes[mode];
+			if (settings?.reasoning) {
+				delete settings.reasoning[providerId];
+				if (Object.keys(settings.reasoning).length === 0) {
+					delete settings.reasoning;
+				}
+			}
+			if (settings && Object.keys(settings).length === 0) {
+				delete state.modes[mode];
+			}
 		} else {
 			const parsed = ReasoningSettingsSchema.parse(reasoning);
 			state.modes[mode] ??= {};

@@ -388,7 +388,6 @@ Connect/disconnect/profile mutations are serialized; concurrent connects reuse
 one tunnel. Dispose the `ClineCore` runtime before disconnecting its environment.
 Do not expose the connection's authentication token to a browser or logs.
 
-
 Profiles default to `~/.cline/data/settings/remote-environments.json`, written
 atomically with mode 0600. They contain identity-file paths, never private keys.
 Options include `profilesPath`, `sshPath`, `knownHostsPath`, process timeouts,

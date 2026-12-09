@@ -60,6 +60,7 @@ describe("ProviderSettingsManager", () => {
 		);
 		reloaded.setReasoningOverride("deepseek", "act", undefined);
 		expect(reloaded.hasReasoningOverride("deepseek", "act")).toBe(false);
+		expect(reloaded.read().modes).not.toHaveProperty("act");
 		reloaded.saveProviderSettings({
 			provider: "deepseek",
 			reasoning: { effort: "low" },
@@ -71,6 +72,8 @@ describe("ProviderSettingsManager", () => {
 			"high",
 		);
 		expect(reloaded.getReasoningSettings("openai", "plan")).toBeUndefined();
+		reloaded.setReasoningOverride("deepseek", "plan", undefined);
+		expect(JSON.parse(readFileSync(filePath, "utf8")).modes).toEqual({});
 	});
 
 	it("persists and restores provider settings", () => {

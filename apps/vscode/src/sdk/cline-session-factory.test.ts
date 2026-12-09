@@ -814,6 +814,10 @@ describe("buildSessionConfig", () => {
 			expect(config.reasoningEffort).toBe(mode === "plan" ? "high" : "low")
 			expect(store.read(providerId, mode).reasoningEffort).toBe(config.reasoningEffort)
 		}
+		manager.saveProviderSettings({ provider: "deepseek", reasoning: { enabled: false, effort: "low" } })
+		expect((await buildSessionConfig({ cwd: "/tmp/workspace", mode: "plan" })).reasoningEffort).toBe("high")
+		expect(manager.getProviderSettings("deepseek")?.reasoning).toEqual({ enabled: false })
+		manager.saveProviderSettings({ provider: "deepseek", reasoning: { effort: "medium" } })
 		store.write(providerId, { reasoning: { enabled: false, effort: "none" } }, "act")
 		expect((await buildSessionConfig({ cwd: "/tmp/workspace", mode: "act" })).thinking).toBe(false)
 		store.write(providerId, { reasoning: null }, "act")
