@@ -40,6 +40,7 @@ import {
 	type ReactNode,
 	useCallback,
 	useEffect,
+	useId,
 	useMemo,
 	useRef,
 	useState,
@@ -301,6 +302,110 @@ function RuntimePicker({
 	);
 }
 
+/** The runtime provider's server address and key, the same settings as Provider → BYOK. */
+function ServerSettings({
+	runtime,
+	baseUrl,
+	onSave,
+}: {
+	runtime: LocalRuntime;
+	baseUrl: string | undefined;
+	onSave: (settings: { base_url: string; api_key?: string }) => Promise<void>;
+}) {
+	const [editing, setEditing] = useState(false);
+	const [url, setUrl] = useState("");
+	const [apiKey, setApiKey] = useState("");
+	const [error, setError] = useState<string>();
+	const { name, defaultBaseUrl } = LOCAL_RUNTIMES[runtime];
+	const urlId = useId();
+	const apiKeyId = useId();
+
+	if (!editing) {
+		return (
+			<p className="text-xs text-muted-foreground">
+				Server: {baseUrl || defaultBaseUrl} ·{" "}
+				<button
+					className="cursor-pointer underline underline-offset-2 hover:text-foreground"
+					onClick={() => {
+						setUrl(baseUrl ?? "");
+						setApiKey("");
+						setError(undefined);
+						setEditing(true);
+					}}
+					type="button"
+				>
+					Change
+				</button>
+			</p>
+		);
+	}
+	return (
+		<form
+			className="flex max-w-xl flex-col gap-3 rounded-lg border bg-card px-4 py-3"
+			onSubmit={(event) => {
+				event.preventDefault();
+				if (url.trim() && !URL.canParse(url.trim())) {
+					setError(`${url.trim()} isn't a valid URL.`);
+					return;
+				}
+				onSave({ base_url: url.trim(), ...(apiKey ? { api_key: apiKey } : {}) })
+					.then(() => setEditing(false))
+					.catch((saveError) =>
+						setError(
+							saveError instanceof Error
+								? saveError.message
+								: String(saveError),
+						),
+					);
+			}}
+		>
+			<label
+				className="flex flex-col gap-1 text-xs text-muted-foreground"
+				htmlFor={urlId}
+			>
+				{name} server URL
+				<Input
+					id={urlId}
+					onChange={(event) => setUrl(event.target.value)}
+					placeholder={`${defaultBaseUrl} (leave empty for the default)`}
+					value={url}
+				/>
+			</label>
+			<label
+				className="flex flex-col gap-1 text-xs text-muted-foreground"
+				htmlFor={apiKeyId}
+			>
+				API key
+				<Input
+					id={apiKeyId}
+					onChange={(event) => setApiKey(event.target.value)}
+					placeholder="Only if the server requires one. Leave empty to keep the saved key."
+					type="password"
+					value={apiKey}
+				/>
+			</label>
+			{error ? (
+				<p className="break-words text-xs text-destructive" role="alert">
+					{error}
+				</p>
+			) : null}
+			<div className="flex items-center gap-2">
+				<Button size="sm" type="submit">
+					Save
+				</Button>
+				<Button
+					onClick={() => setEditing(false)}
+					size="sm"
+					type="button"
+					variant="ghost"
+				>
+					Cancel
+				</Button>
+			</div>
+		</form>
+	);
+}
+
 export function LocalModelsContent() {
 	const [runtime, setRuntime] = useState(readPreferredRuntime);
 	const runtimeRef = useRef(runtime);
@@ -423,6 +528,26 @@ export function LocalModelsContent() {
 		setPulls({});
 		setErrors({});
 		void refresh();
+	};
+
+	const saveServerSettings = async (settings: {
+		base_url: string;
+		api_key?: string;
+	}) => {
+		// Actions go to whichever address is saved, so the old server's models leave the screen first.
+		refreshGenerationRef.current++;
+		setStatus(undefined);
+		setPulls({});
+		setErrors({});
+		setPendingDelete(undefined);
+		try {
+			await desktopClient.invoke("save_provider_settings", {
+				provider: shownRuntime,
+				...settings,
+			});
+		} finally {
+			void refresh();
+		}
 	};
 
 	const startRuntime = async () => {
@@ -894,6 +1019,13 @@ export function LocalModelsContent() {
 					value={runtime}
 				/>
 
+				<ServerSettings
+					baseUrl={status?.baseUrl}
+					key={`server-${shownRuntime}`}
+					onSave={saveServerSettings}
+					runtime={shownRuntime}
+				/>
+
 				<LocalRuntimeSetup
 					key={shownRuntime}
 					onRefresh={() => void refresh()}
@@ -1109,8 +1241,7 @@ export function LocalModelsContent() {
 							Studio's default context length and is unloaded after an hour
 							idle.
 						</>
-					)}{" "}
-					The server URL can be changed under Provider → BYOK → {runtimeName}.
+					)}
 				</p>
 			</section>
 
