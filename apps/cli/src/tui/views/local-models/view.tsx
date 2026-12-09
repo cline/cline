@@ -12,6 +12,7 @@ import {
 	describeMemoryBudget,
 	formatGb,
 	getLocalContextWindowOptions,
+	getLocalModelToUnload,
 	LOCAL_RUNTIMES,
 	type LocalModelPullProgress,
 	type LocalModelRow,
@@ -286,6 +287,16 @@ function LocalModelsContent(
 	const switchToModel = (row: LocalModelRow) =>
 		run(row.model, "using", async () => {
 			const attempt = ++switchAttemptRef.current;
+			// Freed first, so the two models never have to fit in memory together.
+			const previous = getLocalModelToUnload(inUse, {
+				runtime: shownRuntime,
+				model: row.model,
+			});
+			if (previous) {
+				await LOCAL_RUNTIME_BACKENDS[previous.runtime]
+					.unload(previous.model)
+					.catch(() => {});
+			}
 			// Loading first means a model that can't run here is never switched to.
 			await backend.load(row.model, row.contextWindow);
 			if (attempt !== switchAttemptRef.current) {

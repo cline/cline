@@ -11,6 +11,7 @@ import {
 	getLocalContextWindowOptions,
 	getLocalMemoryBudget,
 	getLocalModelPageUrl,
+	getLocalModelToUnload,
 	getMachineMemoryBytes,
 	getRecommendedLocalModel,
 	isLocalRuntime,
@@ -514,6 +515,10 @@ export function LocalModelsContent() {
 				? Math.min(preferredContextWindow, limit)
 				: preferredContextWindow;
 			const provider = shownRuntime;
+			const previous = getLocalModelToUnload(chatSelection, {
+				runtime: provider,
+				model,
+			});
 			await desktopClient.invoke("save_provider_settings", {
 				provider,
 				settings: { model, contextWindow },
@@ -522,6 +527,12 @@ export function LocalModelsContent() {
 			publishProviderModels(provider, await loadProviderModels(provider));
 			selectChatModel(provider, model);
 			setChatSelection({ provider, model });
+			// Freed first, so the two models never have to fit in memory together.
+			if (previous) {
+				await desktopClient
+					.invoke("unload_local_model", previous)
+					.catch(() => {});
+			}
 			// Warm the model up so the first message doesn't wait on a cold load.
 			await loadModel(model, contextWindow);
 		});

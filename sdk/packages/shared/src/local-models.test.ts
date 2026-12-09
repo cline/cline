@@ -4,6 +4,7 @@ import {
 	evaluateLocalModelFit,
 	getLocalContextWindowOptions,
 	getLocalModelPageUrl,
+	getLocalModelToUnload,
 	getMachineMemoryBytes,
 	getRecommendedLocalModel,
 	type LocalModelsStatus,
@@ -137,6 +138,27 @@ describe("local model downloads and context windows", () => {
 		expect(getLocalContextWindowOptions(40960).at(-1)).toBe(40960);
 		// Unknown limit.
 		expect(getLocalContextWindowOptions(0).at(-1)).toBe(131072);
+	});
+
+	it("unloads the local model Cline was using before switching to another", () => {
+		const next = { runtime: "ollama" as const, model: "qwen3:4b" };
+		expect(
+			getLocalModelToUnload({ provider: "ollama", model: "qwen3" }, next),
+		).toEqual({ runtime: "ollama", model: "qwen3:latest" });
+		expect(
+			getLocalModelToUnload(
+				{ provider: "lmstudio", model: "qwen3-0.6b" },
+				next,
+			),
+		).toEqual({ runtime: "lmstudio", model: "qwen3-0.6b" });
+		// The same model again, a provider that isn't local, and nothing in use.
+		expect(
+			getLocalModelToUnload({ provider: "ollama", model: "qwen3:4b" }, next),
+		).toBeUndefined();
+		expect(
+			getLocalModelToUnload({ provider: "anthropic", model: "claude" }, next),
+		).toBeUndefined();
+		expect(getLocalModelToUnload(undefined, next)).toBeUndefined();
 	});
 
 	it("links each runtime's model page", () => {

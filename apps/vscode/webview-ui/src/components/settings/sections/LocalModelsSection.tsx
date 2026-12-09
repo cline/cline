@@ -5,6 +5,7 @@ import {
 	formatContext,
 	getLocalContextWindowOptions,
 	getLocalModelPageUrl,
+	getLocalModelToUnload,
 	isLocalRuntime,
 	LOCAL_MODEL_CATALOG,
 	LOCAL_RUNTIMES,
@@ -198,10 +199,8 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 	const runtimeName = LOCAL_RUNTIMES[shownRuntime].name
 	const rows = status ? buildLocalModelRows(status, inUse) : []
 
-	const update = (action: LocalModelAction, model = "", contextWindow = 0) =>
-		ModelsServiceClient.updateLocalModel(
-			UpdateLocalModelRequest.create({ runtime: shownRuntime, action, model, contextWindow }),
-		)
+	const update = (action: LocalModelAction, model = "", contextWindow = 0, runtime = shownRuntime) =>
+		ModelsServiceClient.updateLocalModel(UpdateLocalModelRequest.create({ runtime, action, model, contextWindow }))
 
 	const run = async (key: string, action: Busy, task: () => Promise<unknown>) => {
 		setBusy((prev) => ({ ...prev, [key]: action }))
@@ -221,6 +220,11 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 		run(row.model, "using", async () => {
 			const attempt = ++switchAttemptRef.current
 			const contextWindow = contextFor(row)
+			// Freed first, so the two models never have to fit in memory together.
+			const previous = getLocalModelToUnload(inUse, { runtime: shownRuntime, model: row.model })
+			if (previous) {
+				await update(LocalModelAction.UNLOAD_LOCAL_MODEL, previous.model, 0, previous.runtime).catch(() => {})
+			}
 			// Loading first means a model that can't run here is never switched to.
 			await update(LocalModelAction.LOAD_LOCAL_MODEL, row.model, contextWindow)
 			if (attempt !== switchAttemptRef.current) {

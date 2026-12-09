@@ -11,11 +11,12 @@ const mocks = vi.hoisted(() => ({
 	subscribeToLocalModelPulls: vi.fn(),
 	writeProviderConfig: vi.fn(),
 	commitModelSelection: vi.fn(),
+	apiConfiguration: { actModeApiProvider: "cline" } as Record<string, string>,
 }))
 
 vi.mock("@/context/ExtensionStateContext", () => ({
 	useExtensionState: () => ({
-		apiConfiguration: { actModeApiProvider: "cline" },
+		apiConfiguration: mocks.apiConfiguration,
 		mode: "act",
 		planActSeparateModelsSetting: false,
 	}),
@@ -78,6 +79,7 @@ describe("LocalModelsSection", () => {
 
 	beforeEach(() => {
 		vi.clearAllMocks()
+		mocks.apiConfiguration = { actModeApiProvider: "cline" }
 		mocks.getLocalModelsStatus.mockResolvedValue({ value: JSON.stringify(status) })
 		mocks.updateLocalModel.mockResolvedValue({})
 		mocks.writeProviderConfig.mockResolvedValue({})
@@ -121,6 +123,23 @@ describe("LocalModelsSection", () => {
 		expect(mocks.updateLocalModel.mock.invocationCallOrder[0]).toBeLessThan(
 			mocks.commitModelSelection.mock.invocationCallOrder[0],
 		)
+	})
+
+	it("unloads the model Cline was using before loading the next one", async () => {
+		mocks.apiConfiguration = { actModeApiProvider: "ollama", actModeOllamaModelId: "qwen3:8b" }
+		mocks.getLocalModelsStatus.mockResolvedValue({
+			value: JSON.stringify({ ...status, installed: [...status.installed, { ...status.installed[0], name: "qwen3:8b" }] }),
+		})
+		render(<LocalModelsSection renderSectionHeader={() => null} />)
+
+		// The model in use has no Use with Cline button, so this is the other one.
+		fireEvent.click(await screen.findByRole("button", { name: "Use with Cline" }))
+
+		await waitFor(() => expect(mocks.commitModelSelection).toHaveBeenCalled())
+		expect(mocks.updateLocalModel.mock.calls.map(([request]) => [request.action, request.runtime, request.model])).toEqual([
+			[LocalModelAction.UNLOAD_LOCAL_MODEL, "ollama", "qwen3:8b"],
+			[LocalModelAction.LOAD_LOCAL_MODEL, "ollama", "qwen3.8:27b"],
+		])
 	})
 
 	it("sends the context window with the selection for LM Studio", async () => {

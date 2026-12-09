@@ -464,6 +464,25 @@ export function buildLocalModelRows(
 }
 
 /**
+ * The model to unload before Cline switches to `next`: the local model it was
+ * using, unless that is the one being switched to. A model chosen for Cline
+ * stays in memory until it is unloaded, and two of them may not fit together.
+ */
+export function getLocalModelToUnload(
+	inUse: { provider: string; model?: string } | undefined,
+	next: { runtime: LocalRuntime; model: string },
+): { runtime: LocalRuntime; model: string } | undefined {
+	if (!inUse?.model || !isLocalRuntime(inUse.provider)) {
+		return undefined;
+	}
+	const model = normalizeLocalModelName(inUse.provider, inUse.model);
+	return inUse.provider === next.runtime &&
+		model === normalizeLocalModelName(next.runtime, next.model)
+		? undefined
+		: { runtime: inUse.provider, model };
+}
+
+/**
  * Context windows a user can pick for a model: powers of two from 4K up to
  * the model's own limit, which is included even when it isn't one.
  */
