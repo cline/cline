@@ -7371,7 +7371,23 @@ describe("LocalRuntimeHost", () => {
 		}
 	});
 
-	it("formats prompt in core and merges explicit + mention user files", async () => {
+	it.each([
+		{
+			name: "plain",
+			input: '<user_input mode="act">explain @src/app.ts</user_input>',
+			output: '<user_input mode="act">explain @src/app.ts</user_input>',
+		},
+		{
+			name: "team",
+			input:
+				'<user_command slash="team">spawn a team of agents for the following task: explain @src/app.ts</user_command>',
+			output:
+				'<user_input mode="act"><user_command slash="team">spawn a team of agents for the following task: explain @src/app.ts</user_command></user_input>',
+		},
+	])("formats a $name prompt in core and merges explicit + mention user files", async ({
+		input,
+		output,
+	}) => {
 		const tempCwd = mkdtempSync(join(tmpdir(), "core-session-format-"));
 		try {
 			const srcDir = join(tempCwd, "src");
@@ -7435,12 +7451,12 @@ describe("LocalRuntimeHost", () => {
 			);
 			await manager.runTurn({
 				sessionId,
-				prompt: '<user_input mode="act">explain @src/app.ts</user_input>',
+				prompt: input,
 				userFiles: ["note.md"],
 			});
 
 			expect(run).toHaveBeenCalledWith(
-				'<user_input mode="act">explain @src/app.ts</user_input>',
+				output,
 				undefined,
 				expect.arrayContaining([mentionPath, explicitPath]),
 			);

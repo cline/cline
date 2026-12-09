@@ -104,6 +104,17 @@ describe("deriveTitleFromPrompt", () => {
 		);
 	});
 
+	it("keeps the team slash command in the title of a mode-scoped prompt", () => {
+		const expanded =
+			"spawn a team of agents for the following task: inspect rpc startup";
+		const prompt = formatUserInputBlock(
+			formatUserCommandBlock(expanded, "team"),
+			"act",
+		);
+		expect(deriveTitleFromPrompt(prompt)).toBe("/team inspect rpc startup");
+		expect(deriveTitleFromPrompt(expanded)).toBe(expanded);
+	});
+
 	it("skips the skill root of an expanded skill command", () => {
 		const prompt = `${formatSkillRoot("/home/me/.cline/skills/ship/SKILL.md")}\nShip the release. now`;
 		expect(deriveTitleFromPrompt(prompt)).toBe("Ship the release. now");

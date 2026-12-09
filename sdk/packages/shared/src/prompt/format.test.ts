@@ -46,6 +46,17 @@ describe("prompt format helpers", () => {
 		expect(formatDisplayUserInput(wrapped)).toBe("/team inspect rpc startup");
 	});
 
+	it("formats a mode-scoped team command without changing its model input", () => {
+		const expanded =
+			"spawn a team of agents for the following task: inspect rpc startup";
+		const wrapped = formatUserInputBlock(
+			formatUserCommandBlock(expanded, "team"),
+			"act",
+		);
+		expect(formatDisplayUserInput(wrapped)).toBe("/team inspect rpc startup");
+		expect(normalizeUserInput(wrapped)).toBe(expanded);
+	});
+
 	it("parses the mode attribute from a user_input wrapper", () => {
 		expect(parseUserInputMode(formatUserInputBlock("hello", "plan"))).toBe(
 			"plan",
