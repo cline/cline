@@ -1239,4 +1239,49 @@ describe("createProviderConfigStore", () => {
 		// the SDK's writeModelsFileSync enforces.
 		expect(() => StoredModelEntrySchema.parse(entry)).not.toThrow()
 	})
+
+	it("restores separate Plan and Act Ollama model selections from state after reload", async () => {
+		const { createProviderConfigStore } = await import("./store")
+		mocks.setApiConfiguration({
+			planActSeparateModelsSetting: true,
+			planModeApiProvider: "ollama",
+			actModeApiProvider: "ollama",
+			planModeOllamaModelId: "gemma-4-12B.coder:latest",
+			actModeOllamaModelId: "qwen3.6-35b-a3b-coder:latest",
+		})
+		// providers.json only stores one model (whichever mode was committed last)
+		mocks.setProviderSettings({
+			ollama: { provider: "ollama", model: "qwen3.6-35b-a3b-coder:latest" },
+		})
+
+		const store = createProviderConfigStore()
+		const providerId = parseProviderId("ollama")
+
+		expect(store.readSelection(providerId, "plan")?.modelId).toBe("gemma-4-12B.coder:latest")
+		expect(store.readSelection(providerId, "act")?.modelId).toBe("qwen3.6-35b-a3b-coder:latest")
+	})
+
+	it("restores separate Plan and Act selections for generic providers with known state model ids after reload", async () => {
+		const { createProviderConfigStore } = await import("./store")
+		mocks.setGeneratedModels("gemini", {
+			"gemini-2.5-pro": modelInfoA,
+			"gemini-2.5-flash": modelInfoB,
+		})
+		mocks.setApiConfiguration({
+			planActSeparateModelsSetting: true,
+			planModeApiProvider: "gemini",
+			actModeApiProvider: "gemini",
+			planModeApiModelId: "gemini-2.5-pro",
+			actModeApiModelId: "gemini-2.5-flash",
+		})
+		mocks.setProviderSettings({
+			gemini: { provider: "gemini", model: "gemini-2.5-flash" },
+		})
+
+		const store = createProviderConfigStore()
+		const providerId = parseProviderId("gemini")
+
+		expect(store.readSelection(providerId, "plan")?.modelId).toBe("gemini-2.5-pro")
+		expect(store.readSelection(providerId, "act")?.modelId).toBe("gemini-2.5-flash")
+	})
 })

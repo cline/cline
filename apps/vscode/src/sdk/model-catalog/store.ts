@@ -914,9 +914,11 @@ function readSelectionFromState(providerId: ProviderId, mode: Mode): ResolvedMod
 	}
 
 	const providerSettingsSelection = readSelectionFromProviderSettings(providerId)
+	const modelIdKey = getModelIdKey(providerId, mode)
+	const usesDedicatedModelIdKey = modelIdKey !== "planModeApiModelId" && modelIdKey !== "actModeApiModelId"
 	const activeProvider = mode === "plan" ? apiConfiguration.planModeApiProvider : apiConfiguration.actModeApiProvider
 	const provider = providerForStorage(providerId)
-	if (activeProvider !== provider) {
+	if (!usesDedicatedModelIdKey && activeProvider !== provider) {
 		return rememberedSelection ?? providerSettingsSelection
 	}
 
@@ -924,14 +926,14 @@ function readSelectionFromState(providerId: ProviderId, mode: Mode): ResolvedMod
 		return rememberedSelection ?? providerSettingsSelection
 	}
 
-	if (!isKnownModelIdForProvider(providerId, modelId)) {
+	if (!usesDedicatedModelIdKey && !isKnownModelIdForProvider(providerId, modelId)) {
 		return rememberedSelection ?? providerSettingsSelection
 	}
 
-	if (!rememberedSelection || rememberedSelection.modelId !== modelId) {
-		return providerSettingsSelection
+	if (rememberedSelection && rememberedSelection.modelId === modelId) {
+		return rememberedSelection
 	}
-	return rememberedSelection
+	return resolveSelection({ providerId, modelId })
 }
 
 /**
