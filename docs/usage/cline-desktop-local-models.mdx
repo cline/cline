@@ -100,7 +100,8 @@ Click **Use with Cline** on a downloaded model. Cline will:
 
 1. Switch the chat to the **Ollama** or **LM Studio** provider and the model you picked. New sessions use it too.
 2. Save the context length shown on the model's **Context length** slider to that provider's settings. The slider starts at the recommended length, and larger lengths use more memory.
-3. Load the model into memory, so your first message doesn't wait for it to load.
+3. Unload the local model Cline was using before, so the two don't have to fit in memory together.
+4. Load the model into memory, so your first message doesn't wait for it to load.
 
 The model then shows an **In use** badge. You can switch back to another provider or model from the pickers below the message box at any time.
 
