@@ -329,10 +329,11 @@ function LocalModelsContent(
 			);
 			setInUse({ provider: shownRuntime, model: row.model });
 			await onUse?.({ providerId: shownRuntime, modelId: row.model });
+			// Worded to fit one line at 80 columns with a short model name.
 			setMessage({
 				text: onUse
-					? `Cline now uses ${row.model}.`
-					: `Cline now uses ${row.model}. Press Esc, then run cline to start.`,
+					? `Cline now uses ${row.model}. It stays in memory until you unload it (L).`
+					: `Cline now uses ${row.model} (stays in memory, L unloads). Esc, then run cline.`,
 			});
 		});
 
@@ -638,7 +639,7 @@ function LocalModelsContent(
 									]
 								: ["Enter download and use", "P download only"]),
 				canStart ? `S start ${runtimeName}` : "",
-				"R switch runtime",
+				"R runtime",
 				onUse ? "Esc back" : "Esc exit",
 			]
 				.filter(Boolean)
