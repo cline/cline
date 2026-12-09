@@ -11,6 +11,8 @@ import type { ChoiceContext } from "@opentui-ui/dialog";
 import type { DialogActions } from "@opentui-ui/dialog/react";
 import { useCallback } from "react";
 import { getLocalCliInfo } from "../../utils/local-cli";
+import { isOpenAiCompatibleClient } from "../../utils/openai-compatible-client";
+import { fetchOpenAiCompatibleModelIds } from "../../utils/openai-compatible-models";
 import {
 	getPersistedProviderApiKey,
 	isOAuthProvider,
@@ -80,52 +82,15 @@ function clearReasoningConfig(config: Config): void {
 }
 
 function usesModelIdInput(providerId: string): boolean {
-	return providerId === "openai-compatible";
+	return isOpenAiCompatibleClient(providerId);
 }
 
 /**
- * Ask an OpenAI-compatible endpoint for its model list (`GET <baseUrl>/models`)
- * using the provider's stored API key and headers, mirroring the extension's
- * refreshOpenAiModels handler. Returns [] on any failure so callers fall back
- * to manual model-id entry.
+ * Check if this is the canonical openai-compatible provider (not a custom one).
+ * The canonical provider has no catalog and relies on manual input when /models fails.
  */
-async function fetchOpenAiCompatibleModelIds(
-	providerId: string,
-): Promise<string[]> {
-	try {
-		const manager = new ProviderSettingsManager();
-		const config = manager.getProviderConfig(providerId, {
-			includeKnownModels: false,
-		});
-		const baseUrl = config?.baseUrl?.trim().replace(/\/+$/, "");
-		if (!baseUrl || !URL.canParse(baseUrl)) return [];
-
-		const headers: Record<string, string> = { ...(config?.headers ?? {}) };
-		const apiKey = config?.apiKey?.trim();
-		if (
-			apiKey &&
-			!Object.keys(headers).some((h) => h.toLowerCase() === "authorization")
-		) {
-			headers.Authorization = `Bearer ${apiKey}`;
-		}
-
-		const response = await fetch(`${baseUrl}/models`, {
-			headers,
-			signal: AbortSignal.timeout(5_000),
-		});
-		if (!response.ok) return [];
-		const payload = (await response.json()) as { data?: unknown };
-		const list = Array.isArray(payload?.data) ? payload.data : [];
-		const ids = list
-			.map((model) => {
-				const id = (model as { id?: unknown } | null)?.id;
-				return typeof id === "string" ? id.trim() : "";
-			})
-			.filter(Boolean);
-		return [...new Set(ids)];
-	} catch {
-		return [];
-	}
+function isCanonicalOpenAiCompatible(providerId: string): boolean {
+	return providerId === "openai-compatible";
 }
 
 function providerToExistingProviderOptions(input: {
@@ -411,7 +376,7 @@ export function useModelSelector(opts: {
 
 			while (pickingModel) {
 				if (
-					usesModelIdInput(config.providerId) &&
+					isCanonicalOpenAiCompatible(config.providerId) &&
 					endpointModelOptions.length === 0
 				) {
 					const modelId = await dialog.choice<string>({
