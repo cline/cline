@@ -4,6 +4,7 @@ import ChatTextArea from "./ChatTextArea"
 
 const mocks = vi.hoisted(() => ({
 	supportsImages: true as boolean | undefined,
+	selectedProvider: "anthropic",
 	navigateToSettingsModelPicker: vi.fn(),
 	cloudState: {} as Record<string, unknown>,
 }))
@@ -29,7 +30,7 @@ vi.mock("@/context/PlatformContext", () => ({
 
 vi.mock("@/hooks/useNormalizedApiConfiguration", () => ({
 	useNormalizedApiConfiguration: () => ({
-		selectedProvider: "anthropic",
+		selectedProvider: mocks.selectedProvider,
 		selectedModelId: "text-only-model",
 		selectedModelInfo: { supportsImages: mocks.supportsImages },
 	}),
@@ -87,6 +88,15 @@ function pasteImage(target: HTMLElement) {
 describe("ChatTextArea model label", () => {
 	beforeEach(() => {
 		mocks.cloudState = {}
+		mocks.selectedProvider = "anthropic"
+		mocks.navigateToSettingsModelPicker.mockReset()
+	})
+
+	it("opens Local Models when the model runs on Ollama or LM Studio", () => {
+		mocks.selectedProvider = "lmstudio"
+		renderTextArea()
+		fireEvent.click(screen.getByTitle("Open Local Models"))
+		expect(mocks.navigateToSettingsModelPicker).toHaveBeenCalledWith({ targetSection: "local-models" })
 	})
 
 	it("shows the local provider, model, and local-only controls for a local task", () => {
