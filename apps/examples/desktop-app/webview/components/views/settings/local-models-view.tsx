@@ -28,11 +28,11 @@ import {
 	toLocalModelDownloadName,
 } from "@cline/shared/browser";
 import {
+	CircleStop,
 	Download,
 	Loader2,
 	Play,
 	SlidersHorizontal,
-	Square,
 	Trash2,
 	X,
 } from "lucide-react";
@@ -921,7 +921,7 @@ export function LocalModelsContent() {
 							{action === "unloading" ? (
 								<Loader2 className="animate-spin" />
 							) : (
-								<Square />
+								<CircleStop />
 							)}
 							Unload
 						</Button>
@@ -1092,7 +1092,7 @@ export function LocalModelsContent() {
 										{actions[name] === "unloading" ? (
 											<Loader2 className="animate-spin" />
 										) : (
-											<Square />
+											<CircleStop />
 										)}
 										Unload
 									</Button>

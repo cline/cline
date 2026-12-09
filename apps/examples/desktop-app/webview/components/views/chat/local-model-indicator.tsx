@@ -12,7 +12,7 @@ import {
 	type LocalRuntime,
 	normalizeLocalModelName,
 } from "@cline/shared/browser";
-import { Cpu, Loader2, Play, Settings2, Square } from "lucide-react";
+import { CircleStop, Cpu, Loader2, Play, Settings2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -233,7 +233,7 @@ export function LocalModelIndicator({
 							{pending === `unload:${running.name}` ? (
 								<Loader2 className="animate-spin" />
 							) : (
-								<Square />
+								<CircleStop />
 							)}
 							Unload and free memory
 						</Button>
@@ -297,7 +297,7 @@ export function LocalModelIndicator({
 									{pending === `unload:${entry.name}` ? (
 										<Loader2 className="animate-spin" />
 									) : (
-										<Square />
+										<CircleStop />
 									)}
 									Unload
 								</Button>
