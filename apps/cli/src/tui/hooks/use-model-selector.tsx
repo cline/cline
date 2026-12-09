@@ -46,6 +46,10 @@ import {
 	ThinkingLevelContent,
 } from "../components/model-selector/model-selector";
 import { resolveProviderSetupRoute } from "../views/onboarding/model";
+import {
+	resolveModelSelectorContext,
+	shouldUseManualModelInput,
+} from "./model-selector-context";
 
 export interface OpenModelSelectorOptions {
 	onCancel?: () => Promise<void> | void;
@@ -79,18 +83,6 @@ async function refreshCurrentProviderModels(config: Config): Promise<void> {
 function clearReasoningConfig(config: Config): void {
 	config.thinking = false;
 	config.reasoningEffort = undefined;
-}
-
-function usesModelIdInput(providerId: string): boolean {
-	return isOpenAiCompatibleClient(providerId);
-}
-
-/**
- * Check if this is the canonical openai-compatible provider (not a custom one).
- * The canonical provider has no catalog and relies on manual input when /models fails.
- */
-function isCanonicalOpenAiCompatible(providerId: string): boolean {
-	return providerId === "openai-compatible";
 }
 
 function providerToExistingProviderOptions(input: {
@@ -317,29 +309,28 @@ export function useModelSelector(opts: {
 			let modelOptions = buildModelOptions(
 				config.knownModels as Record<string, Llms.ModelInfo>,
 			);
+			let catalogModelOptions: ModelOption[] = [];
 			let providerDisplayName = config.providerId;
 			let endpointModelOptions: ModelOption[] = [];
+			let providerIsOpenAiCompatible = false;
 
 			const refreshProviderContext = async () => {
-				modelOptions = buildModelOptions(
-					config.knownModels as Record<string, Llms.ModelInfo>,
+				const context = await resolveModelSelectorContext(
+					{
+						providerId: config.providerId,
+						knownModels: config.knownModels as Record<string, Llms.ModelInfo>,
+					},
+					{
+						getProviderDisplayName,
+						isOpenAiCompatibleClient,
+						fetchModelIds: fetchOpenAiCompatibleModelIds,
+					},
 				);
-				providerDisplayName = await getProviderDisplayName(config.providerId);
-				// Free-text providers (openai-compatible) can still suggest model
-				// ids when their endpoint answers /models; otherwise they keep the
-				// manual input.
-				endpointModelOptions = usesModelIdInput(config.providerId)
-					? buildModelOptions(
-							Object.fromEntries(
-								(await fetchOpenAiCompatibleModelIds(config.providerId)).map(
-									(id) => [id, { id, name: id }],
-								),
-							),
-						)
-					: [];
-				if (endpointModelOptions.length > 0) {
-					modelOptions = endpointModelOptions;
-				}
+				catalogModelOptions = context.catalogModelOptions;
+				endpointModelOptions = context.endpointModelOptions;
+				modelOptions = context.modelOptions;
+				providerDisplayName = context.providerDisplayName;
+				providerIsOpenAiCompatible = context.providerIsOpenAiCompatible;
 			};
 
 			if (!options?.startWithProviderChange) {
@@ -376,8 +367,11 @@ export function useModelSelector(opts: {
 
 			while (pickingModel) {
 				if (
-					isCanonicalOpenAiCompatible(config.providerId) &&
-					endpointModelOptions.length === 0
+					shouldUseManualModelInput({
+						providerIsOpenAiCompatible,
+						endpointModelOptions,
+						catalogModelOptions,
+					})
 				) {
 					const modelId = await dialog.choice<string>({
 						style: { maxHeight: termHeight - 2 },
