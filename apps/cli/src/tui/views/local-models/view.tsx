@@ -217,6 +217,8 @@ function LocalModelsContent(
 	const switchAfterPullRef = useRef<string | undefined>(undefined);
 	/** Loading takes a while, so only the latest switch takes effect. */
 	const switchAttemptRef = useRef(0);
+	/** Bumped when a server setting is saved, so a read of the previous server is never shown. */
+	const serverEpochRef = useRef(0);
 	/** Set while the cursor is on a runtime instead of a model. */
 	const [focusedRuntime, setFocusedRuntime] = useState<LocalRuntime>();
 	/** A runtime's server setting while it is being typed. */
@@ -232,9 +234,13 @@ function LocalModelsContent(
 
 	const refresh = useCallback(async () => {
 		const requested = runtimeRef.current;
+		const serverEpoch = serverEpochRef.current;
 		try {
 			const next = await getLocalModelsStatus(requested);
-			if (requested !== runtimeRef.current) {
+			if (
+				requested !== runtimeRef.current ||
+				serverEpoch !== serverEpochRef.current
+			) {
 				return undefined;
 			}
 			if (!requested) {
@@ -302,6 +308,9 @@ function LocalModelsContent(
 				await LOCAL_RUNTIME_BACKENDS[previous.runtime]
 					.unload(previous.model)
 					.catch(() => {});
+				if (attempt !== switchAttemptRef.current) {
+					return;
+				}
 			}
 			// Loading first means a model that can't run here is never switched to.
 			await backend.load(row.model, row.contextWindow);
@@ -401,6 +410,7 @@ function LocalModelsContent(
 			return;
 		}
 		setEditing(undefined);
+		serverEpochRef.current++;
 		setMessage({
 			text: `Saved ${LOCAL_RUNTIMES[target].name}'s ${field === "baseUrl" ? "server URL" : "API key"}.`,
 		});
@@ -486,6 +496,14 @@ function LocalModelsContent(
 			) {
 				showRuntime(focusedRuntime);
 			} else if (key.name === "u" || key.name === "a") {
+				// An action still running would finish against the new address.
+				if (Object.keys(busy).length > 0) {
+					setMessage({
+						text: "Wait for the current action to finish before changing the server.",
+						error: true,
+					});
+					return;
+				}
 				setMessage(undefined);
 				setEditing({
 					runtime: focusedRuntime,

@@ -306,10 +306,13 @@ function RuntimePicker({
 function ServerSettings({
 	runtime,
 	baseUrl,
+	busy,
 	onSave,
 }: {
 	runtime: LocalRuntime;
 	baseUrl: string | undefined;
+	/** A model action is running; it would finish against the new address. */
+	busy: boolean;
 	onSave: (settings: { base_url: string; api_key?: string }) => Promise<void>;
 }) {
 	const [editing, setEditing] = useState(false);
@@ -344,6 +347,9 @@ function ServerSettings({
 			className="flex max-w-xl flex-col gap-3 rounded-lg border bg-card px-4 py-3"
 			onSubmit={(event) => {
 				event.preventDefault();
+				if (busy) {
+					return;
+				}
 				if (url.trim() && !URL.canParse(url.trim())) {
 					setError(`${url.trim()} isn't a valid URL.`);
 					return;
@@ -390,7 +396,12 @@ function ServerSettings({
 				</p>
 			) : null}
 			<div className="flex items-center gap-2">
-				<Button size="sm" type="submit">
+				<Button
+					disabled={busy}
+					size="sm"
+					title={busy ? "Wait for the current action to finish" : undefined}
+					type="submit"
+				>
 					Save
 				</Button>
 				<Button
@@ -1021,6 +1032,7 @@ export function LocalModelsContent() {
 
 				<ServerSettings
 					baseUrl={status?.baseUrl}
+					busy={Object.keys(actions).length > 0}
 					key={`server-${shownRuntime}`}
 					onSave={saveServerSettings}
 					runtime={shownRuntime}
