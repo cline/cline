@@ -224,6 +224,9 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 			const previous = getLocalModelToUnload(inUse, { runtime: shownRuntime, model: row.model })
 			if (previous) {
 				await update(LocalModelAction.UNLOAD_LOCAL_MODEL, previous.model, 0, previous.runtime).catch(() => {})
+				if (attempt !== switchAttemptRef.current) {
+					return
+				}
 			}
 			// Loading first means a model that can't run here is never switched to.
 			await update(LocalModelAction.LOAD_LOCAL_MODEL, row.model, contextWindow)
@@ -268,6 +271,8 @@ const LocalModelsSection = ({ renderSectionHeader }: LocalModelsSectionProps) =>
 	const saveServerSettings = useCallback(
 		async (write: () => Promise<unknown>) => {
 			serverEpochRef.current++
+			// A switch still in flight was chosen on the server being replaced.
+			switchAttemptRef.current++
 			setStatus(undefined)
 			setPulls({})
 			setConfirmingDelete(undefined)
