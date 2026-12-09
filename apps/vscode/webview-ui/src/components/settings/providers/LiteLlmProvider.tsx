@@ -35,7 +35,7 @@ interface LiteLlmProviderProps {
 export const LiteLlmProvider = ({ showModelOptions, isPopup, currentMode }: LiteLlmProviderProps) => {
 	const { remoteConfigSettings } = useExtensionState()
 	const { models, defaultModelId, isLoading, isStale, error, refresh } = useProviderModels(LITELLM_PROVIDER_ID)
-	const { config, write, commitSelection, reasoningEffort } = useProviderConfig(LITELLM_PROVIDER_ID)
+	const { config, write, commitSelection, reasoningEffort } = useProviderConfig(LITELLM_PROVIDER_ID, currentMode)
 	const { selectedModelId, selectedModelInfo, commitModelSelection } = useProviderModelSelection(
 		LITELLM_PROVIDER_ID,
 		currentMode,

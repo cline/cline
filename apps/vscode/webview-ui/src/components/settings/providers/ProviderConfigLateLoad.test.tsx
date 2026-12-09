@@ -25,7 +25,8 @@ vi.mock("@/services/grpc-client", () => ({
 	},
 }))
 
-vi.mock("@/context/ExtensionStateContext", () => ({
+vi.mock("@/context/ExtensionStateContext", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/context/ExtensionStateContext")>()),
 	useExtensionState: () => ({ apiConfiguration: {}, remoteConfigSettings: undefined }),
 }))
 

@@ -25,6 +25,7 @@ import {
 	VoiceInputSettingsSchema,
 } from "../../types/provider-settings";
 import { getLiveModelsCatalog } from "../llms/provider-defaults";
+import { ReasoningSettingsSchema } from "../llms/provider-settings";
 import {
 	ensureCustomProvidersLoadedSync,
 	registerConfiguredProvidersFromSettings,
@@ -282,6 +283,40 @@ export class ProviderSettingsManager {
 	getProviderSettings(providerId: string): ProviderSettings | undefined {
 		const state = this.read();
 		return this.resolveProviderSettings(state, providerId);
+	}
+
+	/** An absent mode uses provider-wide reasoning. Mode overrides replace it wholesale. */
+	getReasoningSettings(
+		providerId: string,
+		mode?: "plan" | "act",
+	): ProviderSettings["reasoning"] {
+		return (
+			(mode ? this.read().modes[mode]?.reasoning?.[providerId] : undefined) ??
+			this.getProviderSettings(providerId)?.reasoning
+		);
+	}
+
+	hasReasoningOverride(providerId: string, mode: "plan" | "act"): boolean {
+		return this.read().modes[mode]?.reasoning?.[providerId] !== undefined;
+	}
+
+	setReasoningOverride(
+		providerId: string,
+		mode: "plan" | "act",
+		reasoning: unknown,
+	): void {
+		const state = this.read();
+		if (reasoning === undefined) {
+			if (state.modes[mode]?.reasoning)
+				delete state.modes[mode].reasoning[providerId];
+		} else {
+			const parsed = ReasoningSettingsSchema.parse(reasoning);
+			state.modes[mode] ??= {};
+			const settings = state.modes[mode];
+			settings.reasoning ??= {};
+			settings.reasoning[providerId] = parsed;
+		}
+		this.write(state);
 	}
 
 	getVoiceInputSettings(): VoiceInputSettings | undefined {

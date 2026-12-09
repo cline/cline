@@ -51,6 +51,23 @@ describe("provider model catalog handlers", () => {
 		vi.clearAllMocks()
 	})
 
+	it("passes the selected mode to reasoning reads and writes", async () => {
+		const { readProviderConfig } = await import("../readProviderConfig")
+		const { writeProviderConfig } = await import("../writeProviderConfig")
+		const providerId = parseProviderId("deepseek")
+		const store = makeStore({ providerId, reasoningEffort: "high", reasoningInherited: false })
+		const controller = makeController(store, makeCatalog())
+		const response = await readProviderConfig(controller, { value: "deepseek", mode: "plan" })
+		expect(store.read).toHaveBeenCalledWith(providerId, "plan")
+		expect(response.reasoningEffort).toBe("high")
+		await writeProviderConfig(controller, {
+			providerId: "deepseek",
+			mode: "act",
+			patch: { headers: {}, clearReasoning: true },
+		})
+		expect(store.write).toHaveBeenCalledWith(providerId, { reasoning: null }, "act")
+	})
+
 	it("listProviders returns provider listings from the catalog singleton", async () => {
 		const { listProviders } = await import("../listProviders")
 		const providerId = parseProviderId("deepseek")

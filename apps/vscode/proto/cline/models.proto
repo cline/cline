@@ -54,7 +54,7 @@ service ModelsService {
   // Resolves model metadata for a provider/model without refreshing model lists
   rpc resolveModelInfo(ResolveModelInfoRequest) returns (ResolveModelInfoResponse);
   // Reads redacted effective provider configuration
-  rpc readProviderConfig(StringRequest) returns (ProviderConfigResponse);
+  rpc readProviderConfig(ReadProviderConfigRequest) returns (ProviderConfigResponse);
   // Writes provider configuration fields and returns redacted effective configuration
   rpc writeProviderConfig(WriteProviderConfigRequest) returns (ProviderConfigResponse);
   // Commits a mode-specific model ID with optional user-authored metadata overrides
@@ -259,6 +259,12 @@ message GcpProviderConfig {
   optional string region = 2;
 }
 
+message ReadProviderConfigRequest {
+  // Keep the provider ID field compatible with the former StringRequest.
+  optional string value = 2;
+  optional string mode = 3;
+}
+
 message ProviderConfigResponse {
   string provider_id = 1;
   optional string base_url = 2;
@@ -280,6 +286,8 @@ message ProviderConfigResponse {
   // "medium" | "high" | "xhigh". Unset when no level is requested and the
   // provider or model default applies.
   optional string reasoning_effort = 15;
+  // True when the selected mode has no override and follows the provider.
+  optional bool reasoning_inherited = 16;
 }
 
 message CommittedModelSelection {
@@ -318,6 +326,7 @@ message WriteProviderConfigPatch {
 message WriteProviderConfigRequest {
   string provider_id = 1;
   WriteProviderConfigPatch patch = 2;
+  optional string mode = 3;
 }
 
 message CommitModelSelectionRequest {

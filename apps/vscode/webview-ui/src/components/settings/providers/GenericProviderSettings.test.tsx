@@ -99,7 +99,7 @@ describe("GenericProviderSettings", () => {
 			modelId: "deepseek-reasoner",
 		})
 		expect(useProviderModels).toHaveBeenCalledWith("deepseek")
-		expect(useProviderConfig).toHaveBeenCalledWith("deepseek")
+		expect(useProviderConfig).toHaveBeenCalledWith("deepseek", "act")
 	})
 
 	it("renders a reasoning effort selector when the selected model supports reasoning", () => {

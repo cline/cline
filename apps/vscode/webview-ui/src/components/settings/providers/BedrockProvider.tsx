@@ -41,7 +41,7 @@ interface BedrockProviderProps {
 export const BedrockProvider = ({ showModelOptions, isPopup, currentMode }: BedrockProviderProps) => {
 	const { apiConfiguration, remoteConfigSettings } = useExtensionState()
 	const { models: bedrockModels, defaultModelId: bedrockDefaultModelId } = useProviderModels("bedrock")
-	const { config, write, commitSelection, reasoningEffort } = useProviderConfig("bedrock")
+	const { config, write, commitSelection, reasoningEffort } = useProviderConfig("bedrock", currentMode)
 	const { selectedModelId, selectedModelInfo, commitModelSelection } = useProviderModelSelection("bedrock", currentMode, {
 		models: bedrockModels,
 		defaultModelId: bedrockDefaultModelId,

@@ -388,6 +388,7 @@ Connect/disconnect/profile mutations are serialized; concurrent connects reuse
 one tunnel. Dispose the `ClineCore` runtime before disconnecting its environment.
 Do not expose the connection's authentication token to a browser or logs.
 
+
 Profiles default to `~/.cline/data/settings/remote-environments.json`, written
 atomically with mode 0600. They contain identity-file paths, never private keys.
 Options include `profilesPath`, `sshPath`, `knownHostsPath`, process timeouts,
@@ -798,3 +799,13 @@ Native inline screenshots use validated browser-owned Blob URLs and show a fallb
 UX verification screenshots reuse canonical `GeneratedMedia` with `modality: "image"` and the supported raster media types. `source` supports inline `base64`, trusted host-resolved `url`, or stable `artifact` references. The screenshot's `id`, optional `name`, and `sizeBytes` are preserved. Hosts can pass screenshots directly to an existing generated-media/artifact renderer; there are no separate top-level `data` or `url` screenshot fields. Signed access URLs remain transient host state when using artifact references.
 
 UX screenshot renderers receive `presentation: "slide" | "thumbnail"`. Thumbnail rendering must be non-interactive, so hosts should keep retry controls in the main image and expanded view only. The shared generated-media renderer handles native image load failures, so expanded inline evidence also shows an unavailable state.
+
+## Provider reasoning overrides
+
+Provider reasoning can be read with `ProviderSettingsManager.getReasoningSettings(providerId, mode?)`.
+An optional `plan` or `act` mode uses `modes[mode].reasoning[providerId]` in
+`providers.json`, falling back to provider reasoning when absent.
+`setReasoningOverride(providerId, mode, undefined)` clears an override; an explicit
+`{ enabled: false }` disables reasoning. Hosts opt into mode overrides; omitting
+the mode retains shared provider reasoning. Legacy global-state effort fields
+are not imported into these overrides.

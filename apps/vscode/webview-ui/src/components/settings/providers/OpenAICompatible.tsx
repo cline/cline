@@ -42,7 +42,7 @@ export const OpenAICompatibleProvider = ({
 }: OpenAICompatibleProviderProps) => {
 	const { apiConfiguration, remoteConfigSettings } = useExtensionState()
 	const { handleFieldChange, handleModeFieldChange } = useApiConfigurationHandlers()
-	const { config, write, commitSelection, reasoningEffort } = useProviderConfig(providerId)
+	const { config, write, commitSelection, reasoningEffort } = useProviderConfig(providerId, currentMode)
 
 	const [modelConfigurationSelected, setModelConfigurationSelected] = useState(false)
 	const [isCustomOpenAiModelEntryVisible, setIsCustomOpenAiModelEntryVisible] = useState(false)

@@ -1,12 +1,17 @@
-import { StringRequest } from "@/shared/proto/cline/common"
-import { ProviderConfigResponse } from "@/shared/proto/cline/models"
-import { type ProviderCatalogController, parseProviderIdRequest, toRedactedProviderConfigResponse } from "./providerCatalogShared"
+import { ProviderConfigResponse, ReadProviderConfigRequest } from "@/shared/proto/cline/models"
+import {
+	type ProviderCatalogController,
+	parseModeRequest,
+	parseProviderIdRequest,
+	toRedactedProviderConfigResponse,
+} from "./providerCatalogShared"
 
 export async function readProviderConfig(
 	controller: ProviderCatalogController,
-	request: StringRequest,
+	request: ReadProviderConfigRequest,
 ): Promise<ProviderConfigResponse> {
 	const providerId = parseProviderIdRequest(request.value, "value")
 	const store = controller.getProviderConfigStore()
-	return toRedactedProviderConfigResponse(store.read(providerId), store)
+	const config = request.mode === undefined ? store.read(providerId) : store.read(providerId, parseModeRequest(request.mode))
+	return toRedactedProviderConfigResponse(config, store)
 }
