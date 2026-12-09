@@ -204,6 +204,38 @@ async function findApp(): Promise<string | undefined> {
 	return undefined;
 }
 
+/** `lms` prints its reason after `Error:`; the rest of a failed command's output is noise. */
+export function describeLmsFailure(error: unknown): string {
+	const { stderr = "", stdout = "" } = error as {
+		stderr?: string;
+		stdout?: string;
+	};
+	const reason = `${stderr}\n${stdout}`
+		.split("Error:")[1]
+		?.split("\n")[0]
+		.trim();
+	return `LM Studio couldn't start${reason ? `: ${reason}` : "."} Open LM Studio yourself, then try again.`;
+}
+
+/** Runs `attempt` every two seconds until it succeeds, rethrowing its last error after `timeoutMs`. */
+async function retryUntil(
+	timeoutMs: number,
+	attempt: () => Promise<unknown>,
+): Promise<void> {
+	const deadline = Date.now() + timeoutMs;
+	for (;;) {
+		await new Promise((resolve) => setTimeout(resolve, 2000));
+		try {
+			await attempt();
+			return;
+		} catch (error) {
+			if (Date.now() >= deadline) {
+				throw error;
+			}
+		}
+	}
+}
+
 export const lmstudioBackend: LocalRuntimeBackend = {
 	readSettings: () => readProviderSettings("lmstudio"),
 
@@ -218,25 +250,38 @@ export const lmstudioBackend: LocalRuntimeBackend = {
 
 	async start() {
 		const lms = await findLms(await readHome());
+		const app = await findApp();
+		const openApp = (path: string) =>
+			process.platform === "darwin"
+				? spawnDetached("open", ["-a", path])
+				: spawnDetached(path, []);
 		if (lms) {
 			const { port } = new URL(readServerUrl());
 			// Wakes the LM Studio service if it isn't running, then starts its server.
-			await execFileAsync(
-				lms,
-				["server", "start", ...(port ? ["--port", port] : [])],
-				{ timeout: 60_000, windowsHide: true },
-			);
+			const startServer = () =>
+				execFileAsync(
+					lms,
+					["server", "start", ...(port ? ["--port", port] : [])],
+					{ timeout: 60_000, windowsHide: true },
+				);
+			try {
+				await startServer();
+			} catch (error) {
+				// `lms` can't wake an LM Studio it has lost track of, but it can use one that is open.
+				if (!app) {
+					throw new Error(describeLmsFailure(error));
+				}
+				openApp(app);
+				await retryUntil(30_000, startServer).catch((retryError) => {
+					throw new Error(describeLmsFailure(retryError));
+				});
+			}
 			return await waitUntilReachable(lmstudioBackend, 10_000);
 		}
-		const app = await findApp();
 		if (!app) {
 			throw new Error("LM Studio isn't installed.");
 		}
-		const spawnError =
-			process.platform === "darwin"
-				? spawnDetached("open", ["-a", app])
-				: spawnDetached(app, []);
-		return await waitUntilReachable(lmstudioBackend, 30_000, spawnError);
+		return await waitUntilReachable(lmstudioBackend, 30_000, openApp(app));
 	},
 
 	async readModels() {
