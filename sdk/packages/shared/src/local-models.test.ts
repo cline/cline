@@ -132,9 +132,9 @@ function status(overrides: Partial<LocalModelsStatus> = {}): LocalModelsStatus {
 
 describe("local model downloads and context windows", () => {
 	it("offers context windows up to the model's limit", () => {
-		expect(getLocalContextWindowOptions(32768)).toEqual([
-			4096, 8192, 16384, 32768,
-		]);
+		expect(getLocalContextWindowOptions(32768)).toEqual([16384, 32768]);
+		// A model whose limit is below the floor only offers its limit.
+		expect(getLocalContextWindowOptions(8192)).toEqual([8192]);
 		expect(getLocalContextWindowOptions(40960).at(-1)).toBe(40960);
 		// Unknown limit.
 		expect(getLocalContextWindowOptions(0).at(-1)).toBe(131072);

@@ -483,15 +483,16 @@ export function getLocalModelToUnload(
 }
 
 /**
- * Context windows a user can pick for a model: powers of two from 4K up to
- * the model's own limit, which is included even when it isn't one.
+ * Context windows a user can pick for a model: powers of two from 16K up to
+ * the model's own limit, which is included even when it isn't one. Cline's
+ * own instructions and tools don't leave room for a task in less than 16K.
  */
 export function getLocalContextWindowOptions(
 	maxContextWindow: number,
 ): number[] {
 	const max = maxContextWindow > 0 ? maxContextWindow : 131072;
 	const options: number[] = [];
-	for (let size = 4096; size < max; size *= 2) {
+	for (let size = 16384; size < max; size *= 2) {
 		options.push(size);
 	}
 	return [...options, max];

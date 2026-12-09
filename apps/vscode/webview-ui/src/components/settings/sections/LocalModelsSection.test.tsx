@@ -188,8 +188,8 @@ describe("LocalModelsSection", () => {
 	it("loads and saves the context length picked for a model", async () => {
 		render(<LocalModelsSection renderSectionHeader={() => null} />)
 
-		// Options run 4K, 8K, ... up to the model's 256K limit; index 5 is 128K.
-		fireEvent.change(await screen.findByLabelText("Context length for qwen3.8:27b"), { target: { value: "5" } })
+		// Options run 16K, 32K, ... up to the model's 256K limit; index 3 is 128K.
+		fireEvent.change(await screen.findByLabelText("Context length for qwen3.8:27b"), { target: { value: "3" } })
 		fireEvent.click(screen.getByRole("button", { name: "Use with Cline" }))
 
 		await waitFor(() => expect(mocks.commitModelSelection).toHaveBeenCalled())
