@@ -216,6 +216,16 @@ describe("providerSettingsRegistry", () => {
 			providerName: "ai&",
 			signupUrl: "https://console.aiand.com/",
 		})
+		expect(getFallbackGenericProviderSettings("malibu")).toEqual({
+			allowsCustomIds: true,
+			baseUrlField: {
+				label: "Base URL",
+				placeholder: "https://api.malibu.tech/v1",
+			},
+			providerId: "malibu",
+			providerName: "Malibu",
+			signupUrl: "https://malibu.tech/console/keys/?ref=ghcline",
+		})
 		expect(getFallbackGenericProviderSettings("openai")).toBeUndefined()
 	})
 })

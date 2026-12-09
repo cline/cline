@@ -56,6 +56,21 @@ describe("provider-ids", () => {
 		});
 	});
 
+	it("registers malibu as a built-in provider", async () => {
+		await expect(getProvider("malibu")).resolves.toMatchObject({
+			id: "malibu",
+			name: "Malibu",
+			baseUrl: "https://api.malibu.tech/v1",
+			defaultModelId: "deepseek/deepseek-v4.1-flash",
+			docsUrl: "https://malibu.tech/console/keys/?ref=ghcline",
+			client: "openai-compatible",
+		});
+
+		const models = await getModelsForProvider("malibu");
+		expect(models["deepseek/deepseek-v4.1-flash"]).toBeDefined();
+		expect(models["deepseek/deepseek-v4.1-flash-uncensored"]).toBeDefined();
+	});
+
 	it("uses openai-compatible as the OpenAI Compatible built-in provider", async () => {
 		expect(normalizeProviderId("openai")).toBe("openai-compatible");
 		expect(BUILT_IN_PROVIDER_IDS).not.toContain("openai");
