@@ -2,6 +2,7 @@ import {
 	fetchClineRecommendedModels,
 	getProviderConfigFields,
 	Llms,
+	type ProviderSettings,
 	ProviderSettingsManager,
 	refreshProviderModelsFromSource,
 	resolveProviderConfig,
@@ -79,8 +80,15 @@ function clearReasoningConfig(config: Config): void {
 	config.reasoningEffort = undefined;
 }
 
-function usesModelIdInput(providerId: string): boolean {
-	return providerId === "openai-compatible";
+function usesModelIdInput(
+	providerId: string,
+	settings?: Pick<ProviderSettings, "client" | "protocol">,
+): boolean {
+	return (
+		providerId === "openai-compatible" ||
+		settings?.client === "openai-compatible" ||
+		settings?.protocol === "openai-chat"
+	);
 }
 
 /**
@@ -354,16 +362,25 @@ export function useModelSelector(opts: {
 			);
 			let providerDisplayName = config.providerId;
 			let endpointModelOptions: ModelOption[] = [];
+			let currentProviderSettings:
+				| Pick<ProviderSettings, "client" | "protocol">
+				| undefined;
 
 			const refreshProviderContext = async () => {
 				modelOptions = buildModelOptions(
 					config.knownModels as Record<string, Llms.ModelInfo>,
 				);
 				providerDisplayName = await getProviderDisplayName(config.providerId);
+				currentProviderSettings =
+					new ProviderSettingsManager().getProviderSettings(config.providerId);
+
 				// Free-text providers (openai-compatible) can still suggest model
 				// ids when their endpoint answers /models; otherwise they keep the
 				// manual input.
-				endpointModelOptions = usesModelIdInput(config.providerId)
+				endpointModelOptions = usesModelIdInput(
+					config.providerId,
+					currentProviderSettings,
+				)
 					? buildModelOptions(
 							Object.fromEntries(
 								(await fetchOpenAiCompatibleModelIds(config.providerId)).map(
@@ -411,7 +428,7 @@ export function useModelSelector(opts: {
 
 			while (pickingModel) {
 				if (
-					usesModelIdInput(config.providerId) &&
+					usesModelIdInput(config.providerId, currentProviderSettings) &&
 					endpointModelOptions.length === 0
 				) {
 					const modelId = await dialog.choice<string>({
