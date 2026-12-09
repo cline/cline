@@ -26,7 +26,10 @@ import type {
 	ChatCommandState,
 	ForkSessionResult,
 } from "../../utils/chat-commands";
-import { assertClineProviderAvailable } from "../../utils/cline-provider-stage";
+import {
+	assertClineProviderAvailable,
+	isClineProviderRemoved,
+} from "../../utils/cline-provider-stage";
 import { createRuntimeHooks } from "../../utils/hooks";
 import { setActiveCliSession } from "../../utils/output";
 import { formatPluginIssueWarnings } from "../../utils/plugin-issues";
@@ -579,6 +582,7 @@ export function createInteractiveSessionRuntime(input: {
 			mode,
 			switchToActModeTool: input.switchToActModeTool,
 		});
+		if (isClineProviderRemoved(input.config.providerId)) return;
 		await restartWithCurrentMessages();
 	};
 

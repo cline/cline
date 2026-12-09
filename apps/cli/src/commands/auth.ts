@@ -393,14 +393,6 @@ async function runInteractiveAuthTui(input: AuthCommandInput): Promise<number> {
 }
 
 export async function runAuthCommand(input: AuthCommandInput): Promise<number> {
-	if (
-		isClineProviderRemoved(
-			normalizeAuthProviderId(input.explicitProvider ?? ""),
-		)
-	) {
-		input.io.writeErr(CLINE_PROVIDER_REMOVED_MESSAGE);
-		return 1;
-	}
 	const hasQuickSetupFlags =
 		typeof input.apikey === "string" ||
 		typeof input.modelid === "string" ||
@@ -408,6 +400,16 @@ export async function runAuthCommand(input: AuthCommandInput): Promise<number> {
 		typeof input.azureApiVersion === "string";
 
 	if (hasQuickSetupFlags) {
+		// Quick setup makes the provider active, which a retired Cline provider
+		// cannot be. Signing in (`cline auth cline`) still works.
+		if (
+			isClineProviderRemoved(
+				normalizeAuthProviderId(input.explicitProvider ?? ""),
+			)
+		) {
+			input.io.writeErr(CLINE_PROVIDER_REMOVED_MESSAGE);
+			return 1;
+		}
 		if (!input.explicitProvider?.trim()) {
 			input.io.writeErr(
 				"auth quick setup requires --provider <id> when using --apikey/--modelid/--baseurl/--azure-api-version",
@@ -446,11 +448,14 @@ export async function runAuthProviderCommand(
 		);
 		return 1;
 	}
+	// A retired Cline provider can sign in (for remote config) but must not
+	// become the active provider.
+	const removed = isClineProviderRemoved(providerId);
 	try {
 		const settings = await loginAndSaveProviderOAuthCredentials(
 			providerSettingsManager,
 			providerId,
-			{ callbacks: createOAuthCallbacks(io) },
+			{ callbacks: createOAuthCallbacks(io), setLastUsed: !removed },
 		);
 		identifyTelemetryAccount({
 			id: settings.auth?.accountId,
@@ -459,6 +464,11 @@ export async function runAuthProviderCommand(
 		io.writeln(
 			`${c.green}You are now logged in to ${c.cyan}${providerId}${c.reset}`,
 		);
+		if (removed) {
+			io.writeln(
+				"The Cline provider has been retired, so it was not made your active provider. Choose another provider with `cline auth`.",
+			);
+		}
 		return 0;
 	} catch (error) {
 		io.writeErr(error instanceof Error ? error.message : String(error));

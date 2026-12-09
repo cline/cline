@@ -215,8 +215,15 @@ function OrganizationRow(props: {
 	);
 }
 
+/** A retired Cline provider has no models to pick, so "Change model" goes. */
+function loadedActions(): AccountAction[] {
+	return getClineProviderCapabilities().canUseClineProvider
+		? LOADED_ACTIONS
+		: LOADED_ACTIONS.filter((action) => action.id !== "change-model");
+}
+
 function accountActions(snapshot: ClineAccountSnapshot): AccountAction[] {
-	const actions = LOADED_ACTIONS.map((action) => {
+	const actions = loadedActions().map((action) => {
 		if (action.id !== "change-account") {
 			return action;
 		}
@@ -306,7 +313,7 @@ export function AccountDialogContent(
 				? accountActions(snapshot)
 				: state.status === "unauthenticated"
 					? getUnauthenticatedActions(signInOnly)
-					: LOADED_ACTIONS,
+					: loadedActions(),
 		[snapshot, state.status, signInOnly],
 	);
 	const orgRows = useMemo(() => {

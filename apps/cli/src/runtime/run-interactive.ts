@@ -333,7 +333,11 @@ export async function runInteractive(
 			if (modeChangePromise) {
 				await modeChangePromise;
 			}
-			await sessionRuntime.ensureReady();
+			// A retired Cline provider has no session; the mode applies once the
+			// user picks another provider.
+			if (!isClineProviderRemoved(config.providerId)) {
+				await sessionRuntime.ensureReady();
+			}
 			const from = config.mode;
 			await sessionRuntime.applyMode(mode);
 			if (isInteractiveMode(from)) {
