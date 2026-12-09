@@ -1415,6 +1415,10 @@ function App() {
 								<OnboardingView
 									initialStep={onboardingInitialStep}
 									onComplete={completeOnboarding}
+									onOpenLocalModels={() => {
+										completeOnboarding();
+										handleSettingsSectionChange("Local Models");
+									}}
 								/>
 							</div>
 						</div>

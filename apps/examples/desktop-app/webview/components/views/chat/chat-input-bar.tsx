@@ -6,6 +6,7 @@ import {
 	ANTHROPIC_DEFAULT_MODEL_ID,
 	CLINE_DEFAULT_MODEL_ID,
 	formatDisplayUserInput,
+	isLocalRuntime,
 } from "@cline/shared/browser";
 import {
 	AgentComposer,
@@ -63,7 +64,6 @@ import {
 	imageAttachmentMediaType,
 	isSupportedImageAttachment,
 } from "@/lib/image-attachments";
-import { isLocalRuntime } from "@/lib/local-models";
 import {
 	MODEL_SELECTION_CHANGED_EVENT,
 	type ModelSelectionChangedDetail,

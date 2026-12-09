@@ -592,6 +592,24 @@ export async function runCli(): Promise<void> {
 		isInteractiveTTY: () => isFullTTY,
 	});
 
+	const localCmd = program
+		.command("local")
+		.description("Run models on this machine with Ollama or LM Studio")
+		.option("--runtime <runtime>", "Runtime to show: ollama or lmstudio")
+		.option("--json", "Output as JSON")
+		.option("--config <dir>", "configuration directory")
+		.action(async () => {
+			const opts = localCmd.opts<{ runtime?: string; json?: boolean }>();
+			const { runLocalCommand } = await import("./commands/local");
+			ctx.exitCode = await runLocalCommand({
+				providerSettingsManager: await createProviderSettingsManager(),
+				runtime: opts.runtime,
+				outputMode: program.opts().json || opts.json ? "json" : "text",
+				interactive: isFullTTY,
+				io,
+			});
+		});
+
 	program
 		.command("hook")
 		.description("Handle a hook payload from stdin")

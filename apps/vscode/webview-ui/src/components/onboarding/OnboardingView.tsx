@@ -1,3 +1,4 @@
+import { isLocalRuntime } from "@cline/shared/browser"
 import { buildModelInfoNameMap, type ModelInfo, openAiModelInfoSafeDefaults, resolveClinePassModelInfo } from "@shared/api"
 import type { OnboardingModel, OnboardingModelGroup } from "@shared/cline/onboarding"
 import { StringRequest } from "@shared/proto/cline/common"
@@ -16,6 +17,8 @@ import { useProviderModels } from "@/hooks/useProviderModels"
 import { cn } from "@/lib/utils"
 import { AccountServiceClient, StateServiceClient, UiServiceClient } from "@/services/grpc-client"
 import ApiConfigurationSection from "../settings/sections/ApiConfigurationSection"
+import LocalModelsSection from "../settings/sections/LocalModelsSection"
+import { getModeSpecificFields } from "../settings/utils/providerUtils"
 import { useApiConfigurationHandlers } from "../settings/utils/useApiConfigurationHandlers"
 import WelcomeView from "../welcome/WelcomeView"
 import { setPendingClinePassSubscribe } from "./clinePassSubscribe"
@@ -36,6 +39,7 @@ type OnboardingPage =
 	| "free_model_selection"
 	| "power_model_selection"
 	| "byok_provider_config"
+	| "local_models"
 	| "account_creation_wait"
 	| "legacy_welcome_fallback"
 
@@ -51,6 +55,9 @@ const getOnboardingPage = (step: number, userType: NEW_USER_TYPE): OnboardingPag
 	}
 	if (userType === NEW_USER_TYPE.BYOK) {
 		return "byok_provider_config"
+	}
+	if (userType === NEW_USER_TYPE.LOCAL) {
+		return "local_models"
 	}
 	return "free_model_selection"
 }
@@ -350,13 +357,22 @@ const OnboardingStepContent = ({
 			/>
 		)
 	}
+	if (userType === NEW_USER_TYPE.LOCAL) {
+		return (
+			<div className="w-full text-left">
+				<LocalModelsSection renderSectionHeader={() => null} />
+			</div>
+		)
+	}
 	// userType === NEW_USER_TYPE.BYOK
 	return <ApiConfigurationSection />
 }
 
 const OnboardingViewContent = ({ onboardingModels }: { onboardingModels: OnboardingModelGroup }) => {
 	const { handleFieldsChange } = useApiConfigurationHandlers()
-	const { openRouterModels, hideSettings, hideAccount, setShowWelcome } = useExtensionState()
+	const { openRouterModels, hideSettings, hideAccount, setShowWelcome, apiConfiguration, mode } = useExtensionState()
+	// Only Use with Cline sets the provider, so finishing before it would leave Cline without one.
+	const localModelChosen = isLocalRuntime(getModeSpecificFields(apiConfiguration, mode).apiProvider)
 	const { models: clineModels } = useProviderModels("cline")
 	const { commitSelection } = useProviderConfig("cline")
 	const loginAttemptIdRef = useRef(0)
@@ -653,7 +669,8 @@ const OnboardingViewContent = ({ onboardingModels }: { onboardingModels: Onboard
 						const showSpinner = isActionLoading && isLoginAction
 						const disabled =
 							isActionLoading ||
-							(btn.action === "signup" && userType === NEW_USER_TYPE.CLINE_PASS && !selectedModelId)
+							(btn.action === "signup" && userType === NEW_USER_TYPE.CLINE_PASS && !selectedModelId) ||
+							(btn.action === "done" && currentPage === "local_models" && !localModelChosen)
 						return (
 							<Button
 								className={`w-full rounded-xs ${isActionLoading ? "animate-pulse" : ""}`}
@@ -675,7 +692,10 @@ const OnboardingViewContent = ({ onboardingModels }: { onboardingModels: Onboard
 
 					{stepNumber !== 2 && (
 						<div className="items-center justify-center flex text-sm text-foreground gap-2 mb-3 text-pretty">
-							<AlertCircleIcon className="shrink-0 size-2" /> You can change this later in settings
+							<AlertCircleIcon className="shrink-0 size-2" />{" "}
+							{currentPage === "local_models" && !localModelChosen
+								? "Choose Use with Cline on a model to continue"
+								: "You can change this later in settings"}
 						</div>
 					)}
 				</footer>

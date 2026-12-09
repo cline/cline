@@ -1,10 +1,7 @@
 import os from "node:os";
 import path from "node:path";
+import { LOCAL_RUNTIMES, parseOllamaParameters } from "@cline/shared";
 import { Ollama } from "ollama";
-import {
-	LOCAL_RUNTIMES,
-	parseOllamaParameters,
-} from "../../webview/lib/local-models";
 import {
 	authHeaders,
 	firstExecutable,
@@ -175,13 +172,23 @@ export const ollamaBackend: LocalRuntimeBackend = {
 	async load(model, contextWindow) {
 		// num_ctx must match what Cline sends with each request, otherwise
 		// Ollama reloads the model on the first message.
-		await createClient().generate({
-			model,
-			prompt: "",
-			// Stay loaded until explicitly unloaded; requests without a keep_alive don't shorten it.
-			keep_alive: -1,
-			...(contextWindow > 0 ? { options: { num_ctx: contextWindow } } : {}),
-		});
+		try {
+			await createClient().generate({
+				model,
+				prompt: "",
+				// Stay loaded until explicitly unloaded; requests without a keep_alive don't shorten it.
+				keep_alive: -1,
+				...(contextWindow > 0 ? { options: { num_ctx: contextWindow } } : {}),
+			});
+		} catch (error) {
+			// What Ollama reports when the system kills the model's process for using too much memory.
+			if (error instanceof Error && error.message.includes("signal: killed")) {
+				throw new Error(
+					`Not enough memory to load ${model}. Unload another model or pick a smaller context length, then try again.`,
+				);
+			}
+			throw error;
+		}
 	},
 
 	async unload(model) {

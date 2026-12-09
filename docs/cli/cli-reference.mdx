@@ -62,6 +62,7 @@ Commands:
   mcp                           Manage MCP servers
   doctor                        Diagnose and fix configuration issues
   history|h [options]           List session history or manage saved sessions
+  local [options]               Run models on this machine with Ollama or LM Studio
   hook                          Handle a hook payload from stdin
   schedule                      Manage scheduled tasks
   hub                           Manage the local hub daemon
@@ -202,6 +203,38 @@ cline history delete --session-id <session-id>
 | `export <session-id>` | Export a session as a standalone HTML file (`-o, --output <path>` names the file) |
 | `delete --session-id <id>` | Delete a session from history |
 | `update --session-id <id>` | Change a session's `--title`, `--prompt` or `--metadata <json>` |
+
+### `local [options]`
+
+Run models on this machine with Ollama or LM Studio. `cline local` opens a screen that shows your hardware, which runtimes are installed and running, the models you have downloaded, and recommended models with how well each fits your machine. When its output goes to a script or a file, it prints the same information instead.
+
+The same screen opens inside a session from `/settings` → **Local models**, where choosing a model switches the session to it right away. On first run, **Run local model** in the welcome menu opens it too.
+
+```bash
+cline local
+cline local --runtime lmstudio
+cline local --json
+```
+
+| Option | Description |
+|--------|-------------|
+| `--runtime <runtime>` | Runtime to show: `ollama` or `lmstudio`. Defaults to the one Cline already uses, then whichever is running |
+| `--json` | Print the hardware, runtimes and models as JSON |
+
+| Key | Action |
+|-----|--------|
+| `↑` / `↓` | Select a model. Moving up past the first model selects a runtime |
+| `←` / `→` | Change the context length a downloaded model is loaded with |
+| `Enter` | Use the model with Cline. Downloads it first if needed, unloads the local model Cline was using, loads the new one, and saves it as your provider and model with the context length shown. The model stays in memory until you unload it with `L`. On a runtime, shows that runtime's models |
+| `P` | Download the model without switching to it |
+| `C` | Cancel the download (Ollama only) |
+| `L` | Load the model into memory, or unload it |
+| `D` | Delete the model from this machine. Press twice to confirm |
+| `S` | Start the runtime, when it is installed but not running |
+| `R` | Switch between Ollama and LM Studio |
+| `U` | With a runtime selected, set its server URL. Leave it empty for the default |
+| `A` | With a runtime selected, set the API key its server needs. Leave it empty to remove the saved key |
+| `Esc` | Exit |
 
 ### `hook`
 
