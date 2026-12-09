@@ -441,6 +441,10 @@ function LocalModelsContent(
 			onExit();
 			return;
 		}
+		// Ctrl+D quits the main TUI, and must not double as the delete key here.
+		if (key.ctrl || key.meta || key.option) {
+			return;
+		}
 		const confirming = confirmingDelete;
 		setConfirmingDelete(undefined);
 		const showRuntime = (next: LocalRuntime) => {
