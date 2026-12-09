@@ -219,6 +219,12 @@ function LocalModelsContent(
 	const switchAttemptRef = useRef(0);
 	/** Set while the cursor is on a runtime instead of a model. */
 	const [focusedRuntime, setFocusedRuntime] = useState<LocalRuntime>();
+	/** A runtime's server setting while it is being typed. */
+	const [editing, setEditing] = useState<{
+		runtime: LocalRuntime;
+		field: "baseUrl" | "apiKey";
+		value: string;
+	}>();
 	/** Context lengths picked with the arrow keys, by model, until they are applied. */
 	const [contextChoices, setContextChoices] = useState<Record<string, number>>(
 		{},
@@ -370,7 +376,51 @@ function LocalModelsContent(
 			clearPublicModelsCatalogCache();
 		});
 
+	// The server address and key are the runtime provider's own settings.
+	const saveServerSetting = () => {
+		if (!editing) {
+			return;
+		}
+		const { runtime: target, field } = editing;
+		const settings: Record<string, unknown> = {
+			provider: target,
+			...providerSettingsManager.getProviderSettings(target),
+		};
+		const value = editing.value.trim();
+		if (value) {
+			settings[field] = value;
+		} else {
+			delete settings[field];
+		}
+		try {
+			providerSettingsManager.saveProviderSettings(settings, {
+				setLastUsed: false,
+			});
+		} catch {
+			setMessage({ text: `${value} isn't a valid URL.`, error: true });
+			return;
+		}
+		setEditing(undefined);
+		setMessage({
+			text: `Saved ${LOCAL_RUNTIMES[target].name}'s ${field === "baseUrl" ? "server URL" : "API key"}.`,
+		});
+		if (target === shownRuntime) {
+			// What is on screen, and any switch still running, belong to the server being replaced.
+			switchAfterPullRef.current = undefined;
+			switchAttemptRef.current++;
+			setStatus(undefined);
+			void refresh();
+		}
+	};
+
 	const handleKey: KeyHandler = (key) => {
+		if (editing) {
+			// The input has the keyboard; Enter saves through its onSubmit.
+			if (key.name === "escape") {
+				setEditing(undefined);
+			}
+			return;
+		}
 		if (key.name === "escape" || (key.ctrl && key.name === "c")) {
 			for (const pull of Object.values(pulls)) {
 				cancelLocalModelPull(pull.runtime, pull.model);
@@ -435,6 +485,16 @@ function LocalModelsContent(
 				focusedRuntime !== shownRuntime
 			) {
 				showRuntime(focusedRuntime);
+			} else if (key.name === "u" || key.name === "a") {
+				setMessage(undefined);
+				setEditing({
+					runtime: focusedRuntime,
+					field: key.name === "u" ? "baseUrl" : "apiKey",
+					value:
+						key.name === "u"
+							? LOCAL_RUNTIME_BACKENDS[focusedRuntime].readSettings().baseUrl
+							: "",
+				});
 			}
 			return;
 		}
@@ -528,35 +588,39 @@ function LocalModelsContent(
 	const hidden = rows.length - visibleRows.length;
 
 	const selectedPull = selectedRow ? pullFor(selectedRow.model) : undefined;
-	const footer = [
-		...(focusedRuntime
-			? [
-					focusedRuntime === shownRuntime
-						? ""
-						: `Enter show ${LOCAL_RUNTIMES[focusedRuntime].name}`,
-				]
-			: !selectedRow || !status?.reachable
-				? []
-				: selectedPull
+	const footer = editing
+		? "Enter save, Esc cancel"
+		: [
+				...(focusedRuntime
 					? [
-							LOCAL_RUNTIMES[shownRuntime].canCancelDownloads
-								? "C cancel download"
-								: "",
+							focusedRuntime === shownRuntime
+								? ""
+								: `Enter show ${LOCAL_RUNTIMES[focusedRuntime].name}`,
+							"U server URL",
+							"A API key",
 						]
-					: selectedRow.installed
-						? [
-								"Enter use with Cline",
-								"←/→ context",
-								selectedRow.loaded ? "L unload" : "L load",
-								"D delete",
-							]
-						: ["Enter download and use", "P download only"]),
-		canStart ? `S start ${runtimeName}` : "",
-		"R switch runtime",
-		onUse ? "Esc back" : "Esc exit",
-	]
-		.filter(Boolean)
-		.join(", ");
+					: !selectedRow || !status?.reachable
+						? []
+						: selectedPull
+							? [
+									LOCAL_RUNTIMES[shownRuntime].canCancelDownloads
+										? "C cancel download"
+										: "",
+								]
+							: selectedRow.installed
+								? [
+										"Enter use with Cline",
+										"←/→ context",
+										selectedRow.loaded ? "L unload" : "L load",
+										"D delete",
+									]
+								: ["Enter download and use", "P download only"]),
+				canStart ? `S start ${runtimeName}` : "",
+				"R switch runtime",
+				onUse ? "Esc back" : "Esc exit",
+			]
+				.filter(Boolean)
+				.join(", ");
 
 	return (
 		<box
@@ -621,6 +685,29 @@ function LocalModelsContent(
 					);
 				})}
 			</box>
+
+			{editing ? (
+				<box flexDirection="row" marginTop={1} flexShrink={0}>
+					<text fg={c.fg}>
+						{`${LOCAL_RUNTIMES[editing.runtime].name} ${editing.field === "baseUrl" ? "server URL" : "API key"}: `}
+					</text>
+					<input
+						value={editing.value}
+						onInput={(value: string) => setEditing({ ...editing, value })}
+						onSubmit={saveServerSetting}
+						placeholder={
+							editing.field === "baseUrl"
+								? `${LOCAL_RUNTIMES[editing.runtime].defaultBaseUrl} (leave empty for the default)`
+								: "leave empty to remove the saved key"
+						}
+						textColor={c.fg}
+						focusedTextColor={c.fg}
+						cursorColor={c.fg}
+						flexGrow={1}
+						focused
+					/>
+				</box>
+			) : null}
 
 			{status && !status.reachable ? (
 				<text marginTop={1} flexShrink={0} fg={c.fg}>
