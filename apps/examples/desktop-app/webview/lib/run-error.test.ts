@@ -70,7 +70,7 @@ describe("ClinePass offer once purchases stop", () => {
 describe("Cline provider stage errors", () => {
 	it("shows the removed block as guidance, without the failure prefix", () => {
 		expect(CLINE_PROVIDER_REMOVED_MESSAGE).toBe(
-			"Cline credits and ClinePass ended on [date]. Choose another provider to continue. Your conversation is saved.",
+			"Cline credits and ClinePass ended on [date]. Choose another provider to continue. Your conversations and settings are not affected.",
 		);
 		for (const detail of [
 			CLINE_PROVIDER_REMOVED_MESSAGE,
@@ -90,7 +90,7 @@ describe("Cline provider stage errors", () => {
 		);
 		const text = formatRunError(detail, "cline", undefined, false);
 		expect(text).toBe(
-			"The run failed: Not enough credits available Credit purchases have ended. Choose another provider to continue.",
+			"The run failed: Not enough credits available. Credit purchases have ended. Choose another provider to continue.",
 		);
 		expect(text.endsWith(CLINE_CREDIT_PURCHASES_ENDED_HINT)).toBe(true);
 		expect(formatRunError(text, "cline", undefined, false)).toBe(text);

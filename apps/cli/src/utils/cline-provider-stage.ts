@@ -38,7 +38,7 @@ export function getClineProviderCapabilities(stage = getClineProviderStage()) {
 export const CHOOSE_ANOTHER_PROVIDER =
 	"Choose another provider with /settings or `cline auth`";
 
-export const CLINE_PROVIDER_REMOVED_MESSAGE = `${clineProviderStageTitle("removed")}. ${CHOOSE_ANOTHER_PROVIDER} to continue. Your task is saved.`;
+export const CLINE_PROVIDER_REMOVED_MESSAGE = `${clineProviderStageTitle("removed")}. ${CHOOSE_ANOTHER_PROVIDER} to continue. Your tasks and settings are not affected.`;
 
 export class ClineProviderRemovedError extends Error {
 	constructor() {

@@ -23,7 +23,7 @@ describe("isClineProviderRemoved", () => {
 		const error = new ClineProviderRemovedError();
 		expect(error).toBeInstanceOf(ClineProviderRemovedError);
 		expect(error.message).toBe(
-			`Cline credits and ClinePass ended on ${CLINE_PROVIDER_END_DATE}. Choose another provider with /settings or \`cline auth\` to continue. Your task is saved.`,
+			`Cline credits and ClinePass ended on ${CLINE_PROVIDER_END_DATE}. Choose another provider with /settings or \`cline auth\` to continue. Your tasks and settings are not affected.`,
 		);
 	});
 });

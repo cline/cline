@@ -59,12 +59,14 @@ export function formatRunError(
 		isClineManagedProvider(providerId) &&
 		/insufficient_credits|not enough credits/i.test(description) &&
 		!description.includes(CLINE_CREDIT_PURCHASES_ENDED_HINT);
+	const failure = description
+		? description.startsWith("The run failed")
+			? description
+			: `The run failed: ${description}`
+		: "The run failed before a response was produced.";
 	return [
-		description
-			? description.startsWith("The run failed")
-				? description
-				: `The run failed: ${description}`
-			: "The run failed before a response was produced.",
+		// End the API's sentence before the hint that follows it.
+		outOfCredits && !/[.!?]$/.test(failure) ? `${failure}.` : failure,
 		looksCredentialRelated && !description.includes(guidance) ? guidance : "",
 		outOfCredits ? CLINE_CREDIT_PURCHASES_ENDED_HINT : "",
 	]

@@ -16,7 +16,7 @@ export function isClineManagedProvider(provider: string | undefined): boolean {
 	return provider === "cline" || provider === "cline-pass";
 }
 
-export const CLINE_PROVIDER_REMOVED_MESSAGE = `${clineProviderStageTitle("removed")}. Choose another provider to continue. Your conversation is saved.`;
+export const CLINE_PROVIDER_REMOVED_MESSAGE = `${clineProviderStageTitle("removed")}. Choose another provider to continue. Your conversations and settings are not affected.`;
 
 export class ClineProviderRemovedError extends Error {
 	constructor() {
