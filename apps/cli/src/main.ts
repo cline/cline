@@ -844,7 +844,7 @@ export async function runCli(): Promise<void> {
 
 	if (
 		args.outputMode === "json" &&
-		(args.interactive || (!args.prompt && !stdinHasPipedInput()))
+		(args.interactive || (!args.prompt && !stdinHasPipedInput({ allowSocket: true })))
 	) {
 		writeErr(
 			"JSON output mode requires a prompt argument or piped stdin (interactive mode is unsupported)",
