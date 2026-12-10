@@ -5,7 +5,9 @@ import {
 } from "@cline/shared";
 import { describe, expect, it } from "vitest";
 import {
+	CLINE_PROVIDER_REMOVED_GUIDANCE,
 	ClineProviderRemovedError,
+	clineProviderRemovedMessage,
 	getClineProviderStageNotice,
 	isClineProviderRemoved,
 } from "./cline-provider-stage";
@@ -24,6 +26,21 @@ describe("isClineProviderRemoved", () => {
 		expect(error).toBeInstanceOf(ClineProviderRemovedError);
 		expect(error.message).toBe(
 			`Cline credits and ClinePass ended on ${CLINE_PROVIDER_END_DATE}. Choose another provider with /settings or \`cline auth\` to continue. Your tasks and settings are not affected.`,
+		);
+	});
+
+	it("leads with the PostHog title when one is set", () => {
+		const stage = {
+			stage: "removed",
+			announcement: {
+				title: "Cline credits and ClinePass ended on May 1, 2027",
+			},
+		} as const;
+		expect(clineProviderRemovedMessage(stage)).toBe(
+			`Cline credits and ClinePass ended on May 1, 2027. ${CLINE_PROVIDER_REMOVED_GUIDANCE}`,
+		);
+		expect(new ClineProviderRemovedError(stage).message).toBe(
+			clineProviderRemovedMessage(stage),
 		);
 	});
 });

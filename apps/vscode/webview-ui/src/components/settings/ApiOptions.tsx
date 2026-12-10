@@ -95,7 +95,7 @@ const ApiOptions = ({
 	initialModelTab,
 }: ApiOptionsProps) => {
 	// Use full context state for immediate save payload
-	const { apiConfiguration, remoteConfigSettings } = useExtensionState()
+	const { apiConfiguration, remoteConfigSettings, clineProviderStage } = useExtensionState()
 	const clineProviderRemoved = !useClineProviderCapabilities().canUseClineProvider
 
 	const configuredProvider =
@@ -389,7 +389,7 @@ const ApiOptions = ({
 
 			{clineProviderRemoved && isClineManagedProvider(selectedProvider) && (
 				<p className="text-sm text-description" role="note">
-					{clineProviderStageTitle("removed")}. Choose another provider to continue.
+					{clineProviderStageTitle("removed", clineProviderStage)}. Choose another provider to continue.
 				</p>
 			)}
 

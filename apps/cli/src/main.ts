@@ -1047,8 +1047,8 @@ export async function runCli(): Promise<void> {
 		if (isClineProvider(provider)) {
 			const {
 				CHOOSE_ANOTHER_PROVIDER,
-				CLINE_PROVIDER_REMOVED_MESSAGE,
 				clineProviderCapabilities,
+				clineProviderRemovedMessage,
 				getClineProviderStage,
 				getClineProviderStageNotice,
 			} = await import("./utils/cline-provider-stage");
@@ -1057,7 +1057,7 @@ export async function runCli(): Promise<void> {
 				!isInteractive &&
 				!clineProviderCapabilities(stage).canUseClineProvider
 			) {
-				writeErr(CLINE_PROVIDER_REMOVED_MESSAGE);
+				writeErr(clineProviderRemovedMessage(stage));
 				process.exitCode = 1;
 				return;
 			}

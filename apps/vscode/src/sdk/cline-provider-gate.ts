@@ -1,10 +1,10 @@
 import { featureFlagsService } from "@/services/feature-flags"
-import { CLINE_PROVIDER_REMOVED_MESSAGE, clineProviderCapabilities } from "@/shared/cline-provider-stage"
+import { clineProviderCapabilities, clineProviderRemovedMessage } from "@/shared/cline-provider-stage"
 import { isClineManagedProvider } from "@/shared/utils/cline"
 
 export class ClineProviderRemovedError extends Error {
-	constructor() {
-		super(CLINE_PROVIDER_REMOVED_MESSAGE)
+	constructor(stage = featureFlagsService.getClineProviderStage()) {
+		super(clineProviderRemovedMessage(stage))
 		this.name = "ClineProviderRemovedError"
 	}
 }

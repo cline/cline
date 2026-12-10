@@ -1,4 +1,4 @@
-import { CLINE_PROVIDER_REMOVED_MESSAGE } from "@shared/cline-provider-stage"
+import { CLINE_PROVIDER_REMOVED_MESSAGE, clineProviderRemovedMessage } from "@shared/cline-provider-stage"
 import type { ClineMessage } from "@shared/ExtensionMessage"
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
@@ -108,6 +108,17 @@ describe("ErrorRow", () => {
 		expect(text).not.toHaveClass("text-error")
 		fireEvent.click(screen.getByRole("button", { name: "Open settings" }))
 		expect(mockNavigateToSettings).toHaveBeenCalledWith("api-config")
+	})
+
+	it("treats a removed message led by the PostHog title the same way", () => {
+		const text = clineProviderRemovedMessage({
+			stage: "removed",
+			announcement: { title: "Cline credits and ClinePass ended on May 1, 2027" },
+		})
+		expect(text.startsWith("Cline credits and ClinePass ended on May 1, 2027. ")).toBe(true)
+		render(<ErrorRow errorType="error" message={{ ...mockMessage, text }} />)
+		expect(screen.getByText(text)).not.toHaveClass("text-error")
+		expect(screen.getByRole("button", { name: "Open settings" })).toBeInTheDocument()
 	})
 
 	it("renders mistake limit reached error", () => {

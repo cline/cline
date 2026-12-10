@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { CLINE_PROVIDER_REMOVED_MESSAGE } from "./cline-provider-stage";
+import {
+	CLINE_PROVIDER_REMOVED_MESSAGE,
+	clineProviderRemovedMessage,
+} from "./cline-provider-stage";
 import {
 	CLINE_CREDIT_PURCHASES_ENDED_HINT,
 	CLINE_PASS_SUBSCRIBERS_ONLY_MESSAGE,
@@ -81,6 +84,20 @@ describe("Cline provider stage errors", () => {
 			);
 		}
 		expect(needsAnotherProvider(CLINE_PROVIDER_REMOVED_MESSAGE)).toBe(true);
+	});
+
+	it("leads the removed block with the PostHog title", () => {
+		const message = clineProviderRemovedMessage({
+			stage: "removed",
+			announcement: {
+				title: "Cline credits and ClinePass ended on May 1, 2027",
+			},
+		});
+		expect(message).toBe(
+			"Cline credits and ClinePass ended on May 1, 2027. Choose another provider to continue. Your conversations and settings are not affected.",
+		);
+		expect(formatRunError(`The run failed: ${message}`, "cline")).toBe(message);
+		expect(needsAnotherProvider(message)).toBe(true);
 	});
 
 	it("explains out-of-credits failures once purchases stop", () => {

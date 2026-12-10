@@ -21,7 +21,8 @@ import {
 } from "../../utils/cline-pass-errors";
 import {
 	CHOOSE_ANOTHER_PROVIDER,
-	CLINE_PROVIDER_REMOVED_MESSAGE,
+	CLINE_PROVIDER_REMOVED_GUIDANCE,
+	clineProviderRemovedMessage,
 	getClineProviderCapabilities,
 } from "../../utils/cline-provider-stage";
 import {
@@ -732,14 +733,14 @@ export function ChatEntryView(props: {
 		case "error":
 			// Guidance, not a crash: no "Error:" prefix (or "Failed to resume
 			// session:" and the like), no red.
-			if (entry.text.endsWith(CLINE_PROVIDER_REMOVED_MESSAGE)) {
+			if (entry.text.endsWith(CLINE_PROVIDER_REMOVED_GUIDANCE)) {
 				return (
 					<box flexDirection="row">
 						<text fg="gray" content="* " />
 						<text
 							fg={defaultFg}
 							selectable
-							content={CLINE_PROVIDER_REMOVED_MESSAGE}
+							content={clineProviderRemovedMessage()}
 						/>
 					</box>
 				);

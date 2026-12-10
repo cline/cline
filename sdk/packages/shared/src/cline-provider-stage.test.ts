@@ -127,6 +127,19 @@ describe("clineProviderStageNotice", () => {
 		expect(removed?.message).toContain("Your conversations and settings");
 	});
 
+	it("names the payload title in removed-stage messages", () => {
+		const state = resolveClineProviderStage("removed", {
+			title: "Cline ended on May 1.",
+		});
+		expect(clineProviderStageTitle("removed", state)).toBe(
+			"Cline ended on May 1",
+		);
+		// A title for another stage does not leak in.
+		expect(clineProviderStageTitle("warning", state)).toBe(
+			clineProviderStageTitle("warning"),
+		);
+	});
+
 	it("lets the payload override the title, message and announcement link", () => {
 		expect(
 			clineProviderStageNotice(

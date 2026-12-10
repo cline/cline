@@ -38,11 +38,19 @@ export function getClineProviderCapabilities(stage = getClineProviderStage()) {
 export const CHOOSE_ANOTHER_PROVIDER =
 	"Choose another provider with /settings or `cline auth`";
 
-export const CLINE_PROVIDER_REMOVED_MESSAGE = `${clineProviderStageTitle("removed")}. ${CHOOSE_ANOTHER_PROVIDER} to continue. Your tasks and settings are not affected.`;
+/** The end of every removed-provider message; the TUI matches on it. */
+export const CLINE_PROVIDER_REMOVED_GUIDANCE = `${CHOOSE_ANOTHER_PROVIDER} to continue. Your tasks and settings are not affected.`;
+
+/** Led by the PostHog title when one is set, so it names the notice's date. */
+export function clineProviderRemovedMessage(
+	stage = getClineProviderStage(),
+): string {
+	return `${clineProviderStageTitle("removed", stage)}. ${CLINE_PROVIDER_REMOVED_GUIDANCE}`;
+}
 
 export class ClineProviderRemovedError extends Error {
-	constructor() {
-		super(CLINE_PROVIDER_REMOVED_MESSAGE);
+	constructor(stage = getClineProviderStage()) {
+		super(clineProviderRemovedMessage(stage));
 		this.name = "ClineProviderRemovedError";
 	}
 }

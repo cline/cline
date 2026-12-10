@@ -23,7 +23,7 @@ import type {
 	ChatMessageImage,
 	ChatMessageMedia,
 } from "@/lib/chat-schema";
-import { CLINE_PROVIDER_REMOVED_MESSAGE } from "@/lib/cline-provider-stage";
+import { CLINE_PROVIDER_REMOVED_GUIDANCE } from "@/lib/cline-provider-stage";
 import {
 	getComposerHighlights,
 	useKnownComposerTokens,
@@ -217,7 +217,7 @@ export const MessageBubble = memo(function MessageBubble({
 	);
 	// The removed-stage block is guidance, so it skips the red error style.
 	const providerBlocked =
-		isError && displayContent === CLINE_PROVIDER_REMOVED_MESSAGE;
+		isError && displayContent.endsWith(CLINE_PROVIDER_REMOVED_GUIDANCE);
 	const fixAction =
 		!isError || !onFixCredentials
 			? null

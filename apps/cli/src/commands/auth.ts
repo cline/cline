@@ -15,7 +15,8 @@ import React from "react";
 import { disableOpenTuiGraphicsProbe } from "../tui/opentui-env";
 import {
 	CHOOSE_ANOTHER_PROVIDER,
-	CLINE_PROVIDER_REMOVED_MESSAGE,
+	clineProviderRemovedMessage,
+	getClineProviderStage,
 	isClineProviderRemoved,
 } from "../utils/cline-provider-stage";
 import open from "../utils/open";
@@ -409,7 +410,7 @@ export async function runAuthCommand(input: AuthCommandInput): Promise<number> {
 				normalizeAuthProviderId(input.explicitProvider ?? ""),
 			)
 		) {
-			input.io.writeErr(CLINE_PROVIDER_REMOVED_MESSAGE);
+			input.io.writeErr(clineProviderRemovedMessage());
 			return 1;
 		}
 		if (!input.explicitProvider?.trim()) {
@@ -468,7 +469,7 @@ export async function runAuthProviderCommand(
 		);
 		if (removed) {
 			io.writeln(
-				`${clineProviderStageTitle("removed")}, so ${providerId} was not made your active provider. ${CHOOSE_ANOTHER_PROVIDER}.`,
+				`${clineProviderStageTitle("removed", getClineProviderStage())}, so ${providerId} was not made your active provider. ${CHOOSE_ANOTHER_PROVIDER}.`,
 			);
 		}
 		return 0;

@@ -84,9 +84,23 @@ export const CLINE_PASS_CLOSED =
 
 type NoticeStage = "warning" | "removed";
 
-/** "Cline credits and ClinePass end on …" (warning) or "… ended on …" (removed). */
-export function clineProviderStageTitle(stage: NoticeStage): string {
-	return `Cline credits and ClinePass ${stage === "removed" ? "ended" : "end"} on ${CLINE_PROVIDER_END_DATE}`;
+/**
+ * "Cline credits and ClinePass end on …" (warning) or "… ended on …" (removed).
+ * With `state`, the PostHog payload title wins when it is for this stage, so
+ * every message names the same date as the notice.
+ */
+export function clineProviderStageTitle(
+	stage: NoticeStage,
+	state?: ClineProviderStage,
+): string {
+	const custom =
+		state?.stage === stage
+			? state.announcement?.title?.replace(/[.!?]+$/, "")
+			: undefined;
+	return (
+		custom ||
+		`Cline credits and ClinePass ${stage === "removed" ? "ended" : "end"} on ${CLINE_PROVIDER_END_DATE}`
+	);
 }
 
 export interface ClineProviderStageNotice {

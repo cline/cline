@@ -1,4 +1,4 @@
-import { CLINE_PROVIDER_REMOVED_MESSAGE } from "@shared/cline-provider-stage"
+import { CLINE_PROVIDER_REMOVED_GUIDANCE } from "@shared/cline-provider-stage"
 import type { ClineMessage } from "@shared/ExtensionMessage"
 import { memo } from "react"
 import { ClineAuthStatus } from "@/components/account/ClineAuthStatus"
@@ -185,7 +185,7 @@ const ErrorRow = memo((props: ErrorRowProps) => {
 				}
 
 				// A task blocked after the Cline provider removal: guidance, not a crash.
-				if (message.text === CLINE_PROVIDER_REMOVED_MESSAGE) {
+				if (message.text?.endsWith(CLINE_PROVIDER_REMOVED_GUIDANCE)) {
 					return (
 						<div className="flex flex-col items-start gap-2 rounded-sm bg-quote p-2">
 							<p className="m-0 wrap-anywhere">{message.text}</p>

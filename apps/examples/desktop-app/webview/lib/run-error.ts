@@ -9,7 +9,7 @@ import {
 	resolveCredentialFailureHint,
 } from "@/hooks/chat-session/helpers";
 import {
-	CLINE_PROVIDER_REMOVED_MESSAGE,
+	CLINE_PROVIDER_REMOVED_GUIDANCE,
 	isClineManagedProvider,
 } from "@/lib/cline-provider-stage";
 
@@ -22,7 +22,7 @@ export const CLINE_CREDIT_PURCHASES_ENDED_HINT = `${CLINE_CREDIT_PURCHASES_ENDED
 /** Errors only another provider fixes; the transcript adds an Open settings button. */
 export function needsAnotherProvider(text: string): boolean {
 	return (
-		text === CLINE_PROVIDER_REMOVED_MESSAGE ||
+		text.endsWith(CLINE_PROVIDER_REMOVED_GUIDANCE) ||
 		text === CLINE_PASS_SUBSCRIBERS_ONLY_MESSAGE ||
 		text.endsWith(CLINE_CREDIT_PURCHASES_ENDED_HINT)
 	);
@@ -43,8 +43,13 @@ export function formatRunError(
 	canPurchase = true,
 ): string {
 	// Guidance, not a failure: no "The run failed" prefix.
-	if (detail.includes(CLINE_PROVIDER_REMOVED_MESSAGE)) {
-		return CLINE_PROVIDER_REMOVED_MESSAGE;
+	const guidanceAt = detail.indexOf(CLINE_PROVIDER_REMOVED_GUIDANCE);
+	if (guidanceAt >= 0) {
+		// Drop prefixes such as "The run failed: ". The title (built-in or the
+		// PostHog payload) leads the rest.
+		return detail
+			.slice(0, guidanceAt + CLINE_PROVIDER_REMOVED_GUIDANCE.length)
+			.replace(/^(?:[\w ]+: )+/, "");
 	}
 	if (withoutClinePassOffer(detail, canPurchase) !== detail) {
 		return CLINE_PASS_SUBSCRIBERS_ONLY_MESSAGE;
