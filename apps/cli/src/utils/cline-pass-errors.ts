@@ -14,8 +14,11 @@ import {
 	isClinePassLimitMessage,
 } from "@cline/core";
 
-import { getClineEnvironmentConfig } from "@cline/shared";
-import { getClineProviderCapabilities } from "./cline-provider-stage";
+import { CLINE_PASS_CLOSED, getClineEnvironmentConfig } from "@cline/shared";
+import {
+	CHOOSE_ANOTHER_PROVIDER,
+	getClineProviderCapabilities,
+} from "./cline-provider-stage";
 
 export { getClineOrgIndividualInferenceSubscriptionMessage };
 
@@ -26,8 +29,7 @@ export function getCliSubscriptionUrl(): string {
 	).toString();
 }
 
-export const CLI_CLINE_PASS_SUBSCRIBERS_ONLY_MESSAGE =
-	"ClinePass is only available to existing subscribers. Choose another provider with /settings or `cline auth`.";
+export const CLI_CLINE_PASS_SUBSCRIBERS_ONLY_MESSAGE = `${CLINE_PASS_CLOSED} ${CHOOSE_ANOTHER_PROVIDER} to continue.`;
 
 export function getCliNotSubscribedMessage(
 	{ canPurchase } = getClineProviderCapabilities(),

@@ -412,7 +412,7 @@ export function useOnboardingController(props: OnboardingControllerProps) {
 		(providerId: OnboardingOAuthProviderId) => {
 			if (isClineProviderRemoved(providerId)) {
 				// Signed in, but the provider itself is retired: pick another one.
-				setMenuNote("Signed in to Cline. Choose a provider to continue.");
+				setMenuNote("Signed in to Cline. Choose another provider to continue.");
 				setMenuSelected(0);
 				setStep("menu");
 				return;

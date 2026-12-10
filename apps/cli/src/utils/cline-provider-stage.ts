@@ -1,6 +1,8 @@
 import {
 	type ClineProviderStage,
 	clineProviderCapabilities,
+	clineProviderStageNotice,
+	clineProviderStageTitle,
 	isClineProvider,
 	resolveClineProviderStage,
 } from "@cline/shared";
@@ -32,8 +34,11 @@ export function getClineProviderCapabilities(stage = getClineProviderStage()) {
 	return clineProviderCapabilities(stage);
 }
 
-export const CLINE_PROVIDER_REMOVED_MESSAGE =
-	"Cline provider has been retired. Configure another provider with `cline auth` (or /settings in the interactive CLI) before starting or resuming a task. Your saved settings and conversations have not been changed.";
+/** The CLI's one way to say where to switch providers. */
+export const CHOOSE_ANOTHER_PROVIDER =
+	"Choose another provider with /settings or `cline auth`";
+
+export const CLINE_PROVIDER_REMOVED_MESSAGE = `${clineProviderStageTitle("removed")}. ${CHOOSE_ANOTHER_PROVIDER} to continue. Your task is saved.`;
 
 export class ClineProviderRemovedError extends Error {
 	constructor() {
@@ -61,36 +66,23 @@ export function assertClineProviderAvailable(
 	}
 }
 
-const DEFAULT_COPY = {
-	warning: {
-		title: "Cline provider is retiring",
-		message:
-			"Thank you for supporting Cline over the years. You can keep using your Cline account for now. To continue afterward, choose another provider with /settings or `cline auth`. Your conversations stay available.",
-	},
-	removed: {
-		title: "Cline provider has been retired",
-		message:
-			"Thank you for supporting Cline over the years. To start new tasks, choose another provider with /settings or `cline auth`. Your saved settings and conversations stay available.",
-	},
-};
-
 /** The notice for a Cline-managed provider in the warning or removed stage. */
 export function getClineProviderStageNotice(
 	providerId: string,
 	stage = getClineProviderStage(),
 ): CliMigrationNotice | undefined {
 	if (!isClineProvider(providerId)) return undefined;
-	if (!stage || !clineProviderCapabilities(stage).showNotice) {
-		return undefined;
-	}
-	const copy = DEFAULT_COPY[stage.stage === "removed" ? "removed" : "warning"];
+	const notice = clineProviderStageNotice(stage, "tasks");
+	if (!notice) return undefined;
 	return {
-		id: `cline-cli-cline-provider-${stage.stage}`,
-		title: stage.announcement?.title ?? copy.title,
-		body: stage.announcement?.message ?? copy.message,
-		url: stage.announcement?.supportUrl,
-		openLabel: "Billing and migration support",
+		// One id per stage, so closing the warning does not hide the removal.
+		id: `cline-cli-cline-provider-${notice.stage}`,
+		title: notice.title,
+		body: notice.message,
+		url: notice.announcementUrl,
+		openLabel: "Read the announcement",
+		refundsUrl: notice.refundsUrl,
 		anyView: true,
-		configureProvider: true,
+		providerStage: notice.stage,
 	};
 }

@@ -49,7 +49,7 @@ describe("runAuthCommand with a removed Cline provider", () => {
 		} finally {
 			mockStage.value = undefined;
 		}
-		expect(errors[0]).toContain("Cline provider has been retired");
+		expect(errors[0]).toContain("Cline credits and ClinePass ended on");
 	});
 
 	it.each([

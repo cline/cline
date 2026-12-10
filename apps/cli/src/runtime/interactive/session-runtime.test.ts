@@ -322,13 +322,13 @@ describe("createInteractiveSessionRuntime", () => {
 		]);
 
 		await expect(runtime.restartWithMessages([])).rejects.toThrow(
-			"Cline provider has been retired",
+			"Cline credits and ClinePass ended on",
 		);
 		await expect(runtime.resetForNewSession()).rejects.toThrow(
-			"Cline provider has been retired",
+			"Cline credits and ClinePass ended on",
 		);
 		await expect(runtime.resumeSession("other")).rejects.toThrow(
-			"Cline provider has been retired",
+			"Cline credits and ClinePass ended on",
 		);
 		expect(manager.stop).not.toHaveBeenCalled();
 		expect(runtime.getActiveSessionId()).toBe("session-1");

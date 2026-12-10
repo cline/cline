@@ -18,8 +18,15 @@ export interface CliMigrationNotice {
 	openLabel: string;
 	/** Show over chat too, not only on the home view. */
 	anyView?: boolean;
-	/** Enter opens the provider picker; the URL becomes a link labelled openLabel. */
-	configureProvider?: boolean;
+	/**
+	 * A Cline provider stage notice: "Choose another provider" and "Got it"
+	 * buttons, the links listed under the body, amber for warning.
+	 */
+	providerStage?: "warning" | "removed";
+	/** Second link on a provider stage notice. */
+	refundsUrl?: string;
+	/** Already closed once: show only the banner, not the dialog. */
+	dismissed?: boolean;
 }
 
 export interface CliMigrationNoticeOptions {
@@ -139,6 +146,15 @@ export function getClineCliMigrationNotice(
 		return getDesktopNotice();
 	}
 	return undefined;
+}
+
+export function isClineCliNoticeShown(
+	noticeId: string,
+	dataDir = resolveClineDataDir(),
+): boolean {
+	return (
+		readNoticeState(resolveCliNoticeStatePath(dataDir)).shown[noticeId] === true
+	);
 }
 
 export function markClineCliMigrationNoticeShown(

@@ -28,6 +28,23 @@ export function resolveMigrationNoticeKeyAction(
 	return key.name === "return" || key.name === "enter" ? "open" : "dismiss";
 }
 
+const PROVIDER_BUTTONS = ["Choose another provider", "Got it"] as const;
+const SWITCH_KEYS = ["left", "right", "up", "down", "tab"];
+
+/**
+ * Provider stage notices resolve true for "Choose another provider" (Enter on
+ * the first button) and false for "Got it" or any other closing key.
+ */
+export function resolveProviderNoticeKeyAction(
+	key: DialogDismissKey,
+	selected: number,
+): "switch" | "configure" | "dismiss" | "ignore" {
+	if (SWITCH_KEYS.includes(key.name)) return "switch";
+	const action = resolveMigrationNoticeKeyAction(key);
+	if (action === "ignore") return "ignore";
+	return action === "open" && selected === 0 ? "configure" : "dismiss";
+}
+
 export function MigrationNoticeContent(
 	props: ChoiceContext<boolean> & {
 		notice: CliMigrationNotice;
@@ -36,11 +53,10 @@ export function MigrationNoticeContent(
 	const { dialogId, notice, resolve } = props;
 	const palette = useDialogPalette();
 	const [status, setStatus] = useState<string | undefined>();
-	// Provider notices offer two actions; ↑/↓/Tab moves between them.
-	const actions = notice.configureProvider
-		? (["configure", ...(notice.url ? (["open"] as const) : [])] as const)
-		: undefined;
+	const stage = notice.providerStage;
 	const [selected, setSelected] = useState(0);
+	// Amber for the warning, neutral once removed (no blue accent).
+	const stageColor = stage === "warning" ? palette.plan : palette.muted;
 
 	const openNoticePage = useCallback(() => {
 		if (!notice.url) return;
@@ -57,23 +73,70 @@ export function MigrationNoticeContent(
 	}, [notice.url]);
 
 	useDialogKeyboard((key) => {
-		if (actions && ["up", "down", "tab"].includes(key.name ?? "")) {
-			setSelected((s) => (s + 1) % actions.length);
+		if (stage) {
+			const action = resolveProviderNoticeKeyAction(key, selected);
+			if (action === "switch") setSelected((s) => 1 - s);
+			else if (action !== "ignore") resolve(action === "configure");
 			return;
 		}
 		const action = resolveMigrationNoticeKeyAction(key);
 		if (action === "ignore") return;
-		if (action === "open" && actions) {
-			if (actions[selected] === "configure") resolve(true);
-			else openNoticePage();
-			return;
-		}
 		if (action === "open" && notice.url) {
 			openNoticePage();
 			return;
 		}
 		resolve(false);
 	}, dialogId);
+
+	if (stage) {
+		const links = [
+			[notice.openLabel, notice.url],
+			["Refunds and billing", notice.refundsUrl],
+		] as const;
+		return (
+			<box
+				flexDirection="column"
+				paddingX={1}
+				gap={1}
+				border
+				borderStyle="rounded"
+				borderColor={stageColor}
+			>
+				<text fg={stage === "warning" ? stageColor : undefined}>
+					<strong>
+						{stage === "warning" ? "! " : ""}
+						{notice.title}
+					</strong>
+				</text>
+				<text selectable>{notice.body}</text>
+				<box flexDirection="column">
+					{links.map(
+						([label, url]) =>
+							url && (
+								<text key={label} selectable>
+									<span fg={palette.muted}>{label}: </span>
+									<a href={url}>{url}</a>
+								</text>
+							),
+					)}
+				</box>
+				<box flexDirection="row" gap={1}>
+					{PROVIDER_BUTTONS.map((label, i) => (
+						<box
+							key={label}
+							paddingX={1}
+							backgroundColor={i === selected ? stageColor : undefined}
+						>
+							<text fg={i === selected ? "#000000" : undefined}>{label}</text>
+						</box>
+					))}
+				</box>
+				<text fg={palette.muted}>
+					←/→ to choose, Enter to select, any other key to close
+				</text>
+			</box>
+		);
+	}
 
 	return (
 		<box flexDirection="column" paddingX={1} gap={1}>
@@ -85,48 +148,25 @@ export function MigrationNoticeContent(
 					</text>
 				))}
 			</box>
-			{actions ? (
-				<box flexDirection="column">
-					{actions.map((action, i) => (
-						<box
-							key={action}
-							paddingX={1}
-							backgroundColor={i === selected ? palette.act : undefined}
-						>
-							<text fg={i === selected ? palette.textOnSelection : undefined}>
-								{i === selected ? "❯ " : "  "}
-								{action === "configure"
-									? "Configure another provider"
-									: notice.openLabel}
-							</text>
+			{notice.url && (
+				<>
+					<box flexDirection="row">
+						<text fg={palette.act} selectable>
+							<a href={notice.url}>{notice.url}</a>
+						</text>
+					</box>
+					<box flexDirection="row">
+						<box paddingX={1} backgroundColor={palette.act}>
+							<text fg={palette.textOnSelection}>{notice.openLabel}</text>
 						</box>
-					))}
-				</box>
-			) : (
-				notice.url && (
-					<>
-						<box flexDirection="row">
-							<text fg={palette.act} selectable>
-								<a href={notice.url}>{notice.url}</a>
-							</text>
-						</box>
-						<box flexDirection="row">
-							<box paddingX={1} backgroundColor={palette.act}>
-								<text fg={palette.textOnSelection}>{notice.openLabel}</text>
-							</box>
-						</box>
-					</>
-				)
+					</box>
+				</>
 			)}
 			{status && <text fg={palette.muted}>{status}</text>}
 			<text fg={palette.muted}>
-				{actions
-					? actions.length > 1
-						? "↑/↓ to choose, Enter to select, any other key to close"
-						: "Press Enter to configure, any other key to close"
-					: notice.url
-						? "Press Enter to open, any other key to close"
-						: "Press any key to close"}
+				{notice.url
+					? "Press Enter to open, any other key to close"
+					: "Press any key to close"}
 			</text>
 		</box>
 	);

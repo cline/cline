@@ -1,15 +1,14 @@
+import {
+	CLINE_PROVIDER_ANNOUNCEMENT_URL,
+	CLINE_PROVIDER_END_DATE,
+	CLINE_PROVIDER_REFUNDS_URL,
+} from "@cline/shared";
 import { describe, expect, it } from "vitest";
 import {
 	ClineProviderRemovedError,
 	getClineProviderStageNotice,
 	isClineProviderRemoved,
 } from "./cline-provider-stage";
-
-const payload = {
-	title: " Cline provider is retiring ",
-	message: "Custom notice copy.",
-	supportUrl: "https://example.com/support",
-};
 
 describe("isClineProviderRemoved", () => {
 	it.each(["cline", "cline-pass"])("blocks only removed %s", (provider) => {
@@ -23,8 +22,8 @@ describe("isClineProviderRemoved", () => {
 	it("uses a typed error with the guidance", () => {
 		const error = new ClineProviderRemovedError();
 		expect(error).toBeInstanceOf(ClineProviderRemovedError);
-		expect(error.message).toContain(
-			"Your saved settings and conversations have not been changed.",
+		expect(error.message).toBe(
+			`Cline credits and ClinePass ended on ${CLINE_PROVIDER_END_DATE}. Choose another provider with /settings or \`cline auth\` to continue. Your task is saved.`,
 		);
 	});
 });
@@ -38,21 +37,39 @@ describe("getClineProviderStageNotice", () => {
 			getClineProviderStageNotice("cline", { stage: "paused" }),
 		).toBeUndefined();
 		expect(
-			getClineProviderStageNotice("cline-pass", { stage: "removed" })?.title,
-		).toBe("Cline provider has been retired");
+			getClineProviderStageNotice("cline-pass", { stage: "removed" }),
+		).toMatchObject({
+			id: "cline-cli-cline-provider-removed",
+			title: `Cline credits and ClinePass ended on ${CLINE_PROVIDER_END_DATE}`,
+			providerStage: "removed",
+		});
 	});
 
-	it("uses payload copy with default fallbacks", () => {
+	it("uses the shared copy and links, with payload overrides", () => {
+		expect(getClineProviderStageNotice("cline", { stage: "warning" })).toEqual({
+			id: "cline-cli-cline-provider-warning",
+			title: `Cline credits and ClinePass end on ${CLINE_PROVIDER_END_DATE}`,
+			body: expect.stringContaining(
+				"Your tasks and settings are not affected.",
+			),
+			url: CLINE_PROVIDER_ANNOUNCEMENT_URL,
+			openLabel: "Read the announcement",
+			refundsUrl: CLINE_PROVIDER_REFUNDS_URL,
+			anyView: true,
+			providerStage: "warning",
+		});
 		const notice = getClineProviderStageNotice("cline", {
 			stage: "warning",
-			announcement: { message: "Custom", supportUrl: payload.supportUrl },
+			announcement: {
+				message: "Custom",
+				supportUrl: "https://example.com/support",
+			},
 		});
 		expect(notice).toMatchObject({
-			title: "Cline provider is retiring",
+			title: `Cline credits and ClinePass end on ${CLINE_PROVIDER_END_DATE}`,
 			body: "Custom",
-			url: payload.supportUrl,
-			anyView: true,
-			configureProvider: true,
+			url: "https://example.com/support",
+			refundsUrl: CLINE_PROVIDER_REFUNDS_URL,
 		});
 	});
 });

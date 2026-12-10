@@ -1046,31 +1046,39 @@ export async function runCli(): Promise<void> {
 		let clineProviderStageNotice: CliMigrationNotice | undefined;
 		if (isClineProvider(provider)) {
 			const {
+				CHOOSE_ANOTHER_PROVIDER,
 				CLINE_PROVIDER_REMOVED_MESSAGE,
 				clineProviderCapabilities,
 				getClineProviderStage,
 				getClineProviderStageNotice,
 			} = await import("./utils/cline-provider-stage");
 			const stage = getClineProviderStage();
-			const capabilities = clineProviderCapabilities(stage);
-			if (!isInteractive && !capabilities.canUseClineProvider) {
+			if (
+				!isInteractive &&
+				!clineProviderCapabilities(stage).canUseClineProvider
+			) {
 				writeErr(CLINE_PROVIDER_REMOVED_MESSAGE);
 				process.exitCode = 1;
 				return;
 			}
-			if (
-				!isInteractive &&
-				capabilities.showNotice &&
-				capabilities.canUseClineProvider &&
-				args.outputMode !== "json"
-			) {
-				writeDiagnostic(
-					"Cline provider is retiring. Configure another provider with `cline auth`.",
-				);
+			const notice = getClineProviderStageNotice(provider, stage);
+			if (notice && !isInteractive && args.outputMode !== "json") {
+				// Once per stage, so scripted runs are not nagged on every call.
+				const { isClineCliNoticeShown, markClineCliMigrationNoticeShown } =
+					await import("./kanban-migration/notice");
+				const headlessId = `${notice.id}-headless`;
+				if (!isClineCliNoticeShown(headlessId)) {
+					writeDiagnostic(
+						`${notice.title}. ${CHOOSE_ANOTHER_PROVIDER}. Read the announcement: ${notice.url}`,
+					);
+					try {
+						markClineCliMigrationNoticeShown(undefined, headlessId);
+					} catch {
+						// A read-only data dir must not fail the run.
+					}
+				}
 			}
-			if (isInteractive) {
-				clineProviderStageNotice = getClineProviderStageNotice(provider, stage);
-			}
+			if (isInteractive) clineProviderStageNotice = notice;
 		}
 
 		if (!apiKey && isOAuthProvider(provider) && !isHeadless && !isInteractive) {
@@ -1286,15 +1294,21 @@ export async function runCli(): Promise<void> {
 						notice: import("./kanban-migration/notice").CliMigrationNotice,
 				  ) => void)
 				| undefined;
+			const {
+				getClineCliMigrationNotice,
+				isClineCliNoticeShown,
+				markClineCliMigrationNoticeShown,
+			} = await import("./kanban-migration/notice");
 			if (clineProviderStageNotice) {
-				// Shown once per launch; dismissal is not saved.
-				initialNotice = clineProviderStageNotice;
+				// The dialog once per stage; after that only the banner.
+				initialNotice = {
+					...clineProviderStageNotice,
+					dismissed: isClineCliNoticeShown(clineProviderStageNotice.id),
+				};
 			} else if (
 				!startupTargetTakesPrecedenceOverMigrationNotice(startupTarget) &&
 				isFullTTY
 			) {
-				const { getClineCliMigrationNotice, markClineCliMigrationNoticeShown } =
-					await import("./kanban-migration/notice");
 				const { getClineProviderCapabilities } = await import(
 					"./utils/cline-provider-stage"
 				);
@@ -1302,11 +1316,11 @@ export async function runCli(): Promise<void> {
 					activeProviderId: provider,
 					hideClinePass: !getClineProviderCapabilities().canSignUp,
 				});
-				if (initialNotice) {
-					markInitialNoticeShown = (notice) => {
-						markClineCliMigrationNoticeShown(undefined, notice.id);
-					};
-				}
+			}
+			if (initialNotice) {
+				markInitialNoticeShown = (notice) => {
+					markClineCliMigrationNoticeShown(undefined, notice.id);
+				};
 			}
 			await runInteractive(config, userInstructionService, resumeSessionId, {
 				initialPrompt: args.prompt,

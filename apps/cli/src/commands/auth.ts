@@ -9,10 +9,12 @@ import {
 	type ProviderSettingsManager,
 	saveProviderOAuthCredentials,
 } from "@cline/core";
+import { clineProviderStageTitle } from "@cline/shared";
 import { Command } from "commander";
 import React from "react";
 import { disableOpenTuiGraphicsProbe } from "../tui/opentui-env";
 import {
+	CHOOSE_ANOTHER_PROVIDER,
 	CLINE_PROVIDER_REMOVED_MESSAGE,
 	isClineProviderRemoved,
 } from "../utils/cline-provider-stage";
@@ -466,7 +468,7 @@ export async function runAuthProviderCommand(
 		);
 		if (removed) {
 			io.writeln(
-				"The Cline provider has been retired, so it was not made your active provider. Choose another provider with `cline auth`.",
+				`${clineProviderStageTitle("removed")}, so ${providerId} was not made your active provider. ${CHOOSE_ANOTHER_PROVIDER}.`,
 			);
 		}
 		return 0;

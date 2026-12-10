@@ -1,6 +1,10 @@
 import { fstatSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+	CLINE_PROVIDER_ANNOUNCEMENT_URL,
+	CLINE_PROVIDER_END_DATE,
+} from "@cline/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
 	CliMigrationNotice,
@@ -82,6 +86,7 @@ const migrationNoticeMocks = vi.hoisted(() => ({
 			options?: CliMigrationNoticeOptions,
 		) => CliMigrationNotice | undefined
 	>(() => undefined),
+	isClineCliNoticeShown: vi.fn((_id: string) => false),
 	markClineCliMigrationNoticeShown: vi.fn(),
 }));
 const updateMocks = vi.hoisted(() => ({
@@ -341,6 +346,8 @@ describe("runCli lightweight command dispatch", () => {
 		migrationNoticeMocks.getClineCliMigrationNotice.mockReset();
 		migrationNoticeMocks.getClineCliMigrationNotice.mockReturnValue(undefined);
 		migrationNoticeMocks.markClineCliMigrationNoticeShown.mockReset();
+		migrationNoticeMocks.isClineCliNoticeShown.mockReset();
+		migrationNoticeMocks.isClineCliNoticeShown.mockReturnValue(false);
 		updateMocks.autoUpdateOnStartup.mockReset();
 		updateMocks.checkForUpdates.mockReset();
 		updateMocks.checkForUpdates.mockResolvedValue(0);
@@ -959,11 +966,11 @@ describe("runCli lightweight command dispatch", () => {
 				[...stderr.mock.calls, ...vi.mocked(console.error).mock.calls]
 					.flat()
 					.join("\n"),
-			).toContain("Cline provider has been retired");
+			).toContain("Cline credits and ClinePass ended on");
 			expect(runtimeMocks.runAgent).not.toHaveBeenCalled();
 		});
 
-		it("prints one diagnostic line but still runs in the warning stage", async () => {
+		it("prints one line once per stage but still runs in the warning stage", async () => {
 			featureFlagMocks.flags = { "cli-cline-provider-stage": "warning" };
 			const stderr = vi
 				.spyOn(process.stderr, "write")
@@ -975,7 +982,33 @@ describe("runCli lightweight command dispatch", () => {
 
 			await expect(runCli()).resolves.toBeUndefined();
 			expect(stderr).toHaveBeenCalledWith(
-				expect.stringContaining("Cline provider is retiring"),
+				`Cline credits and ClinePass end on ${CLINE_PROVIDER_END_DATE}. Choose another provider with /settings or \`cline auth\`. Read the announcement: ${CLINE_PROVIDER_ANNOUNCEMENT_URL}\n`,
+			);
+			expect(
+				migrationNoticeMocks.markClineCliMigrationNoticeShown,
+			).toHaveBeenCalledWith(
+				undefined,
+				"cline-cli-cline-provider-warning-headless",
+			);
+			expect(runtimeMocks.runAgent).toHaveBeenCalledTimes(1);
+		});
+
+		it("does not print the line again in the same stage", async () => {
+			featureFlagMocks.flags = { "cli-cline-provider-stage": "warning" };
+			migrationNoticeMocks.isClineCliNoticeShown.mockImplementation(
+				(id) => id === "cline-cli-cline-provider-warning-headless",
+			);
+			const stderr = vi
+				.spyOn(process.stderr, "write")
+				.mockImplementation(() => true);
+			forcePromptModeInput();
+			process.argv = ["bun", "src/index.ts", "hello world"];
+
+			const { runCli } = await import("./main");
+
+			await expect(runCli()).resolves.toBeUndefined();
+			expect(stderr).not.toHaveBeenCalledWith(
+				expect.stringContaining("Cline credits and ClinePass"),
 			);
 			expect(runtimeMocks.runAgent).toHaveBeenCalledTimes(1);
 		});
@@ -992,11 +1025,11 @@ describe("runCli lightweight command dispatch", () => {
 
 			await expect(runCli()).resolves.toBeUndefined();
 			expect(stderr).not.toHaveBeenCalledWith(
-				expect.stringContaining("Cline provider is retiring"),
+				expect.stringContaining("Cline credits and ClinePass"),
 			);
 		});
 
-		it("passes the notice to the TUI without persisting it or switching providers", async () => {
+		it("passes the notice to the TUI and remembers it per stage, without switching providers", async () => {
 			featureFlagMocks.flags = { "cli-cline-provider-stage": "removed" };
 			process.argv = ["bun", "src/index.ts"];
 
@@ -1009,15 +1042,43 @@ describe("runCli lightweight command dispatch", () => {
 				undefined,
 				expect.objectContaining({
 					initialNotice: expect.objectContaining({
-						title: "Cline provider has been retired",
+						title: `Cline credits and ClinePass ended on ${CLINE_PROVIDER_END_DATE}`,
+						dismissed: false,
 					}),
-					onInitialNoticeShown: undefined,
 				}),
 			);
+			const options = runtimeMocks.runInteractive.mock.calls[0]?.[3];
+			await options?.onInitialNoticeShown?.(options.initialNotice);
+			expect(
+				migrationNoticeMocks.markClineCliMigrationNoticeShown,
+			).toHaveBeenCalledWith(undefined, "cline-cli-cline-provider-removed");
 			for (const [settings] of providerSettingsMocks.saveProviderSettings.mock
 				.calls) {
 				expect(settings).toMatchObject({ provider: "cline" });
 			}
+		});
+
+		it("passes a closed notice as dismissed, so the TUI shows only the banner", async () => {
+			featureFlagMocks.flags = { "cli-cline-provider-stage": "warning" };
+			migrationNoticeMocks.isClineCliNoticeShown.mockImplementation(
+				(id) => id === "cline-cli-cline-provider-warning",
+			);
+			process.argv = ["bun", "src/index.ts"];
+
+			const { runCli } = await import("./main");
+
+			await expect(runCli()).resolves.toBeUndefined();
+			expect(runtimeMocks.runInteractive).toHaveBeenCalledWith(
+				expect.anything(),
+				expect.anything(),
+				undefined,
+				expect.objectContaining({
+					initialNotice: expect.objectContaining({
+						providerStage: "warning",
+						dismissed: true,
+					}),
+				}),
+			);
 		});
 	});
 

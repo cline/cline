@@ -2,6 +2,7 @@ import {
 	type ClineSubscriptionPlan,
 	extractClineFreeModelLimitResetTime,
 } from "@cline/core";
+import { CLINE_CREDIT_PURCHASES_ENDED } from "@cline/shared";
 import { useTerminalDimensions } from "@opentui/react";
 import type React from "react";
 import { useEffect, useState } from "react";
@@ -18,7 +19,11 @@ import {
 	isClinePassLimitErrorMessage,
 	isClinePassSubscriptionError,
 } from "../../utils/cline-pass-errors";
-import { getClineProviderCapabilities } from "../../utils/cline-provider-stage";
+import {
+	CHOOSE_ANOTHER_PROVIDER,
+	CLINE_PROVIDER_REMOVED_MESSAGE,
+	getClineProviderCapabilities,
+} from "../../utils/cline-provider-stage";
 import {
 	CLINE_CREDITS_DASHBOARD_URL,
 	isClineAccountCreditsErrorMessage,
@@ -298,7 +303,7 @@ function ClineCreditsClinePassErrorView(props: {
 					content={
 						canPurchase
 							? "You have run out of Cline credits. Add credits in the dashboard or purchase and switch to ClinePass to continue."
-							: "You have run out of Cline credits. Configure another provider with /settings to continue."
+							: `You have run out of Cline credits. ${CLINE_CREDIT_PURCHASES_ENDED} ${CHOOSE_ANOTHER_PROVIDER} to continue.`
 					}
 				/>
 				{canPurchase && (
@@ -725,6 +730,20 @@ export function ChatEntryView(props: {
 			);
 
 		case "error":
+			// Guidance, not a crash: no "Error:" prefix (or "Failed to resume
+			// session:" and the like), no red.
+			if (entry.text.endsWith(CLINE_PROVIDER_REMOVED_MESSAGE)) {
+				return (
+					<box flexDirection="row">
+						<text fg="gray" content="* " />
+						<text
+							fg={defaultFg}
+							selectable
+							content={CLINE_PROVIDER_REMOVED_MESSAGE}
+						/>
+					</box>
+				);
+			}
 			if (isClineAccountCreditsErrorMessage(entry.text)) {
 				return <ClineCreditsErrorView defaultFg={defaultFg} theme={theme} />;
 			}

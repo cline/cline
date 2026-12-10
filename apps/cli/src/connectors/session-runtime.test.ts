@@ -160,7 +160,7 @@ describe("buildConnectorStartRequest", () => {
 					},
 					systemRules: "Rules",
 				}),
-			).rejects.toThrow("Cline provider has been retired");
+			).rejects.toThrow("Cline credits and ClinePass ended on");
 		} finally {
 			mockStage.value = undefined;
 		}
