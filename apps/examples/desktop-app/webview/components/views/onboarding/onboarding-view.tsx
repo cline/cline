@@ -510,7 +510,16 @@ function ConnectStep({
 		}
 	}, [apiKey, onConnected, selectedProvider, selectedProviderId]);
 
-	// Without sign-ups, Cline sign-in is for existing accounts and goes last.
+	const recommendedBadge = (
+		<Badge
+			className="-mt-2 rounded-sm border-primary/30 bg-primary/10 px-1.5 !pt-[0.3rem] !pb-[0.2rem] text-primary-emphasis"
+			variant="outline"
+		>
+			Recommended
+		</Badge>
+	);
+	// Without sign-ups, Cline sign-in is for existing accounts and goes last,
+	// and the local model is the recommended start.
 	const clineCard = (
 		<SetupOptionCard
 			id="cline"
@@ -519,16 +528,7 @@ function ConnectStep({
 			selected={selectedMethod === "cline"}
 		>
 			<SetupOptionHeader
-				accessory={
-					signUpPaused ? null : (
-						<Badge
-							className="-mt-2 rounded-sm border-primary/30 bg-primary/10 px-1.5 !pt-[0.3rem] !pb-[0.2rem] text-primary-emphasis"
-							variant="outline"
-						>
-							Recommended
-						</Badge>
-					)
-				}
+				accessory={signUpPaused ? null : recommendedBadge}
 				description={
 					signUpPaused ? (
 						"Use your existing Cline account"
@@ -749,6 +749,7 @@ function ConnectStep({
 					selected={selectedMethod === "local"}
 				>
 					<SetupOptionHeader
+						accessory={signUpPaused ? recommendedBadge : null}
 						description="An open model runs on your own hardware with Ollama or LM Studio. Free, no account, and your code stays on this machine."
 						icon={<Laptop className="size-4" />}
 						title="Run local model"

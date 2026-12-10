@@ -240,7 +240,7 @@ describe("OnboardingView", () => {
 			[...container.querySelectorAll("[data-onboarding-option]")].map(
 				(option) => option.getAttribute("data-onboarding-option"),
 			),
-		).toEqual(["api-key", "cline"]);
+		).toEqual(["local", "api-key", "cline"]);
 		expect(
 			container
 				.querySelector('[data-onboarding-option="api-key"]')
@@ -248,7 +248,11 @@ describe("OnboardingView", () => {
 		).toBe("true");
 		expect(container.textContent).not.toMatch(/sign up|create account/i);
 		expect(container.textContent).not.toContain("ClinePass");
-		expect(container.textContent).not.toContain("Recommended");
+		// The local model is recommended instead of Cline.
+		expect(
+			container.querySelector('[data-onboarding-option="local"]')?.textContent,
+		).toContain("Recommended");
+		expect(clineOption?.textContent).not.toContain("Recommended");
 
 		await act(async () =>
 			container
