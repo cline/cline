@@ -148,10 +148,11 @@ describe("ClineProviderStageNotice", () => {
 		expect(banner()).toBeNull();
 	});
 
-	it("closes with Got it", async () => {
+	it("closes with the close button, and has no Got it button", async () => {
 		state.stage = { stage: "removed" };
 		await render();
-		await act(async () => button("Got it")?.click());
+		expect(button("Got it")).toBeUndefined();
+		await act(async () => button("Close")?.click());
 		expect(dialog()).toBeNull();
 		expect(configure).not.toHaveBeenCalled();
 		expect(banner()?.getAttribute("data-cline-provider-banner")).toBe(

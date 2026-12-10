@@ -62,7 +62,7 @@ const ClineProviderStageNotice = () => {
 
 	return (
 		<Dialog onOpenChange={(open) => !open && dismiss()} open>
-			<DialogContent className={cn("max-h-[90vh] overflow-y-auto", warning && "border-editor-warning-foreground")}>
+			<DialogContent className="max-h-[90vh] overflow-y-auto">
 				<div className="flex items-start gap-2 pr-6">
 					<Icon className={cn("mt-0.5 size-4 shrink-0", tone)} />
 					<DialogTitle className={cn("leading-snug", tone)}>{notice.title}</DialogTitle>
@@ -81,9 +81,6 @@ const ClineProviderStageNotice = () => {
 							navigateToSettings("api-config")
 						}}>
 						Choose another provider
-					</Button>
-					<Button onClick={dismiss} variant="secondary">
-						Got it
 					</Button>
 				</div>
 			</DialogContent>

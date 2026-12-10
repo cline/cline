@@ -28,21 +28,15 @@ export function resolveMigrationNoticeKeyAction(
 	return key.name === "return" || key.name === "enter" ? "open" : "dismiss";
 }
 
-const PROVIDER_BUTTONS = ["Choose another provider", "Got it"] as const;
-const SWITCH_KEYS = ["left", "right", "up", "down", "tab"];
-
 /**
- * Provider stage notices resolve true for "Choose another provider" (Enter on
- * the first button) and false for "Got it" or any other closing key.
+ * Provider stage notices resolve true for "Choose another provider" (Enter)
+ * and false for any other closing key.
  */
 export function resolveProviderNoticeKeyAction(
 	key: DialogDismissKey,
-	selected: number,
-): "switch" | "configure" | "dismiss" | "ignore" {
-	if (SWITCH_KEYS.includes(key.name)) return "switch";
+): "configure" | "dismiss" | "ignore" {
 	const action = resolveMigrationNoticeKeyAction(key);
-	if (action === "ignore") return "ignore";
-	return action === "open" && selected === 0 ? "configure" : "dismiss";
+	return action === "open" ? "configure" : action;
 }
 
 export function MigrationNoticeContent(
@@ -54,7 +48,6 @@ export function MigrationNoticeContent(
 	const palette = useDialogPalette();
 	const [status, setStatus] = useState<string | undefined>();
 	const stage = notice.providerStage;
-	const [selected, setSelected] = useState(0);
 	// Amber for the warning, neutral once removed (no blue accent).
 	const stageColor = stage === "warning" ? palette.plan : palette.muted;
 
@@ -74,9 +67,8 @@ export function MigrationNoticeContent(
 
 	useDialogKeyboard((key) => {
 		if (stage) {
-			const action = resolveProviderNoticeKeyAction(key, selected);
-			if (action === "switch") setSelected((s) => 1 - s);
-			else if (action !== "ignore") resolve(action === "configure");
+			const action = resolveProviderNoticeKeyAction(key);
+			if (action !== "ignore") resolve(action === "configure");
 			return;
 		}
 		const action = resolveMigrationNoticeKeyAction(key);
@@ -94,14 +86,7 @@ export function MigrationNoticeContent(
 			["Refunds and billing", notice.refundsUrl],
 		] as const;
 		return (
-			<box
-				flexDirection="column"
-				paddingX={1}
-				gap={1}
-				border
-				borderStyle="rounded"
-				borderColor={stageColor}
-			>
+			<box flexDirection="column" paddingX={1} gap={1}>
 				<text fg={stage === "warning" ? stageColor : undefined}>
 					<strong>
 						{stage === "warning" ? "! " : ""}
@@ -120,19 +105,13 @@ export function MigrationNoticeContent(
 							),
 					)}
 				</box>
-				<box flexDirection="row" gap={1}>
-					{PROVIDER_BUTTONS.map((label, i) => (
-						<box
-							key={label}
-							paddingX={1}
-							backgroundColor={i === selected ? stageColor : undefined}
-						>
-							<text fg={i === selected ? "#000000" : undefined}>{label}</text>
-						</box>
-					))}
+				<box flexDirection="row">
+					<box paddingX={1} backgroundColor={stageColor}>
+						<text fg="#000000">Choose another provider</text>
+					</box>
 				</box>
 				<text fg={palette.muted}>
-					←/→ to choose, Enter to select, any other key to close
+					Press Enter to choose another provider, any other key to close
 				</text>
 			</box>
 		);

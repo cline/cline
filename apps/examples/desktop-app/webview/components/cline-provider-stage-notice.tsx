@@ -109,7 +109,7 @@ export function ClineProviderStageNotice({
 	};
 	return (
 		<Dialog open onOpenChange={(open) => !open && dismiss()}>
-			<DialogContent className={cn(warning && "border-warning-border")}>
+			<DialogContent>
 				<DialogTitle
 					className={cn(
 						"flex items-center gap-2 leading-snug",
@@ -135,14 +135,6 @@ export function ClineProviderStageNotice({
 					<NoticeLink href={notice.refundsUrl}>Refunds and billing</NoticeLink>
 				</div>
 				<div className="flex justify-end gap-2">
-					<Button
-						onClick={dismiss}
-						tone="neutral"
-						type="button"
-						variant="ghost"
-					>
-						Got it
-					</Button>
 					<Button
 						onClick={() => {
 							dismiss();

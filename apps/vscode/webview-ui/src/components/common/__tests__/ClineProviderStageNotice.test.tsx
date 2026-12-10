@@ -68,10 +68,12 @@ describe("ClineProviderStageNotice", () => {
 		expect(screen.getByRole("link", { name: "Refunds and billing" })).toHaveAttribute("href", notice.refundsUrl)
 	})
 
-	it("colours the warning stage amber and leaves the removed stage neutral", () => {
+	it("colours the warning title amber, with no amber border, and leaves the removed stage neutral", () => {
 		configure({ actModeApiProvider: "cline" }, { stage: "warning" })
 		const { unmount } = render(<ClineProviderStageNotice />)
-		expect(screen.getByRole("dialog")).toHaveClass("border-editor-warning-foreground")
+		expect(screen.getByRole("dialog").className).not.toMatch(/warning/)
+		expect(screen.getByRole("heading").className).toMatch(/warning/)
+		expect(screen.queryByRole("button", { name: "Got it" })).not.toBeInTheDocument()
 		unmount()
 
 		configure({ actModeApiProvider: "cline" }, { stage: "removed" })
@@ -95,10 +97,7 @@ describe("ClineProviderStageNotice", () => {
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
 	})
 
-	it.each([
-		["Got it", "Got it"],
-		["the close button", "Close"],
-	])("turns into a banner after %s", (_, button) => {
+	it.each([["the close button", "Close"]])("turns into a banner after %s", (_, button) => {
 		configure({ actModeApiProvider: "cline" }, { stage: "warning" })
 		render(<ClineProviderStageNotice />)
 		fireEvent.click(screen.getByRole("button", { name: button }))
