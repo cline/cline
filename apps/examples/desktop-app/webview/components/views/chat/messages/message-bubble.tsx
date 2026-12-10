@@ -23,10 +23,12 @@ import type {
 	ChatMessageImage,
 	ChatMessageMedia,
 } from "@/lib/chat-schema";
+import { CLINE_PROVIDER_REMOVED_MESSAGE } from "@/lib/cline-provider-stage";
 import {
 	getComposerHighlights,
 	useKnownComposerTokens,
 } from "@/lib/composer-tokens";
+import { needsAnotherProvider } from "@/lib/run-error";
 import { cn } from "@/lib/utils";
 import { MemoizedMarkdown } from "../../../ui/markdown";
 import { formatChatMessageContent } from "../message-content";
@@ -187,8 +189,8 @@ export const MessageBubble = memo(function MessageBubble({
 	followsWorkingRows?: boolean;
 	/** False once the Cline provider stage stops purchases. */
 	canPurchase?: boolean;
-	/** Opens the page where the credentials of a failed turn's provider can
-	 * be fixed (Settings → Account for Cline, Settings → Providers otherwise). */
+	/** Opens the page that fixes a failed turn: Settings → Account for Cline
+	 * credentials, Settings → Providers otherwise or to choose another provider. */
 	onFixCredentials?: (target: "account" | "models") => void;
 	reasoningContent: string;
 	reasoningRedacted: boolean;
@@ -213,16 +215,20 @@ export const MessageBubble = memo(function MessageBubble({
 		message.meta?.messageKind,
 		canPurchase,
 	);
-	const credentialAction =
-		isError &&
-		onFixCredentials &&
-		message.meta?.reason === "credentials" &&
-		message.meta.providerId
-			? resolveCredentialFailureAction(
-					message.meta.providerId,
-					message.meta.providerAuth,
-				)
-			: null;
+	// The removed-stage block is guidance, so it skips the red error style.
+	const providerBlocked =
+		isError && displayContent === CLINE_PROVIDER_REMOVED_MESSAGE;
+	const fixAction =
+		!isError || !onFixCredentials
+			? null
+			: needsAnotherProvider(displayContent)
+				? { label: "Open settings", target: "models" as const }
+				: message.meta?.reason === "credentials" && message.meta.providerId
+					? resolveCredentialFailureAction(
+							message.meta.providerId,
+							message.meta.providerAuth,
+						)
+					: null;
 	const shouldRenderAssistantActions =
 		message.role === "assistant" &&
 		!isStreaming &&
@@ -273,9 +279,14 @@ export const MessageBubble = memo(function MessageBubble({
 				isUser && "mt-4 first:mt-0",
 				followsWorkingRows && "-mt-2",
 			)}
-			from={agentRole}
+			from={providerBlocked ? "status" : agentRole}
 		>
-			<MessageContent className="flex min-w-0 flex-col gap-2 wrap-break-word">
+			<MessageContent
+				className={cn(
+					"flex min-w-0 flex-col gap-2 wrap-break-word",
+					providerBlocked && "rounded-md border border-border p-3",
+				)}
+			>
 				{reasoningContent || reasoningRedacted ? (
 					<ReasoningBlock
 						content={reasoningContent}
@@ -313,15 +324,15 @@ export const MessageBubble = memo(function MessageBubble({
 					</div>
 				) : null}
 
-				{credentialAction ? (
+				{fixAction ? (
 					<div>
 						<Button
-							onClick={() => onFixCredentials?.(credentialAction.target)}
+							onClick={() => onFixCredentials?.(fixAction.target)}
 							size="sm"
 							type="button"
 							variant="outline"
 						>
-							{credentialAction.label}
+							{fixAction.label}
 						</Button>
 					</div>
 				) : null}

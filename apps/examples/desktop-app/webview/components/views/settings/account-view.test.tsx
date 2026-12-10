@@ -247,6 +247,7 @@ describe("AccountView signed-out state", () => {
 		expect(container.textContent).not.toContain("Sign in to Cline");
 		expect(container.textContent).toContain("Credit");
 		expect(container.textContent).toContain("Create");
+		expect(container.textContent).not.toContain("Credit purchases have ended");
 	});
 
 	it("hides credit purchases and organization creation when the provider stage is set", async () => {
@@ -287,6 +288,7 @@ describe("AccountView signed-out state", () => {
 		);
 		expect(labels).not.toContain("Credit");
 		expect(labels).not.toContain("Create");
+		expect(container.textContent).toContain("Credit purchases have ended.");
 	});
 });
 

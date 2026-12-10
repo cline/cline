@@ -11,6 +11,7 @@ import type {
 	UserCurrentPlan,
 } from "@cline/core";
 import {
+	CLINE_CREDIT_PURCHASES_ENDED,
 	getClineEnvironmentConfig,
 	resolveClineAppUrl,
 } from "@cline/shared/browser";
@@ -789,7 +790,7 @@ export function AccountView() {
 													: "Credits Balance"}
 											</h3>
 										</div>
-										{canPurchase && (
+										{canPurchase ? (
 											<button
 												type="button"
 												onClick={() =>
@@ -804,6 +805,10 @@ export function AccountView() {
 												<Plus className="h-3.5 w-3.5" />
 												Credit
 											</button>
+										) : (
+											<span className="text-xs text-muted-foreground">
+												{CLINE_CREDIT_PURCHASES_ENDED}
+											</span>
 										)}
 									</div>
 									<div className="flex items-baseline gap-2">

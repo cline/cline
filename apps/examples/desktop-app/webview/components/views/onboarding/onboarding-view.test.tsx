@@ -231,7 +231,16 @@ describe("OnboardingView", () => {
 			'[data-onboarding-option="cline"]',
 		);
 		expect(clineOption?.textContent).toContain("Sign in to Cline");
+		expect(clineOption?.textContent).toContain(
+			"Use your existing Cline account",
+		);
 		expect(clineOption?.getAttribute("data-selected")).toBe("false");
+		// Sign-in for existing accounts goes last.
+		expect(
+			[...container.querySelectorAll("[data-onboarding-option]")].map(
+				(option) => option.getAttribute("data-onboarding-option"),
+			),
+		).toEqual(["api-key", "cline"]);
 		expect(
 			container
 				.querySelector('[data-onboarding-option="api-key"]')
@@ -565,7 +574,9 @@ describe("OnboardingView", () => {
 		await act(async () => buttonByText("Get started").click());
 
 		expect(container.textContent).toContain("Signed in as");
-		expect(container.textContent).toContain("Choose a provider to continue.");
+		expect(container.textContent).toContain(
+			"Choose another provider to continue.",
+		);
 		expect(() => buttonByText("Continue")).toThrow();
 		expect(onComplete).not.toHaveBeenCalled();
 		expect(
@@ -818,7 +829,16 @@ describe("OnboardingView", () => {
 			setter?.call(keyInput, "cline_key_123");
 			keyInput?.dispatchEvent(new Event("input", { bubbles: true }));
 		});
-		await act(async () => buttonByText("Connect").click());
+		// The Cline card is last here, after the API key card's own Connect.
+		await act(async () =>
+			[
+				...container.querySelectorAll<HTMLButtonElement>(
+					'[data-onboarding-option="cline"] button',
+				),
+			]
+				.find((button) => button.textContent?.trim() === "Connect")
+				?.click(),
+		);
 
 		expect(container.textContent).toContain("Set up Cline");
 		expect(container.textContent).not.toContain("Connect GitHub");

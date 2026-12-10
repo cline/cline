@@ -1,12 +1,17 @@
 // @vitest-environment jsdom
+import {
+	CLINE_PROVIDER_ANNOUNCEMENT_URL,
+	CLINE_PROVIDER_REFUNDS_URL,
+	clineProviderStageTitle,
+} from "@cline/shared/browser";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ClineProviderStage } from "@/lib/cline-provider-stage";
 import { clineProviderCapabilities as realCapabilities } from "@/lib/cline-provider-stage";
 import {
+	CLINE_PROVIDER_NOTICE_STORAGE_KEY,
 	ClineProviderStageNotice,
-	clearClineProviderStageDismissalForTesting,
 } from "./cline-provider-stage-notice";
 
 const state = vi.hoisted(() => ({
@@ -35,12 +40,26 @@ async function render(provider = "cline", visible = true) {
 		),
 	);
 }
+async function remount() {
+	await act(async () => root.unmount());
+	root = createRoot(host);
+	await render();
+}
 const dialog = () => document.querySelector('[role="dialog"]');
+const banner = () => document.querySelector("[data-cline-provider-banner]");
+const button = (label: string) =>
+	[...document.querySelectorAll("button")].find(
+		(element) => element.textContent === label,
+	);
+const link = (label: string) =>
+	[...document.querySelectorAll("a")].find(
+		(element) => element.textContent === label,
+	);
 
 beforeEach(() => {
 	Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 	state.stage = undefined;
-	clearClineProviderStageDismissalForTesting();
+	window.localStorage.clear();
 	configure.mockReset();
 	openExternalUrl.mockReset();
 	host = document.createElement("div");
@@ -60,6 +79,7 @@ describe("ClineProviderStageNotice", () => {
 		state.stage = stage;
 		await render();
 		expect(dialog()).toBeNull();
+		expect(banner()).toBeNull();
 	});
 
 	it("shows only for Cline-managed providers on a visible pane", async () => {
@@ -72,7 +92,20 @@ describe("ClineProviderStageNotice", () => {
 		expect(dialog()).not.toBeNull();
 	});
 
-	it("uses payload copy and default copy per field", async () => {
+	it("leads with the date and always links the announcement and refunds", async () => {
+		state.stage = { stage: "warning" };
+		await render();
+		expect(dialog()?.textContent).toContain(clineProviderStageTitle("warning"));
+		expect(dialog()?.textContent).toContain("Your conversations and settings");
+		await act(async () => link("Read the announcement")?.click());
+		await act(async () => link("Refunds and billing")?.click());
+		expect(openExternalUrl.mock.calls).toEqual([
+			[CLINE_PROVIDER_ANNOUNCEMENT_URL],
+			[CLINE_PROVIDER_REFUNDS_URL],
+		]);
+	});
+
+	it("uses the payload copy and announcement link", async () => {
 		state.stage = {
 			stage: "warning",
 			announcement: {
@@ -81,13 +114,13 @@ describe("ClineProviderStageNotice", () => {
 			},
 		};
 		await render();
-		expect(dialog()?.textContent).toContain("Cline provider is retiring");
+		expect(dialog()?.textContent).toContain(clineProviderStageTitle("warning"));
 		expect(dialog()?.textContent).toContain("Custom message");
-		await act(async () => document.querySelector("a")?.click());
+		await act(async () => link("Read the announcement")?.click());
 		expect(openExternalUrl).toHaveBeenCalledWith("https://example.com/support");
 	});
 
-	it("shows once per launch after dismissal, across stages and tasks", async () => {
+	it("shows the dialog once per stage, then a banner, across restarts", async () => {
 		state.stage = { stage: "warning" };
 		await render();
 		await act(async () =>
@@ -96,21 +129,44 @@ describe("ClineProviderStageNotice", () => {
 			),
 		);
 		expect(dialog()).toBeNull();
-		state.stage = { stage: "removed" };
-		await render("cline-pass");
-		expect(dialog()).toBeNull();
-	});
+		expect(window.localStorage.getItem(CLINE_PROVIDER_NOTICE_STORAGE_KEY)).toBe(
+			"warning",
+		);
+		expect(banner()?.getAttribute("data-cline-provider-banner")).toBe(
+			"warning",
+		);
+		expect(banner()?.textContent).toContain(clineProviderStageTitle("warning"));
+		expect(banner()?.querySelector("button")).toBeNull();
 
-	it("opens provider settings from the removed notice", async () => {
+		await remount();
+		expect(dialog()).toBeNull();
+		expect(banner()).not.toBeNull();
+
 		state.stage = { stage: "removed" };
 		await render();
-		expect(dialog()?.textContent).toContain("Cline provider has been retired");
-		await act(async () =>
-			[...document.querySelectorAll("button")]
-				.find((button) => button.textContent === "Configure another provider")
-				?.click(),
+		expect(dialog()?.textContent).toContain(clineProviderStageTitle("removed"));
+		expect(banner()).toBeNull();
+	});
+
+	it("closes with Got it", async () => {
+		state.stage = { stage: "removed" };
+		await render();
+		await act(async () => button("Got it")?.click());
+		expect(dialog()).toBeNull();
+		expect(configure).not.toHaveBeenCalled();
+		expect(banner()?.getAttribute("data-cline-provider-banner")).toBe(
+			"removed",
 		);
+	});
+
+	it("opens provider settings with Choose another provider", async () => {
+		state.stage = { stage: "removed" };
+		await render();
+		await act(async () => button("Choose another provider")?.click());
 		expect(configure).toHaveBeenCalledOnce();
 		expect(dialog()).toBeNull();
+		expect(window.localStorage.getItem(CLINE_PROVIDER_NOTICE_STORAGE_KEY)).toBe(
+			"removed",
+		);
 	});
 });
