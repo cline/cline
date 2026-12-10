@@ -40,6 +40,7 @@ describe("onboarding model helpers", () => {
 		});
 		expect(options.map((option) => option.value)).toEqual([
 			"openai-codex",
+			"local",
 			"byo",
 			"cline",
 		]);
@@ -56,7 +57,7 @@ describe("onboarding model helpers", () => {
 				isClinePassEnabled: true,
 				clineProviderStage: { stage: "removed" },
 			}).map((option) => option.value),
-		).toEqual(["openai-codex", "byo", "cline"]);
+		).toEqual(["openai-codex", "local", "byo", "cline"]);
 	});
 
 	it("maps provider catalog entries into onboarding provider entries", () => {
