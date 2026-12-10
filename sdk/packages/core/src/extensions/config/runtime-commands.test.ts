@@ -48,7 +48,7 @@ Run the release workflow.`,
 					id: "debug",
 					name: "debug",
 					description: "Use the debugging skill.",
-					instructions: "Use the debugging skill.",
+					instructions: `<skill-root>${skillDir}</skill-root>\nUse the debugging skill.`,
 					kind: "skill",
 				},
 				{
@@ -104,7 +104,9 @@ Do not run this workflow.`,
 			await watcher.refreshAll();
 			expect(
 				resolveRuntimeSlashCommandFromWatcher("/publish-ui now", watcher),
-			).toBe("Use the publish UI skill. now");
+			).toBe(
+				`<skill-root>${skillDir}</skill-root>\nUse the publish UI skill. now`,
+			);
 			expect(
 				listAvailableRuntimeCommandsFromWatcher(watcher).map((command) => ({
 					name: command.name,
@@ -164,7 +166,7 @@ Run the release workflow.`,
 			).toBe("Run the release workflow. now");
 			// Default keeps legacy textual expansion.
 			expect(resolveRuntimeSlashCommandFromWatcher("/ship now", watcher)).toBe(
-				"Use the ship skill. now",
+				`<skill-root>${skillDir}</skill-root>\nUse the ship skill. now`,
 			);
 		} finally {
 			watcher.stop();
@@ -197,10 +199,14 @@ Publish the UI package.`,
 			);
 			expect(
 				resolveRuntimeSlashCommandFromWatcher("/publish-ui now", watcher),
-			).toBe("Publish the UI package. now");
+			).toBe(
+				`<skill-root>${skillDir}</skill-root>\nPublish the UI package. now`,
+			);
 			expect(
 				resolveRuntimeSlashCommandFromWatcher("/PUBLISH-UI now", watcher),
-			).toBe("Publish the UI package. now");
+			).toBe(
+				`<skill-root>${skillDir}</skill-root>\nPublish the UI package. now`,
+			);
 		} finally {
 			watcher.stop();
 		}
@@ -264,7 +270,10 @@ Publish the preview UI.`,
 		// directory discovery order (first entry in the (name, id) sort wins).
 		expect(reversed).toEqual(forward);
 		expect(forward).toEqual([
-			{ name: "publish-ui", resolved: "Publish the stable UI." },
+			{
+				name: "publish-ui",
+				resolved: `<skill-root>${firstSkillDir}</skill-root>\nPublish the stable UI.`,
+			},
 		]);
 	});
 
@@ -309,7 +318,7 @@ Run the explicitly named foo-skill workflow.`,
 				{ name: "foo-skill", kind: "workflow" },
 			]);
 			expect(resolveRuntimeSlashCommandFromWatcher("/foo", watcher)).toBe(
-				"Use the foo skill.",
+				`<skill-root>${skillDir}</skill-root>\nUse the foo skill.`,
 			);
 			expect(resolveRuntimeSlashCommandFromWatcher("/foo-skill", watcher)).toBe(
 				"Run the explicitly named foo-skill workflow.",
@@ -344,7 +353,7 @@ Publish the release.`,
 				"发布",
 			);
 			expect(resolveRuntimeSlashCommandFromWatcher("/发布 now", watcher)).toBe(
-				"Publish the release. now",
+				`<skill-root>${skillDir}</skill-root>\nPublish the release. now`,
 			);
 		} finally {
 			watcher.stop();
@@ -377,7 +386,7 @@ Ship and review.`,
 			);
 			expect(
 				resolveRuntimeSlashCommandFromWatcher("/SHIP-&-REVIEW now", watcher),
-			).toBe("Ship and review. now");
+			).toBe(`<skill-root>${skillDir}</skill-root>\nShip and review. now`);
 		} finally {
 			watcher.stop();
 		}
@@ -436,7 +445,7 @@ Review the current branch and summarize findings.
 		try {
 			await watcher.refreshAll();
 			expect(resolveRuntimeSlashCommandFromWatcher("/review", watcher)).toBe(
-				"Use the review skill.",
+				`<skill-root>${skillDir}</skill-root>\nUse the review skill.`,
 			);
 
 			await toggleSkillFrontmatter({ filePath: skillPath, enabled: false });

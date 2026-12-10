@@ -1,5 +1,102 @@
 # Cline SDK Changelog
 
+## 0.2.2
+
+- Internal telemetry cleanup. Some telemetry helper exports were removed from `@cline/llms`, `@cline/shared` and `@cline/core`, and `@cline/llms` has fewer dependencies
+- `writeGlobalSettings`, `setTelemetryOptOutGlobally` and `setAutoUpdateEnabledGlobally` no longer take an options argument
+- Refreshed the bundled model catalog. It adds the `concentrate` and `primalabs` providers and changes the default model for 28 providers. OpenAI ids the upstream catalog now marks deprecated are no longer listed: `gpt-4o`, `gpt-4o-mini`, `gpt-4.1`, `gpt-4.1-mini`, `gpt-5`, `gpt-5-mini`, `gpt-5-nano`, `gpt-5-pro`, `gpt-5.1`, `gpt-5.3-codex`, `gpt-5.3-codex-spark`, `gpt-5.4-nano`, `gpt-image-2`, `o3` and `o3-pro`. `MiniMax-M3` is no longer listed on the MiniMax coding plans
+
+## 0.2.1
+
+- `read_files` results are no longer re-cut to the 8k tool-result cap on the way to the provider. They use the 50k file-content cap, so a read the tool reported in full arrives in full. Command, search, MCP and custom tool results keep the 8k cap, and an explicit tool-result cap still applies
+- Models that need interleaved reasoning get a placeholder `reasoning_content` on assistant messages that have none. This fixes Reflection Beam's `400 Missing required parameter: 'messages[n].reasoning_content'` after compaction or a model switch. The fact is carried as `ModelInfo.metadata.interleavedReasoningField`
+- The summarizer now states a preference to go without reasoning instead of disabling it outright. The gateway disables it only for models whose catalog entry advertises an off option. Before, uncatalogued models got `reasoning_effort: "none"`, which some endpoints reject, and compaction fell back to basic
+- A custom model with saved overrides now has `reasoning` seeded into its capability list unless it sets `supportsReasoning: false`, so an explicit reasoning disable reaches the provider. Before, gpt-5.6 and gpt-6 chat-completions endpoints rejected every tool call
+- The native OpenAI adapter fits the reasoning level to the model's advertised effort ladder, so `max` and Extra High are no longer sent verbatim to GPT-5.x and o-series models that reject them
+- LiteLLM: the legacy `max_tokens` is no longer used as the input budget when `max_output_tokens` is set. Null limits are treated as missing
+- The `cline` provider's bundled default is now the first bundled free model. `resolveClineDefaultModelId()` in `@cline/core` returns the first free model from the live recommended feed, then the bundled one, then `CLINE_DEFAULT_MODEL_ID`
+- `CLINE_DEFAULT_MODEL_ID` is now `anthropic/claude-sonnet-5.5`, and the remaining hardcoded default-model literals use it. `@cline/shared` adds `ANTHROPIC_DEFAULT_MODEL_ID` for Anthropic's bare id format
+- A running compaction can be stopped, and cancellations are counted in telemetry
+- Session config and the hub RPC schema accept the `max` reasoning effort
+- With tools and spawning enabled, core registers `ux_verifier`, which delegates an ordered checklist to a subagent through the host's `spawn_agent` executor. Disabling `spawn_agent` disables it too
+- `createUxVerificationReportTool()` creates the opt-in `report_ux_verification` tool for structured reports with captions, pass/fail/blocked results and screenshot references
+- `createPublishArtifactsTool({ publish })` creates the opt-in `publish_artifacts` tool. `createArtifactPublisher` from `@cline/core/cloud` publishes to cloud sessions through signed upload policies. Artifact IDs default to the source filename
+- `McpToolDescriptor.annotations` carries a server's tool hints (`readOnlyHint` and friends) through the stdio and URL clients and the manager cache. `task.tool_used` telemetry gains `mode`
+- `session.resume` starts a runtime for a saved session ID and reads history on the hub, instead of requiring `initialMessages`
+- Cloud task creation accepts `initialMessage` to create and send in one call, and `localGit` to launch from a captured Git snapshot
+- `HubCloudSessionClient.getArtifactDownloadUrl(sessionId, artifactId)` returns a signed URL without starting the sandbox
+- Provider, model, MCP and MCP OAuth management are available as hub commands, with token authentication required for provider management
+- The hub can return session history in bounded chunks and archived cloud history
+- The hub validates caller accounts for cloud commands, and no longer re-sends a rejected Cline refresh token on every cloud poll
+- Hub cloud requests no longer duplicate the API prefix
+- Hub session handlers are retained when a session deletion fails
+- Confirmed cloud handoff publication is exported from `@cline/core/cloud` for direct hosts
+- `@cline/shared` adds `resolveClineAppUrl`, and the account response carries `dataPrivacyPath` for the web app's privacy settings page
+- `@cline/ui` adds `SectionHeading`, `Banner`, `ItemCard`, `DetailList`, controlled `Dialog` components and a UX verification report carousel with screenshot downloads. Buttons, badges and switches are refreshed (loading and pending states, a small switch size), along with the colour tokens and a new `text-xxs` step
+- Removed the `CLINE_CAPTURE_*` provider request capture, which wrote full request bodies to disk
+- Every SDK package now includes its license file
+- Refreshed the model catalog (6,457 → 7,621 models). Adds 94 providers from models.dev and drops Lilac and Tempr. The Cline recommended list adds Muse Ember. The Cline free list drops Reflection Beam, Laguna S 2.1 and Solar Mini 4, so the `cline` provider's bundled default is Nemotron 3.5 Super VL. ClinePass drops DeepSeek V4.1 Flash, Mimo V2.6 Flash, Mimo V2.6 Pro, MiniMax M3, Qwen3.7 Plus and Qwen3.7 Max. Default models change for 67 other providers, mostly to Kimi K3.1 Pro, Gemini 4 Neon (including the `gemini` and `vertex` providers) or DeepSeek V4.1 Flash 1017. Qwen models now report tiered families such as `qwen-plus` and `qwen-max`
+
+## 0.2.0
+
+- Starting a session that already has a run in progress now reattaches to the live session instead of replacing its runtime. Before, the original run kept going but couldn't be reached, and its transcript writes landed on a stale snapshot. A start that includes a prompt while a run is in progress is rejected
+- The hub records every client that registered a capability for a session, including clients that join a task that's already running, and sends each request to the first one still connected. If none is left, the request fails quickly with a message the user can act on, instead of waiting forever
+- A turn whose connection drops after the model has streamed only reasoning is now retried, and the partial reasoning is discarded. Turns with text, media or tool calls are still never retried
+- Model requests retry at most 3 times after the first attempt (down from 5). Failed attempts are recorded in Langfuse traces, and cancelled requests are no longer reported as Langfuse errors
+- AI SDK updated to `ai` 7.0.136 / `@ai-sdk/provider-utils` 5.0.58. `max` reasoning now reaches the provider: the gateway no longer turns it into `xhigh`, and Kimi K3 gets `max` for Extra High and Max. Empty Anthropic turns are still retried despite the new `anthropic.*` custom stream parts
+- The `gemini` provider no longer sends native Google Search. On Gemini 3+, free-tier keys failed every turn with a 429 quota error, and on Gemini 2.x it dropped every Cline tool. Vertex keeps native search
+- Auto-compaction no longer runs when the model's input limit is unknown. Manual and overflow-recovery compaction still work
+- After the first compaction, the size estimate now uses the messages as they are actually sent, with tool results truncated. Before, it overestimated about 7x and compaction ran again every few tool calls
+- Checkpoint diffs read file contents with a single `git cat-file --batch` process instead of up to two `git show` processes per file. Workspaces with many untracked files used to spawn thousands of git processes
+- SSH remotes work behind a ProxyJump alias. The connect budget goes from 10s to 30s, the per-command limit to 60s, and tunnel readiness to 40s. When ssh exits mid-upload, its real error is reported instead of `EPIPE`, and a `LocalForward` on the alias no longer collides with the tunnel
+- `ask_question` answers are framed so the model keeps going after a bare choice. Empty answers are rejected, and an answer with only an attachment counts as answered
+- `run_commands` rejects an empty `commands` list with a tool error, and its schema now advertises `minItems: 1`
+- On PowerShell, the `run_commands` description explains backtick escaping, single-quoting literal paths, preferring cmdlets over `cmd /c`, and confirming recursive deletes first
+- Plugin commands run in the active session runtime and the hub. Plugin watches start working again when discovery directories appear
+- Compiled binaries load embedded plugin and dashboard resources straight from the binary, and every declared SDK runtime export is packaged
+- A configured `CLINE_PLUGIN_RUNTIME_DIR` is resolved to an absolute path
+- When OpenRouter has no match for a Cline recommended model, its capabilities are filled in from the Vercel catalog
+- Desktop cloud session orchestration moved into the hub. `session.list` reports `activeCloudCommands`, and the hub isn't replaced while cloud commands are still running
+- Core adds conversation summaries and cloud continuation support
+- Run stall telemetry: `agent.run-finished` and `agent.run-failed` carry stall signals from a new `RunHealthObserver`
+- `@cline/ui` now ships with the SDK packages on the shared version. It adds a `Kbd` component and token chips for slash commands and file mentions in `AgentComposer`
+- Refreshed the model catalog (7,041 → 6,457 models). Adds the Liquid Inference, Munito AI and Munito AI (EU) providers and drops CrofAI, iFlow and Llama. The Cline free list adds Reflection Beam, Nemotron 3.5 Lightning and Laguna S 2.1 and drops Mimo V2.6 Flash and Muse Spark 1.3 Contributor. ClinePass adds Kimi K3.1 Pro (now its default), MiniMax M3.1 Flash and DeepSeek V4.1 Flash 1017, and drops Mimo V2.5 and V2.5 Pro. Default models change for 56 other providers, mostly to Kimi K3.1 Pro, MiniMax M3.1 Flash or DeepSeek V4.1 Flash 1017
+
+## 0.0.95
+
+- OpenAI-compatible requests for GPT-6 models (`gpt-6-sol`, `gpt-6.1-sol`, `gpt-6-1-sol`, and later gpt-5 through gpt-9 ids) send `max_completion_tokens` instead of `max_tokens`, so OpenAI and Azure no longer reject them. Azure's `gpt-35-turbo` keeps `max_tokens`
+- The hub daemon records which client started it (`CLINE_HUB_LAUNCHER_CLIENT`, `CLINE_HUB_LAUNCHER_VERSION`, `CLINE_HUB_LAUNCHER_TRANSPORT`) and publishes that as OTel resource attributes. SSH remote hubs report the local client with transport `ssh`. `@cline/shared` adds `withHubLauncherIdentity`, `claimHubLauncherIdentity` and `readHubLauncherIdentity`
+- The telemetry self-check report includes `traces_exporter`
+- Refreshed the model catalog (6,952 → 7,041 models). Adds the CommandCode and Reflection providers. The Cline recommended list leads with Claude Sonnet 5.5 again, so the `cline` provider's bundled default goes back to Claude Sonnet 5.5 from Gemini 4 Argon. Default models change for 302.AI (Gemini 4 Argon), Eden AI and Prime Inference (Muse Spark Open), CoreWeave (Reflection Beam 1.0), NanoGPT, Pioneer (Nemotron 3.5 Super VL), and Scaleway (DeepSeek V4.1 Flash). OpenCode Go keeps its `https://opencode.ai/inference/go/v1` base URL, now pinned, because models.dev moved its provider-level URL to an OpenAI-only path
+
+## 0.0.94
+
+- Plugins now run only in worker threads (the default, `CLINE_PLUGIN_MODE=worker`) or in the subprocess sandbox (`sandbox`). The `in_process` mode is removed, along with its silent fallback. A host that ships no `plugin-sandbox-bootstrap.js` fails every plugin load with `PluginBootstrapMissingError`, which names `CLINE_PLUGIN_BOOTSTRAP_PATH`, instead of quietly running plugins inside the hub. The hub daemon's uncaught error handlers are fatal again. The SSH remote hub ships no bootstrap yet, so it reports plugin tools as missing
+- Provider errors that arrive after a model stream has started are retried up to 3 times, and the final failure is reported as an error in logs and Langfuse traces. Exhausted retries no longer also trigger the agent's whole-turn retry, so retry budgets don't multiply
+- Model request failure logs include the provider's request id
+- `setHubDaemonLauncher` lets an embedding host start the hub daemon through a bundled Cline CLI, and `ensureDetachedHubServer` gains a `beforeSpawn` hook that runs only when a new daemon actually starts. The standalone SSH remote helper entrypoint is removed: SSH remotes run the hub through the uploaded Cline CLI
+- `NodeHubClient` accepts `resolveConnectionHeaders`, so a remote proxy's WebSocket upgrade can be authenticated with HTTP headers refreshed on every reconnect. It is threaded through `HubRuntimeHost` and `RemoteRuntimeHost`
+- `AskQuestionExecutor` may return text and image blocks, so attachments sent with an answer reach the model
+- New `buildTelemetrySelfcheckReport` export in `@cline/shared`
+- The `cline` provider's bundled default (the first Cline recommended model) is now Gemini 4 Argon instead of Claude Sonnet 5.5, because the recommended list now leads with it
+- Refreshed the model catalog (6,862 → 6,952 models). Adds the Boundless and Standard Compute providers, and SambaNova now comes from the catalog with MiniMax M3 as its default. The Cline recommended list adds Gemini 4 Argon and drops Grok 4.7, and the Cline free list replaces Step 5 Preview with Nemotron 3.5 Super VL. OpenCode Go no longer lists MiniMax M2.7. Default models change for Cortecs, CrossModel, Eden AI, Google Gemini, GitHub Copilot, Google Vertex AI, LLM Gateway, Ofox, OpenCode Go, and Prime Inference (Gemini 4 Argon), Fireworks AI, Nebius Token Factory, and Requesty (Muse Spark Open), CoreWeave, DigitalOcean, NanoGPT, and Nvidia (Nemotron 3.5 Super VL), Aixy and Neon (Claude Haiku 5.5), Agnes AI, Ambient, IteraCompute, Poe, Scaleway, and SenseNova
+
+## 0.0.93
+
+- Plugins load in-process through one registry per process instead of a node/bun subprocess, so the compiled CLI and its hub no longer need a runtime on PATH, and plugins can use the Bun global under the Bun-built hub. `CLINE_PLUGIN_MODE=sandbox` keeps the subprocess sandbox. The registry wraps import, setup, hooks, tools and commands with timeouts and error capture, and tracks each plugin's state (loading/ready/degraded/failed/disabled) with its last error. A failing plugin no longer silently drops its tools: `session.create` accepts a `plugins` policy and returns `pluginIssues`, later failures reach affected sessions as status notices, the hub answers `plugins.list`/`plugins.status`/`plugins.reload` and broadcasts `plugin.status_changed`, and the daemon marks a plugin failed instead of shutting down when an uncaught error comes from it. Each session gets its own copy of every plugin module, so plugins that keep per-session state at module level keep working
+- Turning reasoning off now works on every provider, not just a fixed list. Models whose catalog entry has no off option are sent nothing and keep their default, and models without a `reasoning` capability are skipped. Gemini and Vertex send exact `thinkingBudget` values only to models that advertise a budget; level-only Gemini models get a thinking level instead (they rejected `thinkingBudget`). A request never carries both the portable reasoning option and a native provider control (`effort`, `thinking`, `thinkingConfig`, …); the native one wins
+- The `cline` provider's default model is the first entry of the Cline recommended-models list, falling back to `anthropic/claude-sonnet-5.5`. `CLINE_DEFAULT_MODEL_ID` moves from Claude Sonnet 5 to Claude Sonnet 5.5, and the `openrouter` provider default is now `anthropic/claude-sonnet-5.5` too
+- `estimateRequestInputTokens` and `createTokenEstimator` no longer bill base64 image payloads at the text rate. A ~90 KB screenshot counted as ~30k tokens, so a few images triggered auto compaction long before the transcript was near budget. Each image now adds a flat `ESTIMATED_TOKENS_PER_IMAGE` (1600). New `createImageAwareReplacer` export in `@cline/shared`
+- Auto compaction uses the resolved model's context window. When the discovered catalog entry had no limit but the selected-model override did, compaction was handed the bare catalog entry and ran against the wrong budget
+- Scheduled runs: queued runs are claimed correctly under `bun:sqlite`, which bound the store's named parameters as NULL so the desktop hub never claimed a queued run and it stayed pending with no error. Runs whose agent turn ends with a provider error (such as a retired model id) are now recorded as failed with the error message instead of succeeding silently, and the run report keeps usage and tool calls. Queued cron occurrences superseded by a newer occurrence of the same schedule are cancelled, so a backlog no longer replays every missed slot back to back
+- Rule files that are symlinks are now loaded from config directories instead of skipped. Edits to a link's target are picked up on the next refresh or new session
+- `resolveSkillsConfigSearchPaths` scans `.claude/skills`, so skills authored for Claude Code are visible to Cline
+- The editor tool advertises `old_text` as a plain string. When the schema allowed null, some models sent null instead of the replacement text. Null is still accepted at runtime and treated as omitted
+- Composio connectors: signed-in sessions register Composio's meta tools (search, manage connections, wait for connections, multi-execute), so the agent can find connector tools across toolkits, hand the user a Connect Link for an app that is not connected yet, and run what it found. Connector tools are discovered through meta search; saved desktop connection state no longer supplies model tools. Hosts can supply their own authentication through the new `connectorsRequest` option (`ConnectorsRequest` exported from `@cline/core`), which is also forwarded to scheduled sessions. `resolveComposioToolsStatePath` is renamed to `resolveComposioConnectionStatePath`
+- The Cline cloud sign-in helpers in `@cline/core` accept an `AbortSignal`, so hosts can cancel a pending sign-in while it is polling
+- Cloud session refreshes update open sessions with titles renamed on the web, and keep renames made locally while a refresh is in flight
+- Refreshed the model catalog (6,572 → 6,862 models). Adds the AI/ML API, LowRouter, and Prime Inference providers. models.dev no longer lists v0, so the `v0` provider ships with only its default model, `v0-1.5-md`. OpenCode Go's base URL moves from `https://opencode.ai/zen/go/v1` to `https://opencode.ai/inference/go/v1`. The Cline free list adds Step 5 Preview. Default models change for 302.AI, CrossModel, Cortecs, DigitalOcean, NEAR AI Cloud, and Ofox (Claude Haiku 5.5), DevPass (LLM Gateway), LLM Gateway, and Meta (Muse Wonder 1.0), Aixy (GPT-6.1 Sol), CloudFerro Sherlock and Moark (GLM 5.3), Ambient, NanoGPT, Neuralwatt, and Novita AI
+
 ## 0.0.92
 
 - The AI SDK moves together to one release line: `ai` 7.0.120 and every `@ai-sdk/*` package on `@ai-sdk/provider-utils` 5.0.50 (previously `ai` 7.0.79 with packages bumped one by one). Turning reasoning off no longer sends `reasoning.effort: "none"` to OpenAI models that can't turn it off, such as GPT-6 Astra and GPT-6.1 Sol (GPT-6 Astra answered with a 400, for example from commit message generation); GPT-5.x and GPT-6 Sol/Luna still get `"none"`. Turning reasoning off also no longer sends `thinking: {type: "disabled"}` to Claude models that can't turn thinking off, such as Claude Fable 5 and Opus 5.5 (they answered with `"thinking.type.disabled" is not supported for this model`); other Claude models still get `disabled`

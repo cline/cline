@@ -848,6 +848,8 @@ export function useOnboardingController(props: OnboardingControllerProps) {
 	});
 
 	return {
+		providerSettingsManager,
+		showMenu: () => setStep("menu"),
 		activeProviderName,
 		activeProviderId,
 		authError,

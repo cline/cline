@@ -241,22 +241,34 @@ export type {
 	LoadAgentPluginPackagesOptions,
 	LoadedAgentPluginPackage,
 	ParsedAgentSkill,
+	PluginExecutionMode,
+	PluginHookErrorMode,
 	PluginInitializationFailure,
 	PluginInitializationWarning,
 	PluginLoadDiagnostics,
+	PluginRegistryOptions,
+	PluginSessionLoadInput,
+	PluginSessionLoadResult,
+	PluginStatusListener,
 	ResolveAgentPluginPathsOptions,
 } from "./extensions";
 export {
 	AGENT_PLUGINS_V1_MANIFEST_SCHEMA,
 	AGENT_PLUGINS_V1_MCP_SCHEMA,
+	CLINE_PLUGIN_BOOTSTRAP_PATH_ENV,
 	discoverPluginModulePaths,
+	formatSessionPluginIssue,
 	getPluginDisplayName,
+	getProcessPluginRegistry,
 	loadAgentPluginFromPath,
 	loadAgentPluginPackages,
 	loadAgentPluginsFromPaths,
 	loadAgentPluginsFromPathsWithDiagnostics,
+	PluginCallTimeoutError,
+	PluginRegistry,
 	parseAgentSkillMarkdown,
 	resolveAgentPluginPaths,
+	resolveAgentPluginPathsWithDiagnostics,
 	resolveAndLoadAgentPlugins,
 	resolvePluginConfigSearchPaths,
 	resolvePluginSkillDirectoriesFromPaths,
@@ -308,24 +320,42 @@ export {
 	authorizeMcpServerOAuth,
 	type CreateDisabledMcpToolPoliciesOptions,
 	type CreateDisabledMcpToolPolicyOptions,
+	type CreateMcpAppsRuntimeOptions,
 	type CreateMcpToolsOptions,
 	createDefaultMcpServerClientFactory,
 	createDisabledMcpToolPolicies,
 	createDisabledMcpToolPolicy,
+	createMcpAppsClientCapabilities,
+	createMcpAppsRuntime,
 	createMcpTools,
 	DEFAULT_MCP_CONNECT_TIMEOUT_MS,
 	type DefaultMcpServerClientFactoryOptions,
+	getMcpAppToolMeta,
 	getMcpServerOAuthState,
 	getMcpServerOAuthStatus,
 	hasMcpSettingsFile,
 	InMemoryMcpManager,
+	isMcpAppResourceUri,
+	isMcpToolVisibleToApp,
+	isMcpToolVisibleToModel,
 	type LoadMcpSettingsOptions,
 	listMcpServerOAuthStatuses,
 	loadMcpSettingsFile,
+	MCP_APP_MIME_TYPE,
+	MCP_APPS_EXTENSION_ID,
+	type McpAppResourceReadRequest,
+	type McpAppsRuntime,
+	type McpAppToolBinding,
+	type McpAppToolCallRequest,
+	type McpAppToolMeta,
+	type McpAppToolVisibility,
 	type McpConnectionStatus,
 	type McpManager,
 	type McpManagerOptions,
 	McpOAuthClientChangedError,
+	type McpResourceContents,
+	type McpResourceReadRequest,
+	type McpResourceReadResult,
 	type McpServerClient,
 	type McpServerClientFactory,
 	type McpServerOAuthClientConfig,
@@ -343,11 +373,13 @@ export {
 	type McpSseTransportConfig,
 	type McpStdioTransportConfig,
 	type McpStreamableHttpTransportConfig,
+	type McpToolAnnotations,
 	type McpToolCallRequest,
 	type McpToolCallResult,
 	type McpToolDescriptor,
 	type McpToolNameTransform,
 	type McpToolProvider,
+	normalizeMcpToolAnnotations,
 	type ProbeMcpServerConnectionOptions,
 	type ProbeMcpServerConnectionResult,
 	parseMcpServerRegistration,
@@ -405,6 +437,10 @@ export {
 	type TeamTeammateRuntimeConfig,
 	toTeamProgressLifecycleEvent,
 } from "./extensions/tools/team";
+export {
+	createUxVerifierTool,
+	UX_VERIFIER_INSTRUCTIONS,
+} from "./extensions/tools/team/ux-verification";
 export {
 	createAgentHooksExtension,
 	createHookAuditHooks,
@@ -535,6 +571,10 @@ export {
 	type DesktopToolApprovalOptions,
 	requestDesktopToolApproval,
 } from "./runtime/tools/tool-approval";
+export {
+	WorkerSandbox,
+	type WorkerSandboxOptions,
+} from "./runtime/tools/worker-sandbox";
 export * from "./services/cloud-handoff";
 export { listActiveConnectors } from "./services/connectors/active-connectors";
 export {
@@ -584,6 +624,7 @@ export {
 	isPluginDisabledGlobally,
 	isTelemetryOptedOutGlobally,
 	isToolDisabledGlobally,
+	readCloudModelIdGlobally,
 	readCompactionModeGlobally,
 	readCompactionStrategyGlobally,
 	readGlobalSettings,
@@ -595,6 +636,7 @@ export {
 	resolveDisabledToolNames,
 	resolveModelToolSettings,
 	setAutoUpdateEnabledGlobally,
+	setCloudModelIdGlobally,
 	setCompactionModeGlobally,
 	setCompactionStrategyGlobally,
 	setDisabledAgentPlugin,
@@ -608,6 +650,13 @@ export {
 	toggleDisabledTool,
 	writeGlobalSettings,
 } from "./services/global-settings";
+export {
+	cancelLocalModelPull,
+	getLocalModelsStatus,
+	LOCAL_RUNTIME_BACKENDS,
+	startLocalModelPull,
+} from "./services/local-models/local-models-service";
+export type { LocalRuntimeBackend } from "./services/local-models/runtimes/shared";
 export type {
 	MarketplaceActionResult,
 	MarketplaceEntryInput,
@@ -642,14 +691,16 @@ export {
 	uninstallMcpServer,
 } from "./services/mcp-install";
 export type {
+	PluginCommandCatalog,
 	PluginCommandResult,
-	PluginCommandService,
+	PluginCommandsApi,
+	PluginCommandTarget,
 	PluginSlashCommand,
-} from "./services/plugin-commands";
+} from "./services/plugin-command-api";
 export {
-	createPluginCommandService,
 	normalizePluginCommandName,
-} from "./services/plugin-commands";
+	parsePluginCommand,
+} from "./services/plugin-command-api";
 export type {
 	ParsedPluginSource,
 	PluginInstallOptions,
@@ -752,7 +803,6 @@ export type {
 	CaptureAgentUnexpectedReasoningTokensInput,
 	CaptureCompactionExecutedProperties,
 	CaptureCompactionSkippedProperties,
-	GitSnapshotProperties,
 	TelemetryAgentIdentityProperties,
 	TelemetryAgentKind,
 	TelemetryCompactionMode,
@@ -776,7 +826,6 @@ export {
 	captureConversationTurnEvent,
 	captureDiffEditFailure,
 	captureExtensionActivated,
-	captureGitSnapshot,
 	captureHookDiscovery,
 	captureMentionFailed,
 	captureMentionSearchResults,
@@ -946,12 +995,25 @@ export async function loadOpenTelemetryAdapter() {
 	return import("./services/telemetry/index.js");
 }
 export { Agent, createAgentRuntime } from "@cline/agents";
+export {
+	type ArtifactPublicationFile,
+	type ArtifactPublicationResult,
+	type ArtifactPublisher,
+	createPublishArtifactsTool,
+} from "./artifacts/publish";
+export { createUxVerificationReportTool } from "./artifacts/ux-verification";
 export type { ConnectorsRequest } from "./extensions/composio/composio-meta-tools";
 export { resolveComposioConnectionStatePath } from "./extensions/composio/composio-tools-extension";
 export {
 	createCompactionStateAwarePrepareTurn,
 	createContextCompactionPrepareTurn,
 } from "./extensions/context/compaction";
+export { summarizeConversation } from "./extensions/context/summarize-conversation";
+export {
+	CLINE_PLUGIN_RUNTIME_DIR_ENV,
+	resolvePluginRuntimeDirectory,
+	setPluginSandboxLauncher,
+} from "./extensions/plugin/plugin-runtime";
 export {
 	ALL_DEFAULT_TOOL_NAMES,
 	type ApplyPatchExecutor,
@@ -1006,6 +1068,9 @@ export {
 	ToolPresets,
 	truncateCommandOutput,
 } from "./extensions/tools";
+export { createHubMcpApi, type HubMcpApi } from "./hub/client/mcp";
+export { createHubPluginCommandsApi } from "./hub/client/plugin-commands";
+export { createHubProvidersApi } from "./hub/client/providers";
 export * from "./remote/remote-environments";
 export { ensureLoginShellPath } from "./remote/shell-path";
 export { isClineAccountFeatureEnabled } from "./services/feature-flags/cline-account-feature-flags";
@@ -1019,10 +1084,12 @@ export {
 	getCachedClineRecommendedModels,
 	peekClineRecommendedModels,
 	resetClineRecommendedModelsCacheForTests,
+	resolveClineDefaultModelId,
 } from "./services/llms/cline-recommended-models";
 export {
 	clearLiveModelsCatalogCache,
 	clearPrivateModelsCatalogCache,
+	clearPublicModelsCatalogCache,
 	DEFAULT_MODELS_CATALOG_URL,
 	getLiveModelsCatalog,
 	getProviderConfig,
@@ -1093,6 +1160,7 @@ export type {
 	RegisterModelInput,
 	RegisterProviderInput,
 } from "./services/llms/runtime-types";
+export { SKILLS_CLI_PACKAGE, SKILLS_CLI_VERSION } from "./services/skills-cli";
 export {
 	TelemetryService,
 	type TelemetryServiceOptions,

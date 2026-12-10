@@ -8,6 +8,7 @@ import McpView from "./components/mcp/configuration/McpConfigurationView"
 import { openClinePassSubscriptionIfPending } from "./components/onboarding/clinePassSubscribe"
 import OnboardingView from "./components/onboarding/OnboardingView"
 import SettingsView from "./components/settings/SettingsView"
+import WorkspaceTrustView from "./components/welcome/WorkspaceTrustView"
 import WorktreesView from "./components/worktrees/WorktreesView"
 import { useClineAuth } from "./context/ClineAuthContext"
 import { useExtensionState } from "./context/ExtensionStateContext"
@@ -18,6 +19,7 @@ const AppContent = () => {
 	const {
 		didHydrateState,
 		showWelcome,
+		untrustedWorkspacePath,
 		shouldShowAnnouncement,
 		showMarketplace,
 		showMcp,
@@ -40,7 +42,7 @@ const AppContent = () => {
 		hideAnnouncement,
 	} = useExtensionState()
 
-	const { clineUser, organizations, activeOrganization } = useClineAuth()
+	const { clineUser, organizations, activeOrganization, accountSwitch, accountSwitchError } = useClineAuth()
 
 	const showUpdateAnnouncementModal = useCallback(() => {
 		setShowAnnouncement(true)
@@ -76,8 +78,21 @@ const AppContent = () => {
 		return <OnboardingView />
 	}
 
+	if (untrustedWorkspacePath) {
+		return <WorkspaceTrustView path={untrustedWorkspacePath} />
+	}
+
 	return (
 		<div className="flex h-screen w-full flex-col">
+			{(accountSwitch || accountSwitchError) && !showAccount && (
+				<div className="z-50 bg-editor-background p-2 text-xs" role="status">
+					{accountSwitch
+						? accountSwitch.slow
+							? "Account switch is still pending. You can navigate while it finishes."
+							: "Switching account…"
+						: `Could not confirm account switch: ${accountSwitchError}`}
+				</div>
+			)}
 			{showSettings && <SettingsView navigationRequest={settingsNavigationRequest} onDone={hideSettings} />}
 			{showHistory && <HistoryView onDone={hideHistory} />}
 			{showMarketplace && <MarketplaceView initialType={mcpTab ? "mcp" : undefined} onDone={closeMarketplaceView} />}

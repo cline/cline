@@ -1,5 +1,6 @@
 /** @deprecated Import from `@cline/shared`; kept for compatibility. */
 export {
+	ANTHROPIC_DEFAULT_MODEL_ID,
 	CLINE_DEFAULT_MODEL_ID,
 	type ProviderLocalCli,
 	resolveProviderLocalCli,
@@ -147,12 +148,6 @@ export {
 	type ClineWebSearchResult,
 	createCline,
 } from "./providers/vendors/cline";
-export { LangfuseAttributesSpanProcessor } from "./services/LangfuseAttributesSpanProcessor";
-export {
-	disposeLangfuseTelemetry,
-	type LangfuseTraceAttributes,
-	withLangfuseTraceAttributes,
-} from "./services/langfuse-telemetry";
 export {
 	type AudioTranscriptionRequest,
 	type AudioTranscriptionResult,

@@ -103,6 +103,25 @@ describe("applyBedrockCachePointToLastUserMessage", () => {
 		});
 	});
 
+	it("advances the marker to the last tool-result message in a tool loop", () => {
+		const messages: Array<Record<string, unknown>> = [
+			{ role: "user", content: [{ type: "text", text: "task" }] },
+			{ role: "assistant", content: [{ type: "tool-call" }] },
+			{ role: "tool", content: [{ type: "tool-result" }] },
+			{ role: "assistant", content: [{ type: "tool-call" }] },
+			{ role: "tool", content: [{ type: "tool-result" }] },
+		];
+
+		applyBedrockCachePointToLastUserMessage(messages);
+
+		expect(messages[4].providerOptions).toEqual({
+			bedrock: { cachePoint: { type: "default" } },
+		});
+		for (const message of messages.slice(0, 4)) {
+			expect(message).not.toHaveProperty("providerOptions");
+		}
+	});
+
 	it("preserves existing message provider options", () => {
 		const messages: Array<Record<string, unknown>> = [
 			{

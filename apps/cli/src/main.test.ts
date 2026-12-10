@@ -98,6 +98,9 @@ const runtimeMocks = vi.hoisted(() => ({
 const worktreeMocks = vi.hoisted(() => ({
 	createTaskWorktree: vi.fn(),
 }));
+const trustMocks = vi.hoisted(() => ({
+	ensureWorkspaceTrusted: vi.fn(async () => true),
+}));
 const historyMocks = vi.hoisted(() => ({
 	runHistoryList: vi.fn<() => Promise<number>>(async () => 0),
 	runHistoryDelete: vi.fn(async () => 0),
@@ -226,6 +229,7 @@ vi.mock("./logging/adapter", () => loggingMocks);
 vi.mock("./utils/hub-runtime", () => hubRuntimeMocks);
 vi.mock("./utils/telemetry", () => telemetryMocks);
 vi.mock("./utils/worktree", () => worktreeMocks);
+vi.mock("./utils/workspace-trust", () => trustMocks);
 vi.mock("./wizards/connect", () => {
 	mockState.wizardImports.push("connect");
 	return { runConnectWizard: wizardMocks.connect };
@@ -405,6 +409,29 @@ describe("runCli lightweight command dispatch", () => {
 		expect(mockState.runAgentImports).toBe(0);
 		expect(mockState.runInteractiveImports).toBe(0);
 	}, 30_000);
+
+	it("does not capture an activation event for hub commands", async () => {
+		// The desktop app and the SSH remote flow run `cline hub ensure` on
+		// every launch/connect; those must not count as CLI activations.
+		process.argv = ["bun", "src/index.ts", "hub", "dashboard", "--no-open"];
+
+		const { runCli } = await import("./main");
+		await runCli();
+
+		expect(dashboardMocks.runDashboardCommand).toHaveBeenCalledTimes(1);
+		expect(telemetryMocks.captureCliExtensionActivated).not.toHaveBeenCalled();
+	});
+
+	it("captures an activation event for regular commands", async () => {
+		process.argv = ["bun", "src/index.ts", "history", "--json"];
+
+		const { runCli } = await import("./main");
+		await runCli();
+
+		expect(telemetryMocks.captureCliExtensionActivated).toHaveBeenCalledTimes(
+			1,
+		);
+	});
 
 	it.each([
 		"connect",
@@ -626,6 +653,18 @@ describe("runCli lightweight command dispatch", () => {
 		expect(runtimeMocks.runAgent).toHaveBeenCalledTimes(1);
 		expect(mockState.runAgentImports).toBe(1);
 		expect(mockState.runInteractiveImports).toBe(0);
+	});
+
+	it("exits without starting the agent when the folder is not trusted", async () => {
+		trustMocks.ensureWorkspaceTrusted.mockResolvedValueOnce(false);
+		forcePromptModeInput();
+		process.argv = ["bun", "src/index.ts", "say hello"];
+
+		const { runCli } = await import("./main");
+
+		await expect(runCli()).resolves.toBeUndefined();
+		expect(process.exitCode).toBe(1);
+		expect(runtimeMocks.runAgent).not.toHaveBeenCalled();
 	});
 
 	it("rejects a single bare positional prompt token", async () => {
@@ -1560,6 +1599,7 @@ describe("runCli lightweight command dispatch", () => {
 		expect(runtimeMocks.runAgent).toHaveBeenCalledWith(
 			'<user_command slash="team">spawn a team of agents for the following task: find the bug</user_command>',
 			expect.objectContaining({
+				mode: "act",
 				enableAgentTeams: true,
 				teamName: undefined,
 			}),

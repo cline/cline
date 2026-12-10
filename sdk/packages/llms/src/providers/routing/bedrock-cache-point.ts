@@ -62,13 +62,17 @@ export function createBedrockCachePointProviderOptions() {
  * Bedrock message converter appends the `cachePoint` block after that
  * message's content, caching the whole prefix (tools, system, and history)
  * up to it — mirroring the Anthropic writer's checkpoint placement.
+ *
+ * Tool-result messages count as user messages here: Converse carries them in
+ * the user turn, and a tool loop adds no other user message, so skipping them
+ * would leave the checkpoint on the original prompt for the whole loop.
  */
 export function applyBedrockCachePointToLastUserMessage(
 	messages: Array<Record<string, unknown>>,
 ): void {
 	for (let i = messages.length - 1; i >= 0; i--) {
 		const message = messages[i];
-		if (message?.role !== "user") {
+		if (message?.role !== "user" && message?.role !== "tool") {
 			continue;
 		}
 		message.providerOptions = {

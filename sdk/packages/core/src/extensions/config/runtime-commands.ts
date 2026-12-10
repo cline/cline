@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { truncateSplit } from "@cline/shared";
+import { formatSkillRoot } from "./skill-root";
 import type {
 	SkillConfig,
 	UserInstructionConfigWatcher,
@@ -18,6 +19,7 @@ export type AvailableRuntimeCommand = {
 
 type CommandRecord = {
 	item: SkillConfig | WorkflowConfig;
+	filePath: string;
 };
 
 export function normalizeRuntimeCommandName(name: string): string {
@@ -60,24 +62,6 @@ function isCommandEnabled(command: SkillConfig | WorkflowConfig): boolean {
 	return command.disabled !== true;
 }
 
-function resolveCommandInstructions(
-	item: SkillConfig | WorkflowConfig,
-	kind: RuntimeCommandKind,
-): string {
-	if (
-		kind !== "skill" ||
-		!("source" in item) ||
-		item.source?.type !== "agent-plugin"
-	) {
-		return item.instructions;
-	}
-	const skillRoot = item.source.skillRoot
-		.replaceAll("&", "&amp;")
-		.replaceAll("<", "&lt;")
-		.replaceAll(">", "&gt;");
-	return `<skill-root>${skillRoot}</skill-root>\n${item.instructions}`;
-}
-
 function listCommandsForKind(
 	watcher: UserInstructionConfigWatcher,
 	kind: RuntimeCommandKind,
@@ -90,7 +74,10 @@ function listCommandsForKind(
 			name:
 				normalizeRuntimeCommandName(record.item.name) ||
 				`${kind}-${stableRuntimeCommandSuffix(id)}`,
-			instructions: resolveCommandInstructions(record.item, kind),
+			instructions:
+				kind === "skill"
+					? `${formatSkillRoot(record.filePath)}\n${record.item.instructions}`
+					: record.item.instructions,
 			description: resolveCommandDescription(record.item, kind),
 			kind,
 		}))

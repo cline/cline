@@ -1,6 +1,13 @@
 "use client";
 
-import { Bug, ExternalLink, Loader2, RefreshCw, Sparkles } from "lucide-react";
+import {
+	Bug,
+	ExternalLink,
+	FileText,
+	Loader2,
+	Rss,
+	Sparkles,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,7 +26,11 @@ import {
 	ISSUES_URL,
 	releaseUrl,
 } from "@/lib/changelog";
-import { desktopClient, openExternalUrl } from "@/lib/desktop-client";
+import {
+	desktopClient,
+	isTauriAvailable,
+	openExternalUrl,
+} from "@/lib/desktop-client";
 import { latestWhatsNew } from "@/lib/whats-new";
 import { PageFrame, PageHeader } from "../page-layout";
 
@@ -49,7 +60,42 @@ function useAppVersion(): string | null {
 	return appVersion;
 }
 
-function UpdateRow() {
+// The notices ship as a Tauri resource; web mode has no file to open.
+function ThirdPartyNoticesRow() {
+	const [available, setAvailable] = useState(false);
+	useEffect(() => setAvailable(isTauriAvailable()), []);
+	if (!available) return null;
+	return (
+		<div className="flex items-center justify-between gap-5 border-b py-4 max-[720px]:flex-col max-[720px]:items-stretch">
+			<div className="flex flex-col gap-1">
+				<p className="text-base font-semibold text-foreground">
+					Third-party notices
+				</p>
+				<p className="text-sm text-muted-foreground">
+					Licenses for the open source software included in Cline.
+				</p>
+			</div>
+			<Button
+				className="shrink-0"
+				onClick={() =>
+					void desktopClient
+						.invoke("open_third_party_notices")
+						.catch((error: unknown) =>
+							console.error("Failed to open third-party notices", error),
+						)
+				}
+				size="sm"
+				type="button"
+				variant="outline"
+			>
+				<FileText className="size-3" />
+				View notices
+			</Button>
+		</div>
+	);
+}
+
+function UpdateAction() {
 	const status = useAppUpdateStatus();
 	const [checking, setChecking] = useState(false);
 	const [checkResult, setCheckResult] = useState<
@@ -67,17 +113,13 @@ function UpdateRow() {
 				: status.state === "error" && status.error
 					? `The last check failed: ${status.error}`
 					: checkResult === "up-to-date"
-						? "You're up to date. Cline also checks on its own shortly after launch and every two hours."
+						? "You're up to date."
 						: checkResult === "unavailable"
 							? "Update checks are only available in the desktop app."
-							: "Cline checks for updates shortly after launch and every two hours, and installs them when it restarts.";
+							: null;
 
 	return (
-		<div className="flex items-center justify-between gap-5 border-b py-4 max-[720px]:flex-col max-[720px]:items-stretch">
-			<div className="flex flex-col gap-1">
-				<p className="text-base font-semibold text-foreground">Updates</p>
-				<p className="text-sm text-muted-foreground">{description}</p>
-			</div>
+		<div className="flex max-w-sm flex-col items-end gap-2">
 			{status.state === "ready" ? (
 				<Button
 					className="shrink-0"
@@ -112,11 +154,16 @@ function UpdateRow() {
 					{busy ? (
 						<Loader2 className="size-3 animate-spin" />
 					) : (
-						<RefreshCw className="size-3" />
+						<Rss className="size-3" />
 					)}
 					Check for updates
 				</Button>
 			)}
+			{description ? (
+				<output className="text-right text-xs text-muted-foreground">
+					{description}
+				</output>
+			) : null}
 		</div>
 	);
 }
@@ -202,6 +249,7 @@ export function AboutContent({
 	return (
 		<PageFrame>
 			<PageHeader
+				actions={<UpdateAction />}
 				meta={
 					<span className="flex items-center gap-2">
 						{appVersion ? (
@@ -219,7 +267,6 @@ export function AboutContent({
 				title={productNameForVersion(appVersion)}
 			/>
 			<section className="max-w-344">
-				<UpdateRow />
 				{whatsNew ? (
 					<div className="flex items-center justify-between gap-5 border-b py-4 max-[720px]:flex-col max-[720px]:items-stretch">
 						<div className="flex flex-col gap-1">
@@ -268,6 +315,7 @@ export function AboutContent({
 						Open GitHub issues
 					</Button>
 				</div>
+				<ThirdPartyNoticesRow />
 				<div className="pt-6">
 					<div className="flex items-center justify-between gap-4">
 						<h2 className="text-lg font-semibold text-foreground">

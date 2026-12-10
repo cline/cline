@@ -117,6 +117,22 @@ function parseToolContribution(
 			? record.capabilityName.trim()
 			: "";
 	const inputSchema = cloneRecord(record.inputSchema);
+	const policyDependencies = record.policyDependencies;
+	const executionMode = record.executionMode;
+	if (
+		executionMode !== undefined &&
+		executionMode !== "sequential" &&
+		executionMode !== "parallel"
+	)
+		return undefined;
+	if (
+		policyDependencies !== undefined &&
+		(!Array.isArray(policyDependencies) ||
+			!policyDependencies.every(
+				(name): name is string => typeof name === "string" && name.length > 0,
+			))
+	)
+		return undefined;
 	if (
 		!name ||
 		!description ||
@@ -133,6 +149,11 @@ function parseToolContribution(
 		name,
 		description,
 		inputSchema,
+		...(policyDependencies === undefined ? {} : { policyDependencies }),
+		...(executionMode === undefined ? {} : { executionMode }),
+		...(typeof record.successContext === "string"
+			? { successContext: record.successContext }
+			: {}),
 		...(cloneRecord(record.lifecycle)
 			? { lifecycle: cloneRecord(record.lifecycle) }
 			: {}),
@@ -290,6 +311,7 @@ function configuredSkills(
 					: undefined,
 			disabled: record.item.disabled === true,
 			skill: record.item,
+			filePath: record.filePath,
 		}))
 		.filter((entry) => isSkillAllowed(entry.id, entry.name, allowed));
 }
@@ -313,13 +335,13 @@ function createSnapshotSkillsExecutor(
 				: `Skill "${skillName}" not found.`;
 		}
 		const skill = enabled[0].skill as SkillConfig;
-		return formatSkillInvocation(skill, args);
+		return formatSkillInvocation(skill, enabled[0].filePath, args);
 	}) as SkillsExecutor;
 
 	Object.defineProperty(executor, "configuredSkills", {
 		get: () =>
 			configuredSkills(snapshot, allowedSkillNames).map(
-				({ skill: _skill, ...metadata }) => metadata,
+				({ skill: _skill, filePath: _filePath, ...metadata }) => metadata,
 			),
 		enumerable: true,
 	});
@@ -479,6 +501,9 @@ function createToolProxies(
 		description: contribution.description,
 		inputSchema: contribution.inputSchema,
 		lifecycle: contribution.lifecycle as AgentTool["lifecycle"],
+		successContext: contribution.successContext,
+		policyDependencies: contribution.policyDependencies,
+		executionMode: contribution.executionMode,
 		async execute(input, context) {
 			const response = await requestCapability(
 				sessionId,
@@ -508,6 +533,7 @@ function createToolProxies(
 const STREAMING_EVENT_TYPES = new Set<AgentRuntimeEvent["type"]>([
 	"assistant-text-delta",
 	"assistant-reasoning-delta",
+	"tool-call-delta",
 	"tool-updated",
 ]);
 

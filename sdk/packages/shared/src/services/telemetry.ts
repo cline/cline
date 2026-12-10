@@ -71,6 +71,8 @@ export const TASK_MAX_TOKENS_RECOVERY_EVENT = "task.max_tokens_recovery";
 
 export interface CaptureTaskLifecycleEventInput {
 	event: string;
+	/** One issued model request; AI SDK transport retries share this identity. */
+	modelRequestId?: string;
 	sessionId?: string;
 	ulid?: string;
 	agentId?: string;
@@ -284,6 +286,7 @@ export function captureTaskLifecycleEvent(
 		event: input.event,
 		properties: stripUndefinedTelemetryProperties({
 			sessionId: input.sessionId,
+			modelRequestId: input.modelRequestId,
 			ulid: input.ulid ?? input.sessionId,
 			agentId: input.agentId,
 			conversationId: input.conversationId,
@@ -385,6 +388,17 @@ export function normalizeSdkError(
 		fallbackErrorString(error) ??
 		"Unknown error";
 	const code = stringOrNumberValue(record?.code);
+	const causes: Record<string, unknown>[] = [];
+	const visited = new Set<unknown>([error]);
+	let cause = record?.cause;
+	while (isRecord(cause) && !visited.has(cause) && causes.length < 8) {
+		visited.add(cause);
+		causes.push(cause);
+		cause = cause.cause;
+	}
+	const causeCode = causes
+		.map((cause) => stringOrNumberValue(cause.code))
+		.find((code) => code !== undefined);
 	const status =
 		numberValue(record?.status) ??
 		numberValue(record?.statusCode) ??
@@ -401,6 +415,10 @@ export function normalizeSdkError(
 			messageLimit,
 		),
 		...(code !== undefined ? { error_code: code } : {}),
+		...(causeCode !== undefined ? { error_cause_code: causeCode } : {}),
+		...(typeof record?.isRetryable === "boolean"
+			? { error_retryable: record.isRetryable }
+			: {}),
 		...(status !== undefined ? { error_status: status } : {}),
 	};
 }
@@ -457,29 +475,6 @@ function numberValue(value: unknown): number | undefined {
 	return typeof value === "number" && Number.isFinite(value)
 		? value
 		: undefined;
-}
-
-/**
- * Marker property stamped onto a tracer provider whose span processors
- * include a real OTLP exporter — the collector relay. Trace decisions must
- * identify the relay explicitly instead of inferring it from "some recording
- * tracer exists": a console-only tracer would otherwise be misclassified as
- * a relay. A property on the provider instance (reached through the OTel API
- * global) survives bundled module duplication, which a module-level registry
- * would not.
- */
-export const OTLP_TRACE_RELAY_MARKER = "_clineOtlpTraceRelay";
-
-export function markOtlpTraceRelayProvider(provider: object): void {
-	(provider as Record<string, unknown>)[OTLP_TRACE_RELAY_MARKER] = true;
-}
-
-export function isOtlpTraceRelayProvider(provider: unknown): boolean {
-	return (
-		!!provider &&
-		typeof provider === "object" &&
-		(provider as Record<string, unknown>)[OTLP_TRACE_RELAY_MARKER] === true
-	);
 }
 
 export interface OpenTelemetryClientConfig {

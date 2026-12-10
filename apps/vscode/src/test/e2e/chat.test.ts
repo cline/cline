@@ -16,7 +16,10 @@ e2e("Chat - can send messages and switch between modes", async ({ helper, sideba
 	// Wait for the (mock) agent turn to finish before navigating away — the task
 	// is persisted to SDK session history when the turn completes, so clicking
 	// "New Task" mid-turn races the history write and "Recent" may not show.
-	await expect(sidebar.getByText("mock Cline API response")).toBeVisible()
+	await expect(sidebar.getByText("mock Cline API response")).toBeVisible({ timeout: 30_000 })
+	await expect(sidebar.getByRole("contentinfo").getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0, {
+		timeout: 30_000,
+	})
 
 	// Starting a new task should clear the current chat view and show the recent tasks
 	await sidebar.getByRole("button", { name: "New Task", exact: true }).first().click()
@@ -75,7 +78,7 @@ e2e.describe("Checkpoint settings", () => {
 		const openSettings = async () => {
 			await page.getByRole("button", { name: "Settings" }).first().click()
 			await expect(sidebar.getByText("Settings", { exact: true })).toBeVisible()
-			await sidebar.getByRole("tab").nth(1).click()
+			await sidebar.getByTestId("tab-features").click()
 			await expect(sidebar.getByText("Feature Settings", { exact: true })).toBeVisible()
 		}
 		const checkpoints = sidebar.getByText("Checkpoints", { exact: true }).locator("..").getByRole("switch")

@@ -1,6 +1,7 @@
 /// <reference types="@types/bun" />
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeBundleInputs } from "../../../scripts/third-party-notices/bundle-inputs";
 import {
 	resolveRepoRootFromCorePackage,
 	resolveSdkRuntimeBuildId,
@@ -58,14 +59,6 @@ const builds: Parameters<typeof Bun.build>[0][] = [
 		outdir: "./dist/cloud",
 		...buildConfig,
 	},
-	{
-		entrypoints: [
-			"./src/remote/remote-helper.ts",
-			"./src/remote/remote-helper-entry.ts",
-		],
-		outdir: "./dist/remote",
-		...buildConfig,
-	},
 	// Build main exports separately to avoid Bun bundler output path conflicts
 	{
 		entrypoints: ["./src/index.ts"],
@@ -92,17 +85,15 @@ const builds: Parameters<typeof Bun.build>[0][] = [
 		outdir: "./dist/services/feature-flags",
 		...buildConfig,
 	},
-	// The plugin sandbox bootstrap runs in an isolated child process via
-	// SubprocessSandbox and must be emitted as a separate executable entrypoint.
-	{
-		entrypoints: ["./src/extensions/plugin/plugin-sandbox-bootstrap.ts"],
-		outdir: "./dist/extensions",
-		...buildConfig,
-	},
 ];
 
+const results: Bun.BuildOutput[] = [];
 for (const config of builds) {
-	const result = await Bun.build(config as Parameters<typeof Bun.build>[0]);
+	const result = await Bun.build({
+		...(config as Parameters<typeof Bun.build>[0]),
+		metafile: true,
+	});
+	results.push(result);
 
 	if (!result.success) {
 		console.error("Build failed for entrypoints:", config.entrypoints);
@@ -115,3 +106,5 @@ for (const config of builds) {
 		}
 	}
 }
+
+writeBundleInputs("./dist", results);
