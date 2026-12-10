@@ -46,15 +46,16 @@ export function generateConversationHTML(
 		}
 	});
 
-	// Filter messages (same logic as viewer)
+	// Tool results are rendered with their corresponding tool calls.
 	const filteredMessages = displayMessages.filter((msg) => {
 		if (msg.role === "assistant") return true;
 		if (isStringContent(msg.content)) {
 			return msg.content.trim().length > 0;
 		}
 		return msg.content.some(
-			(block: ContentBlock) =>
-				block.type === "text" && block.text.trim().length > 0,
+			(block) =>
+				block.type === "image" ||
+				(block.type === "text" && block.text.trim().length > 0),
 		);
 	});
 

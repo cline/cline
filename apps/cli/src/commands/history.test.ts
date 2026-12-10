@@ -273,9 +273,11 @@ describe("runHistoryExport", () => {
 		}
 	});
 
-	it("writes standalone html from a persisted messages artifact", async () => {
+	it("writes standalone HTML with text and image-only messages", async () => {
 		tempDir = await mkdtemp(join(tmpdir(), "cline-history-export-"));
 		const outputPath = join(tempDir, "export.html");
+		const imageData =
+			"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQSz8FAAIOAVhVWBsmAAAAAElFTkSuQmCC";
 		const artifact = {
 			version: 1,
 			updated_at: "2026-04-22T17:42:10.123Z",
@@ -290,6 +292,14 @@ describe("runHistoryExport", () => {
 					id: "m2",
 					role: "assistant",
 					content: [{ type: "text", text: "world" }],
+				},
+				{
+					id: "m3",
+					role: "user",
+					content: [
+						{ type: "text", text: "" },
+						{ type: "image", mediaType: "image/png", data: imageData },
+					],
 				},
 			],
 		} satisfies NonNullable<
@@ -308,7 +318,10 @@ describe("runHistoryExport", () => {
 		expect(io.writeln).toHaveBeenCalledWith(
 			expect.stringContaining(outputPath),
 		);
-		await expect(readFile(outputPath, "utf8")).resolves.toContain("world");
+		const html = await readFile(outputPath, "utf8");
+		expect(html).toContain("hello");
+		expect(html).toContain("world");
+		expect(html).toContain(`src="data:image/png;base64,${imageData}"`);
 	});
 
 	it("writes structured JSON from a persisted messages artifact", async () => {
