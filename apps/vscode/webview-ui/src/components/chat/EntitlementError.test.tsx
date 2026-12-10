@@ -12,6 +12,11 @@ vi.mock("@/context/ClineAuthContext", () => ({
 	useClineAuth: () => mockAuth,
 }))
 
+const navigateToSettings = vi.hoisted(() => vi.fn())
+vi.mock("@/context/ExtensionStateContext", () => ({
+	useExtensionState: () => ({ navigateToSettings }),
+}))
+
 vi.mock("@/hooks/useClineProviderCapabilities", () => ({
 	useClineProviderCapabilities: () => mockCapabilities,
 }))
@@ -34,7 +39,11 @@ describe("EntitlementError", () => {
 		expect(querySubscribeLink()).toBeNull()
 		expect(screen.queryByText(detail)).toBeNull()
 		expect(screen.queryByText(/subscribe to clinepass/i)).toBeNull()
-		expect(screen.getByText(/only available to existing subscribers/)).toBeInTheDocument()
+		expect(
+			screen.getByText("ClinePass is no longer accepting new subscribers. Choose another provider to continue."),
+		).toBeInTheDocument()
+		fireEvent.click(screen.getByText("Open settings"))
+		expect(navigateToSettings).toHaveBeenCalledWith("api-config")
 		expect(screen.getByText("Retry Request")).toBeInTheDocument()
 	})
 
@@ -42,6 +51,7 @@ describe("EntitlementError", () => {
 		render(<EntitlementError message="Error 403: the user is not subscribed to required model plan" />)
 		expect(screen.getByText("This model requires a ClinePass subscription.")).toBeInTheDocument()
 		expect(screen.getByText("Error 403: the user is not subscribed to required model plan")).toBeInTheDocument()
+		expect(screen.queryByText("Open settings")).not.toBeInTheDocument()
 	})
 
 	it("omits the subscribe link when no usable app base URL is available", () => {

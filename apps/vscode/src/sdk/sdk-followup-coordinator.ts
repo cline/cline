@@ -4,6 +4,7 @@ import type { Mode } from "@shared/storage/types"
 import type { ClineAskResponse } from "@shared/WebviewMessage"
 import type { StateManager } from "@/core/storage/StateManager"
 import { Logger } from "@/shared/services/Logger"
+import { taskErrorText } from "./cline-provider-gate"
 import type { SdkInteractionCoordinator } from "./sdk-interaction-coordinator"
 import type { SdkMessageCoordinator } from "./sdk-message-coordinator"
 import type { SdkSessionConfigBuilder } from "./sdk-session-config-builder"
@@ -223,7 +224,7 @@ export class SdkFollowupCoordinator {
 							ts: Date.now(),
 							type: "say",
 							say: "error",
-							text: `Failed to resume task: ${errorMsg}`,
+							text: taskErrorText("Failed to resume task", error),
 							partial: false,
 						},
 					],

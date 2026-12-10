@@ -54,7 +54,8 @@ describe("ProviderSetupView", () => {
 	it.each(["paused", "warning"] as const)("offers sign-in for existing accounts in the %s stage", (stage) => {
 		configure(undefined, false, stage)
 		render(<ProviderSetupView />)
-		fireEvent.click(screen.getByRole("button", { name: "Sign in to Cline" }))
+		expect(screen.getByText(/Already have a Cline account\?/)).toBeInTheDocument()
+		fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
 		expect(handleSignIn).toHaveBeenCalledOnce()
 		expect(screen.queryByText(/sign up|create/i)).not.toBeInTheDocument()
 	})
@@ -62,14 +63,16 @@ describe("ProviderSetupView", () => {
 	it("offers no Cline sign-in after removal", () => {
 		configure(undefined, false, "removed")
 		render(<ProviderSetupView />)
-		expect(screen.queryByRole("button", { name: "Sign in to Cline" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Sign in" })).not.toBeInTheDocument()
+		expect(screen.queryByText(/Already have a Cline account/)).not.toBeInTheDocument()
 	})
 
 	it.each([undefined, "cline", "cline-pass"] as const)("requires an external provider instead of %s", (provider) => {
 		configure({ planModeApiProvider: provider, actModeApiProvider: provider })
 		render(<ProviderSetupView />)
 
-		expect(screen.getByRole("heading", { name: "Configure your provider" })).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "Welcome to Cline" })).toBeInTheDocument()
+		expect(screen.getByText("Connect a model provider to get started.")).toBeInTheDocument()
 		expect(ApiOptions).toHaveBeenLastCalledWith(
 			expect.objectContaining({ isOnboarding: true, showModelOptions: true }),
 			expect.anything(),
@@ -79,20 +82,36 @@ describe("ProviderSetupView", () => {
 		expect(StateServiceClient.setWelcomeViewCompleted).not.toHaveBeenCalled()
 	})
 
-	it("blocks missing configuration and invalid API keys", () => {
+	it("holds the validation error until Continue, then blocks missing configuration and invalid API keys", () => {
 		configure()
 		const { rerender } = render(<ProviderSetupView />)
-		expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled()
+		expect(ApiOptions).toHaveBeenLastCalledWith(expect.objectContaining({ apiErrorMessage: undefined }), expect.anything())
+		fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+		expect(ApiOptions).toHaveBeenLastCalledWith(
+			expect.objectContaining({ apiErrorMessage: "Choose a provider." }),
+			expect.anything(),
+		)
+		expect(StateServiceClient.setWelcomeViewCompleted).not.toHaveBeenCalled()
 
 		configure({ planModeApiProvider: "anthropic", actModeApiProvider: "anthropic", apiKey: "" })
 		rerender(<ProviderSetupView />)
-		expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled()
+		expect(ApiOptions).toHaveBeenLastCalledWith(
+			expect.objectContaining({ apiErrorMessage: expect.any(String) }),
+			expect.anything(),
+		)
+		fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+		expect(StateServiceClient.setWelcomeViewCompleted).not.toHaveBeenCalled()
 	})
 
 	it("requires both modes and lets users configure each separately", () => {
 		configure({ planModeApiProvider: "cline", actModeApiProvider: "anthropic", apiKey: "test-key" }, true)
 		render(<ProviderSetupView />)
-		expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled()
+		fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+		expect(ApiOptions).toHaveBeenLastCalledWith(
+			expect.objectContaining({ apiErrorMessage: "Plan: Choose a provider." }),
+			expect.anything(),
+		)
+		expect(StateServiceClient.setWelcomeViewCompleted).not.toHaveBeenCalled()
 		fireEvent.click(screen.getByRole("button", { name: "Plan Mode" }))
 		expect(ApiOptions).toHaveBeenLastCalledWith(expect.objectContaining({ currentMode: "plan" }), expect.anything())
 	})

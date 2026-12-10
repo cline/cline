@@ -1,3 +1,4 @@
+import { clineProviderStageTitle } from "@shared/cline-provider-stage"
 import type { Mode } from "@shared/storage/types"
 import { isClineManagedProvider } from "@shared/utils/cline"
 import { VSCodeTextField } from "@vscode/webview-ui-toolkit/react"
@@ -388,7 +389,7 @@ const ApiOptions = ({
 
 			{clineProviderRemoved && isClineManagedProvider(selectedProvider) && (
 				<p className="text-sm text-description" role="note">
-					The Cline provider has been retired. Choose another provider above.
+					{clineProviderStageTitle("removed")}. Choose another provider to continue.
 				</p>
 			)}
 

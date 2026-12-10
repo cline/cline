@@ -1,4 +1,5 @@
 import { ApiConfiguration } from "@shared/api"
+import { clineProviderStageTitle } from "@shared/cline-provider-stage"
 import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import { ExtensionStateContextProvider, useExtensionState } from "@/context/ExtensionStateContext"
@@ -142,6 +143,9 @@ describe("ApiOptions Component", () => {
 
 		expect(container).not.toHaveTextContent(/Sign Up with Cline|View account|ClinePass subscription/)
 		expect(screen.queryByTestId("cline-provider-settings")).not.toBeInTheDocument()
+		expect(screen.getByRole("note")).toHaveTextContent(
+			`${clineProviderStageTitle("removed")}. Choose another provider to continue.`,
+		)
 	})
 
 	it("renders Requesty API Key input", () => {

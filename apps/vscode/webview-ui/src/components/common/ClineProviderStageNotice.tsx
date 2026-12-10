@@ -1,67 +1,91 @@
-import { clineProviderCapabilities } from "@shared/cline-provider-stage"
+import { clineProviderStageNotice } from "@shared/cline-provider-stage"
 import { isClineManagedProvider } from "@shared/utils/cline"
+import { InfoIcon, TriangleAlertIcon } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { useExtensionState } from "@/context/ExtensionStateContext"
+import { cn } from "@/lib/utils"
+import { StateServiceClient } from "@/services/grpc-client"
+import { isBannerDismissedForSession, markBannerDismissedForSession } from "@/utils/sessionBannerDismissals"
 
-// Module scope lives as long as the webview, so the popup shows at most once per launch.
-let dismissed = false
-
-export function clearClineProviderStageDismissalsForTesting() {
-	dismissed = false
-}
-
-const DEFAULT_COPY = {
-	warning: {
-		title: "Cline provider is retiring",
-		message:
-			"Thank you for supporting Cline over the years. You can keep using your Cline account for now. To continue afterward, choose another provider. Your conversations and projects will stay available.",
-	},
-	removed: {
-		title: "Cline provider has been retired",
-		message:
-			"Thank you for supporting Cline over the years. To start new tasks, choose another provider. Your saved settings, conversations, and projects stay available.",
-	},
-}
-
+/**
+ * The Cline credits and ClinePass notice for users on a Cline provider: a popup
+ * once per stage, then a one-line banner. Closing the popup is saved with the
+ * other dismissed banners, so it survives restarts.
+ */
 const ClineProviderStageNotice = () => {
-	const { apiConfiguration, clineProviderStage, navigateToSettings } = useExtensionState()
+	const { apiConfiguration, clineProviderStage, dismissedBanners, navigateToSettings } = useExtensionState()
 	const [, setDismissedVersion] = useState(0)
 	const usesCline =
 		isClineManagedProvider(apiConfiguration?.planModeApiProvider) ||
 		isClineManagedProvider(apiConfiguration?.actModeApiProvider)
-	if (dismissed || !usesCline || !clineProviderCapabilities(clineProviderStage).showNotice) {
+	const notice = usesCline ? clineProviderStageNotice(clineProviderStage, "tasks") : undefined
+	if (!notice) {
 		return null
 	}
 
-	const copy = DEFAULT_COPY[clineProviderStage?.stage === "removed" ? "removed" : "warning"]
-	const announcement = clineProviderStage?.announcement
-	const title = announcement?.title ?? copy.title
-	const message = announcement?.message ?? copy.message
+	const dismissalId = `cline-provider-notice-${notice.stage}`
+	const warning = notice.stage === "warning"
+	const Icon = warning ? TriangleAlertIcon : InfoIcon
+	const tone = warning ? "text-editor-warning-foreground" : "text-foreground"
+	const announcementLink = (
+		<a className="shrink-0" href={notice.announcementUrl} rel="noreferrer" target="_blank">
+			Read the announcement
+		</a>
+	)
+
+	if (isBannerDismissedForSession(dismissalId) || dismissedBanners?.some(({ bannerId }) => bannerId === dismissalId)) {
+		return (
+			<div
+				className={cn(
+					"flex items-center gap-2 border-b px-3 py-1 text-xs",
+					warning
+						? "border-editor-warning-foreground/40 bg-editor-warning-foreground/10"
+						: "border-border-panel bg-quote",
+				)}
+				role="status">
+				<Icon className={cn("size-3 shrink-0", tone)} />
+				<span className={cn("min-w-0 flex-1 truncate", tone)} title={notice.title}>
+					{notice.title}
+				</span>
+				{announcementLink}
+			</div>
+		)
+	}
+
 	const dismiss = () => {
-		dismissed = true
+		markBannerDismissedForSession(dismissalId)
 		setDismissedVersion((version) => version + 1)
+		StateServiceClient.dismissBanner({ value: dismissalId }).catch(console.error)
 	}
 
 	return (
 		<Dialog onOpenChange={(open) => !open && dismiss()} open>
-			<DialogContent className="max-h-[90vh] overflow-y-auto">
-				<DialogTitle className="pr-6 leading-snug">{title}</DialogTitle>
-				<DialogDescription className="whitespace-pre-line">{message}</DialogDescription>
-				{announcement?.supportUrl && (
-					<a className="w-fit text-sm" href={announcement.supportUrl} rel="noreferrer" target="_blank">
-						Billing and migration support
+			<DialogContent className={cn("max-h-[90vh] overflow-y-auto", warning && "border-editor-warning-foreground")}>
+				<div className="flex items-start gap-2 pr-6">
+					<Icon className={cn("mt-0.5 size-4 shrink-0", tone)} />
+					<DialogTitle className={cn("leading-snug", tone)}>{notice.title}</DialogTitle>
+				</div>
+				<DialogDescription className="whitespace-pre-line">{notice.message}</DialogDescription>
+				<div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+					{announcementLink}
+					<a href={notice.refundsUrl} rel="noreferrer" target="_blank">
+						Refunds and billing
 					</a>
-				)}
-				<Button
-					className="w-fit"
-					onClick={() => {
-						dismiss()
-						navigateToSettings("api-config")
-					}}>
-					Configure another provider
-				</Button>
+				</div>
+				<div className="flex flex-wrap gap-2">
+					<Button
+						onClick={() => {
+							dismiss()
+							navigateToSettings("api-config")
+						}}>
+						Choose another provider
+					</Button>
+					<Button onClick={dismiss} variant="secondary">
+						Got it
+					</Button>
+				</div>
 			</DialogContent>
 		</Dialog>
 	)

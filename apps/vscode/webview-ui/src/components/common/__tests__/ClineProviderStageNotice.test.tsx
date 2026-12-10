@@ -1,42 +1,48 @@
 import type { ApiConfiguration } from "@shared/api"
-import type { ClineProviderStage } from "@shared/cline-provider-stage"
+import { type ClineProviderStage, clineProviderStageNotice } from "@shared/cline-provider-stage"
 import { fireEvent, render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { useExtensionState } from "@/context/ExtensionStateContext"
-import ClineProviderStageNotice, { clearClineProviderStageDismissalsForTesting } from "../ClineProviderStageNotice"
+import { StateServiceClient } from "@/services/grpc-client"
+import { clearSessionBannerDismissalsForTesting } from "@/utils/sessionBannerDismissals"
+import ClineProviderStageNotice from "../ClineProviderStageNotice"
 
 vi.mock("@/context/ExtensionStateContext", () => ({ useExtensionState: vi.fn() }))
+vi.mock("@/services/grpc-client", () => ({ StateServiceClient: { dismissBanner: vi.fn(() => Promise.resolve({})) } }))
 
 const announcement = {
-	title: "Cline provider is retiring on January 1, 2099",
+	title: "Cline credits end on January 1, 2099",
 	message: "Custom copy from PostHog.",
-	supportUrl: "https://example.com/support",
+	supportUrl: "https://example.com/announcement",
 }
 const navigateToSettings = vi.fn()
 
 function configure(
 	apiConfiguration?: Partial<ApiConfiguration>,
 	clineProviderStage: ClineProviderStage | null = { stage: "warning", announcement },
+	dismissedBanners: Array<{ bannerId: string; dismissedAt: number }> = [],
 ) {
 	vi.mocked(useExtensionState).mockReturnValue({
 		apiConfiguration,
 		clineProviderStage: clineProviderStage ?? undefined,
+		dismissedBanners,
 		navigateToSettings,
 	} as unknown as ReturnType<typeof useExtensionState>)
 }
 
 beforeEach(() => {
 	vi.clearAllMocks()
-	clearClineProviderStageDismissalsForTesting()
+	clearSessionBannerDismissalsForTesting()
 })
 
 describe("ClineProviderStageNotice", () => {
 	it.each([
 		["the flag is off", null],
 		["sign-ups are paused", { stage: "paused" } as const],
-	])("shows no popup when %s", (_, stage) => {
+	])("shows nothing when %s", (_, stage) => {
 		configure({ actModeApiProvider: "cline" }, stage)
-		render(<ClineProviderStageNotice />)
+		const { container } = render(<ClineProviderStageNotice />)
+		expect(container).toBeEmptyDOMElement()
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
 	})
 
@@ -48,47 +54,84 @@ describe("ClineProviderStageNotice", () => {
 		render(<ClineProviderStageNotice />)
 		expect(screen.getByRole("dialog")).toHaveAccessibleName(announcement.title)
 		expect(screen.getByText(announcement.message)).toBeInTheDocument()
-		expect(screen.getByRole("link", { name: "Billing and migration support" })).toHaveAttribute(
-			"href",
-			announcement.supportUrl,
-		)
+		expect(screen.getByRole("link", { name: "Read the announcement" })).toHaveAttribute("href", announcement.supportUrl)
 	})
 
-	it.each([
-		["warning", "Cline provider is retiring", /keep using your Cline account/],
-		["removed", "Cline provider has been retired", /To start new tasks, choose another provider/],
-	] as const)("uses default %s copy without a payload", (stage, title, message) => {
+	it.each(["warning", "removed"] as const)("uses the shared %s copy and always links the announcement and refunds", (stage) => {
 		configure({ actModeApiProvider: "cline" }, { stage })
 		render(<ClineProviderStageNotice />)
-		expect(screen.getByRole("dialog")).toHaveAccessibleName(title)
-		expect(screen.getByText(message)).toBeInTheDocument()
-		expect(screen.queryByRole("link")).not.toBeInTheDocument()
+		const notice = clineProviderStageNotice({ stage }, "tasks")!
+		expect(screen.getByRole("dialog")).toHaveAccessibleName(notice.title)
+		expect(screen.getByText(notice.message)).toBeInTheDocument()
+		expect(notice.message).toContain("Your tasks and settings")
+		expect(screen.getByRole("link", { name: "Read the announcement" })).toHaveAttribute("href", notice.announcementUrl)
+		expect(screen.getByRole("link", { name: "Refunds and billing" })).toHaveAttribute("href", notice.refundsUrl)
+	})
+
+	it("colours the warning stage amber and leaves the removed stage neutral", () => {
+		configure({ actModeApiProvider: "cline" }, { stage: "warning" })
+		const { unmount } = render(<ClineProviderStageNotice />)
+		expect(screen.getByRole("dialog")).toHaveClass("border-editor-warning-foreground")
+		unmount()
+
+		configure({ actModeApiProvider: "cline" }, { stage: "removed" })
+		render(<ClineProviderStageNotice />)
+		expect(screen.getByRole("dialog").className).not.toMatch(/warning|error/)
 	})
 
 	it("does not notify users who are not on a Cline provider", () => {
 		configure({ planModeApiProvider: "anthropic", actModeApiProvider: "openai" })
-		render(<ClineProviderStageNotice />)
+		const { container } = render(<ClineProviderStageNotice />)
+		expect(container).toBeEmptyDOMElement()
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
 	})
 
-	it("opens provider settings and closes", () => {
-		configure({ planModeApiProvider: "cline", actModeApiProvider: "cline-pass" })
+	it("opens provider settings and saves the dismissal", () => {
+		configure({ planModeApiProvider: "cline", actModeApiProvider: "cline-pass" }, { stage: "warning" })
 		render(<ClineProviderStageNotice />)
-		fireEvent.click(screen.getByRole("button", { name: "Configure another provider" }))
+		fireEvent.click(screen.getByRole("button", { name: "Choose another provider" }))
 		expect(navigateToSettings).toHaveBeenCalledWith("api-config")
+		expect(StateServiceClient.dismissBanner).toHaveBeenCalledWith({ value: "cline-provider-notice-warning" })
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
 	})
 
-	it.each(["warning", "removed"] as const)("shows at most once per launch in the %s stage", (stage) => {
-		configure({ actModeApiProvider: "cline" }, { stage })
-		const { rerender } = render(<ClineProviderStageNotice />)
-		fireEvent.click(screen.getByRole("button", { name: "Close" }))
+	it.each([
+		["Got it", "Got it"],
+		["the close button", "Close"],
+	])("turns into a banner after %s", (_, button) => {
+		configure({ actModeApiProvider: "cline" }, { stage: "warning" })
+		render(<ClineProviderStageNotice />)
+		fireEvent.click(screen.getByRole("button", { name: button }))
+		expect(navigateToSettings).not.toHaveBeenCalled()
+		expect(StateServiceClient.dismissBanner).toHaveBeenCalledWith({ value: "cline-provider-notice-warning" })
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+		const banner = screen.getByRole("status")
+		expect(banner).toHaveTextContent(clineProviderStageNotice({ stage: "warning" }, "tasks")!.title)
+		expect(screen.getByRole("link", { name: "Read the announcement" })).toBeInTheDocument()
+		expect(screen.queryByRole("button")).not.toBeInTheDocument()
+	})
 
-		configure({ actModeApiProvider: "anthropic" }, { stage })
-		rerender(<ClineProviderStageNotice />)
-		configure({ actModeApiProvider: "cline" }, { stage })
-		rerender(<ClineProviderStageNotice />)
+	it("shows only the banner once the stage was dismissed, even after a restart", () => {
+		configure({ actModeApiProvider: "cline" }, { stage: "warning" }, [
+			{ bannerId: "cline-provider-notice-warning", dismissedAt: 1 },
+		])
+		render(<ClineProviderStageNotice />)
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+		expect(screen.getByRole("status")).toHaveClass("bg-editor-warning-foreground/10")
+	})
+
+	it("shows the popup again when the stage moves from warning to removed", () => {
+		const dismissed = [{ bannerId: "cline-provider-notice-warning", dismissedAt: 1 }]
+		configure({ actModeApiProvider: "cline" }, { stage: "removed" }, dismissed)
+		render(<ClineProviderStageNotice />)
+		expect(screen.getByRole("dialog")).toHaveAccessibleName(clineProviderStageNotice({ stage: "removed" }, "tasks")!.title)
+	})
+
+	it("shows no banner to users who moved to another provider", () => {
+		configure({ actModeApiProvider: "anthropic" }, { stage: "warning" }, [
+			{ bannerId: "cline-provider-notice-warning", dismissedAt: 1 },
+		])
+		const { container } = render(<ClineProviderStageNotice />)
+		expect(container).toBeEmptyDOMElement()
 	})
 })

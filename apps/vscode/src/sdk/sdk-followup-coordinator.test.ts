@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { StateManager } from "@/core/storage/StateManager"
+import { CLINE_PROVIDER_REMOVED_MESSAGE } from "@/shared/cline-provider-stage"
 import { ClineProviderRemovedError } from "./cline-provider-gate"
 import { SdkFollowupCoordinator, type SdkFollowupCoordinatorOptions } from "./sdk-followup-coordinator"
 
@@ -591,7 +592,7 @@ describe("SdkFollowupCoordinator", () => {
 
 		expect(options.emitClineAuthError).not.toHaveBeenCalled()
 		expect(options.messages.emitSessionEvents).toHaveBeenCalledWith(
-			[expect.objectContaining({ text: expect.stringContaining("Cline provider has been retired") })],
+			[expect.objectContaining({ text: CLINE_PROVIDER_REMOVED_MESSAGE })],
 			expect.anything(),
 		)
 	})

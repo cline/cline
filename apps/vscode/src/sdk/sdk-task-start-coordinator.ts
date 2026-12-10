@@ -8,7 +8,7 @@ import type { Mode } from "@shared/storage/types"
 import type { StateManager } from "@/core/storage/StateManager"
 import { Logger } from "@/shared/services/Logger"
 import { isDirectory } from "@/utils/fs"
-import { ClineProviderRemovedError, isClineProviderRemoved } from "./cline-provider-gate"
+import { ClineProviderRemovedError, isClineProviderRemoved, taskErrorText } from "./cline-provider-gate"
 import { PROVIDER_FAILURE_ERROR_TYPE, PROVIDER_FAILURE_PHASE, type ProviderFailureTelemetry } from "./provider-failure-telemetry"
 import type { SdkMessageCoordinator } from "./sdk-message-coordinator"
 import type { SdkSessionConfigBuilder } from "./sdk-session-config-builder"
@@ -281,7 +281,7 @@ export class SdkTaskStartCoordinator {
 					ts,
 					type: "say",
 					say: "error",
-					text: `Failed to start task: ${error instanceof Error ? error.message : String(error)}`,
+					text: taskErrorText("Failed to start task", error),
 					partial: false,
 				},
 			],
@@ -310,7 +310,7 @@ export class SdkTaskStartCoordinator {
 					ts: Date.now(),
 					type: "say",
 					say: "error",
-					text: `Failed to resume task: ${reinitErrorMsg}`,
+					text: taskErrorText("Failed to resume task", error),
 					partial: false,
 				},
 			],

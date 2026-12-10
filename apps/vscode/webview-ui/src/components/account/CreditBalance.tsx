@@ -1,3 +1,4 @@
+import { CLINE_CREDIT_PURCHASES_ENDED } from "@shared/cline-provider-stage"
 import { VSCodeButton } from "@vscode/webview-ui-toolkit/react"
 import { useClineProviderCapabilities } from "@/hooks/useClineProviderCapabilities"
 import VSCodeButtonLink from "../common/VSCodeButtonLink"
@@ -30,12 +31,14 @@ export const CreditBalance = ({ balance, fetchCreditBalance, creditUrl, lastFetc
 				</VSCodeButton>
 			</div>
 
-			{canPurchase && (
+			{canPurchase ? (
 				<div className="w-full">
 					<VSCodeButtonLink className="w-full" href={creditUrl.href}>
 						Add Credits
 					</VSCodeButtonLink>
 				</div>
+			) : (
+				<p className="m-0 text-sm text-description">{CLINE_CREDIT_PURCHASES_ENDED}</p>
 			)}
 		</div>
 	)

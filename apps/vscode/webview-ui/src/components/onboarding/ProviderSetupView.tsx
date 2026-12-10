@@ -20,6 +20,8 @@ const ProviderSetupView = () => {
 	const [currentMode, setCurrentMode] = useState<Mode>(mode)
 	const [isSubmitting, setIsSubmitting] = useState(false)
 	const [submitError, setSubmitError] = useState<string>()
+	// Errors wait for the first Continue, so a fresh install does not open on one.
+	const [showErrors, setShowErrors] = useState(false)
 
 	const validationError = (["plan", "act"] as const)
 		.map((checkedMode) => {
@@ -42,6 +44,7 @@ const ProviderSetupView = () => {
 	}, [])
 
 	const handleSubmit = async () => {
+		setShowErrors(true)
 		if (validationError || isSubmitting) {
 			return
 		}
@@ -71,7 +74,10 @@ const ProviderSetupView = () => {
 		<div className="fixed inset-0 overflow-auto px-5 py-8">
 			<div className="mx-auto flex w-full max-w-lg flex-col gap-4">
 				<ClineLogoWhite className="size-16 self-center shrink-0" />
-				<h2 className="text-lg font-semibold text-center">Configure your provider</h2>
+				<div className="text-center">
+					<h2 className="m-0 text-lg font-semibold">Welcome to Cline</h2>
+					<p className="m-0 mt-1 text-description">Connect a model provider to get started.</p>
+				</div>
 				{planActSeparateModelsSetting && (
 					<div className="flex">
 						{(["plan", "act"] as const).map((tabMode) => (
@@ -81,17 +87,29 @@ const ProviderSetupView = () => {
 						))}
 					</div>
 				)}
-				<ApiOptions apiErrorMessage={validationError} currentMode={currentMode} isOnboarding showModelOptions />
+				<ApiOptions
+					apiErrorMessage={showErrors ? validationError : undefined}
+					currentMode={currentMode}
+					isOnboarding
+					showModelOptions
+				/>
 				{submitError && <p role="alert">{submitError}</p>}
-				<Button disabled={!!validationError || isSubmitting} onClick={handleSubmit}>
+				<Button disabled={isSubmitting} onClick={handleSubmit}>
 					{isSubmitting ? "Saving..." : "Continue"}
 				</Button>
 				{/* Existing accounts still work until removal; the host closes onboarding on sign-in. */}
 				{canUseClineProvider && (
 					<>
-						<Button disabled={isLoginLoading} onClick={handleSignIn} variant="secondary">
-							Sign in to Cline
-						</Button>
+						<p className="m-0 text-center text-sm text-description">
+							Already have a Cline account?{" "}
+							<button
+								className="cursor-pointer border-0 bg-transparent p-0 text-link hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+								disabled={isLoginLoading}
+								onClick={handleSignIn}
+								type="button">
+								Sign in
+							</button>
+						</p>
 						<ClineAuthStatus message={authStatusMessage} />
 					</>
 				)}

@@ -1,4 +1,14 @@
-export { type ClineProviderStage, clineProviderCapabilities, resolveClineProviderStage } from "@cline/shared/browser"
+import { clineProviderStageTitle } from "@cline/shared/browser"
 
-export const CLINE_PROVIDER_REMOVED_MESSAGE =
-	"Cline provider has been retired. Configure another provider in Settings → API Configuration before starting or resuming a task. Your saved settings and conversations have not been changed."
+export {
+	CLINE_CREDIT_PURCHASES_ENDED,
+	CLINE_PASS_CLOSED,
+	type ClineProviderStage,
+	clineProviderCapabilities,
+	clineProviderStageNotice,
+	clineProviderStageTitle,
+	resolveClineProviderStage,
+} from "@cline/shared/browser"
+
+/** The chat row for a task blocked after removal. The webview matches this text to add "Open settings". */
+export const CLINE_PROVIDER_REMOVED_MESSAGE = `${clineProviderStageTitle("removed")}. Choose another provider to continue. Your task is saved.`

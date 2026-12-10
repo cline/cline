@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { featureFlagsService } from "@/services/feature-flags"
+import { CLINE_PROVIDER_REMOVED_MESSAGE } from "@/shared/cline-provider-stage"
 import { ClineProviderRemovedError } from "./cline-provider-gate"
 import { isAbortError, SdkSessionLifecycle } from "./sdk-session-lifecycle"
 
@@ -37,7 +38,7 @@ describe("SdkSessionLifecycle", () => {
 		const lifecycle = makeLifecycle()
 
 		await expect(lifecycle.startNewSession({ config: { providerId, modelId: "model" } } as StartInput)).rejects.toThrow(
-			"Cline provider has been retired",
+			CLINE_PROVIDER_REMOVED_MESSAGE,
 		)
 		expect(mockCreateSessionHost).not.toHaveBeenCalled()
 	})

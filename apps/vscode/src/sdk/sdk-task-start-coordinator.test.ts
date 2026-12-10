@@ -2,6 +2,7 @@ import type { HistoryItem } from "@shared/HistoryItem"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { StateManager } from "@/core/storage/StateManager"
 import { featureFlagsService } from "@/services/feature-flags"
+import { CLINE_PROVIDER_REMOVED_MESSAGE } from "@/shared/cline-provider-stage"
 import { isDirectory } from "@/utils/fs"
 import { ClineProviderRemovedError } from "./cline-provider-gate"
 import { PROVIDER_FAILURE_ERROR_TYPE, PROVIDER_FAILURE_PHASE } from "./provider-failure-telemetry"
@@ -174,7 +175,7 @@ describe("SdkTaskStartCoordinator", () => {
 		const emitted = options.messages.appendAndEmit.mock.calls.map(([messages]) => messages[0])
 		expect(emitted).toEqual([
 			expect.objectContaining({ say: "task", text: "new work" }),
-			expect.objectContaining({ say: "error", text: expect.stringContaining("Cline provider has been retired") }),
+			expect.objectContaining({ say: "error", text: CLINE_PROVIDER_REMOVED_MESSAGE }),
 		])
 		expect(emitted[1].ts).toBeGreaterThan(emitted[0].ts)
 	})
@@ -209,7 +210,7 @@ describe("SdkTaskStartCoordinator", () => {
 				expect.objectContaining({
 					type: "say",
 					say: "error",
-					text: expect.stringContaining("No model configured for provider openai"),
+					text: "Failed to start task: No model configured for provider openai",
 				}),
 			],
 			{ type: "status", payload: { sessionId: state.task?.taskId, status: "error" } },
@@ -304,7 +305,7 @@ describe("SdkTaskStartCoordinator", () => {
 
 		expect(options.emitClineAuthError).not.toHaveBeenCalled()
 		expect(options.messages.emitSessionEvents).toHaveBeenCalledWith(
-			[expect.objectContaining({ text: expect.stringContaining("Cline provider has been retired") })],
+			[expect.objectContaining({ text: CLINE_PROVIDER_REMOVED_MESSAGE })],
 			expect.anything(),
 		)
 	})

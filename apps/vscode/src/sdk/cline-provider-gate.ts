@@ -17,6 +17,14 @@ export function isClineProviderRemoved(providerId: string | undefined): boolean 
 	)
 }
 
+/** Chat text for a task that failed to start or resume. The removal notice is guidance, so it gets no prefix. */
+export function taskErrorText(prefix: string, error: unknown): string {
+	if (error instanceof ClineProviderRemovedError) {
+		return error.message
+	}
+	return `${prefix}: ${error instanceof Error ? error.message : String(error)}`
+}
+
 export function assertClineProviderAvailable(providerId: string | undefined): void {
 	if (isClineProviderRemoved(providerId)) {
 		throw new ClineProviderRemovedError()

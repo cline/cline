@@ -70,6 +70,10 @@ export default defineConfig({
 				replacement: path.resolve(__dirname, "node_modules/@cline/shared/dist/index.browser.js"),
 			},
 			{ find: "@cline/shared/db", replacement: path.resolve(__dirname, "node_modules/@cline/shared/dist/db/index.js") },
+			{
+				find: "@cline/shared/browser",
+				replacement: path.resolve(__dirname, "node_modules/@cline/shared/dist/index.browser.js"),
+			},
 			{ find: "@cline/shared", replacement: path.resolve(__dirname, "node_modules/@cline/shared/dist/index.js") },
 			{ find: "vscode", replacement: path.resolve(__dirname, "src/test/vscode-vitest-stub.ts") },
 			{ find: "@", replacement: path.resolve(__dirname, "src") },

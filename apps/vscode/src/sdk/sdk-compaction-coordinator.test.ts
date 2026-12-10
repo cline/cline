@@ -2,6 +2,7 @@ import { createContextCompactionPrepareTurn } from "@cline/core"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { StateManager } from "@/core/storage/StateManager"
 import { featureFlagsService } from "@/services/feature-flags"
+import { CLINE_PROVIDER_REMOVED_MESSAGE } from "@/shared/cline-provider-stage"
 import { SdkCompactionCoordinator, type SdkCompactionCoordinatorOptions } from "./sdk-compaction-coordinator"
 
 vi.mock("@cline/core", () => ({
@@ -269,7 +270,7 @@ describe("SdkCompactionCoordinator", () => {
 
 		expect(resumedHost.start).not.toHaveBeenCalled()
 		expect(options.messages.appendAndEmit).toHaveBeenCalledWith(
-			[expect.objectContaining({ text: expect.stringContaining("Cline provider has been retired") })],
+			[expect.objectContaining({ text: CLINE_PROVIDER_REMOVED_MESSAGE })],
 			expect.anything(),
 		)
 	})
