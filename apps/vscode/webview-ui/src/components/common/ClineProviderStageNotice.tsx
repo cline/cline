@@ -54,6 +54,8 @@ const ClineProviderStageNotice = () => {
 		)
 	}
 
+	// The built-in warning names the announcement URL in its text.
+	const linkAt = notice.message.indexOf(notice.announcementUrl)
 	const dismiss = () => {
 		markBannerDismissedForSession(dismissalId)
 		setDismissedVersion((version) => version + 1)
@@ -67,9 +69,21 @@ const ClineProviderStageNotice = () => {
 					<Icon className={cn("mt-0.5 size-4 shrink-0", tone)} />
 					<DialogTitle className={cn("leading-snug", tone)}>{notice.title}</DialogTitle>
 				</div>
-				<DialogDescription className="whitespace-pre-line">{notice.message}</DialogDescription>
+				<DialogDescription className="whitespace-pre-line">
+					{linkAt < 0 ? (
+						notice.message
+					) : (
+						<>
+							{notice.message.slice(0, linkAt)}
+							<a href={notice.announcementUrl} rel="noreferrer" target="_blank">
+								{notice.announcementUrl}
+							</a>
+							{notice.message.slice(linkAt + notice.announcementUrl.length)}
+						</>
+					)}
+				</DialogDescription>
 				<div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-					{announcementLink}
+					{linkAt < 0 && announcementLink}
 					<a href={notice.refundsUrl} rel="noreferrer" target="_blank">
 						Refunds and billing
 					</a>

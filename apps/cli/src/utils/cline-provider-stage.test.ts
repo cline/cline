@@ -50,7 +50,7 @@ describe("getClineProviderStageNotice", () => {
 			id: "cline-cli-cline-provider-warning",
 			title: `Cline credits and ClinePass end on ${CLINE_PROVIDER_END_DATE}`,
 			body: expect.stringContaining(
-				"Your tasks and settings are not affected.",
+				`here: ${CLINE_PROVIDER_ANNOUNCEMENT_URL}\n\nYou can keep using your Cline account until ${CLINE_PROVIDER_END_DATE}.`,
 			),
 			url: CLINE_PROVIDER_ANNOUNCEMENT_URL,
 			openLabel: "Read the announcement",

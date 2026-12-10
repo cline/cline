@@ -81,8 +81,11 @@ export function MigrationNoticeContent(
 	}, dialogId);
 
 	if (stage) {
+		const url = notice.url;
+		// The built-in warning names the announcement URL in its text.
+		const inline = !!url && notice.body.includes(url);
 		const links = [
-			[notice.openLabel, notice.url],
+			[notice.openLabel, inline ? undefined : url],
 			["Refunds and billing", notice.refundsUrl],
 		] as const;
 		return (
@@ -93,7 +96,19 @@ export function MigrationNoticeContent(
 						{notice.title}
 					</strong>
 				</text>
-				<text selectable>{notice.body}</text>
+				<box flexDirection="column">
+					{notice.body.split("\n").map((line, i) => {
+						const at = url ? line.indexOf(url) : -1;
+						return (
+							// biome-ignore lint/suspicious/noArrayIndexKey: lines are static and may repeat (blank lines)
+							<text key={i} selectable>
+								{at < 0 ? line : line.slice(0, at)}
+								{at >= 0 && url && <a href={url}>{url}</a>}
+								{at >= 0 && url ? line.slice(at + url.length) : ""}
+							</text>
+						);
+					})}
+				</box>
 				<box flexDirection="column">
 					{links.map(
 						([label, url]) =>

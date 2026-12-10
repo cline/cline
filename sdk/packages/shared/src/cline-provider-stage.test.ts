@@ -112,7 +112,13 @@ describe("clineProviderStageNotice", () => {
 			announcementUrl: CLINE_PROVIDER_ANNOUNCEMENT_URL,
 			refundsUrl: CLINE_PROVIDER_REFUNDS_URL,
 		});
-		expect(warning?.message).toContain("Your tasks and settings");
+		expect(warning?.message).toContain(
+			`read full announcement and timeline here: ${CLINE_PROVIDER_ANNOUNCEMENT_URL}\n\n`,
+		);
+		expect(warning?.message).toContain("Your local tasks will stay available.");
+		expect(
+			clineProviderStageNotice({ stage: "warning" }, "conversations")?.message,
+		).toContain("Your local conversations and projects will stay available.");
 		const removed = clineProviderStageNotice(
 			{ stage: "removed" },
 			"conversations",

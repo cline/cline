@@ -96,8 +96,12 @@ describe("ClineProviderStageNotice", () => {
 		state.stage = { stage: "warning" };
 		await render();
 		expect(dialog()?.textContent).toContain(clineProviderStageTitle("warning"));
-		expect(dialog()?.textContent).toContain("Your conversations and settings");
-		await act(async () => link("Read the announcement")?.click());
+		expect(dialog()?.textContent).toContain(
+			"Your local conversations and projects will stay available.",
+		);
+		// The warning text links the announcement inline, so no separate link.
+		expect(link("Read the announcement")).toBeFalsy();
+		await act(async () => link(CLINE_PROVIDER_ANNOUNCEMENT_URL)?.click());
 		await act(async () => link("Refunds and billing")?.click());
 		expect(openExternalUrl.mock.calls).toEqual([
 			[CLINE_PROVIDER_ANNOUNCEMENT_URL],

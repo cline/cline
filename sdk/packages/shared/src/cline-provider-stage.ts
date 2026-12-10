@@ -109,17 +109,19 @@ export function clineProviderStageNotice(
 ): ClineProviderStageNotice | undefined {
 	if (!state || !clineProviderCapabilities(state).showNotice) return undefined;
 	const stage: NoticeStage = state.stage === "removed" ? "removed" : "warning";
-	const unchanged = `Your ${work} and settings are not affected. Thank you for building with us.`;
+	const announcementUrl =
+		state.announcement?.supportUrl ?? CLINE_PROVIDER_ANNOUNCEMENT_URL;
+	const local = work === "conversations" ? "conversations and projects" : work;
 	return {
 		stage,
 		title: state.announcement?.title ?? clineProviderStageTitle(stage),
+		// The warning names the announcement URL inline; apps render it as a link.
 		message:
 			state.announcement?.message ??
 			(stage === "removed"
-				? `Choose another provider or a local model to continue. ${unchanged}`
-				: `They keep working until then. After that, Cline works with any other provider or a local model. ${unchanged}`),
-		announcementUrl:
-			state.announcement?.supportUrl ?? CLINE_PROVIDER_ANNOUNCEMENT_URL,
+				? `Choose another provider or a local model to continue. Your ${work} and settings are not affected. Thank you for building with us.`
+				: `Thank you for supporting Cline over the years. The Cline team is onto a new journey; read full announcement and timeline here: ${announcementUrl}\n\nYou can keep using your Cline account until ${CLINE_PROVIDER_END_DATE}. To continue afterward, choose another provider. Your local ${local} will stay available.`),
+		announcementUrl,
 		refundsUrl: CLINE_PROVIDER_REFUNDS_URL,
 	};
 }

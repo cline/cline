@@ -62,9 +62,14 @@ describe("ClineProviderStageNotice", () => {
 		render(<ClineProviderStageNotice />)
 		const notice = clineProviderStageNotice({ stage }, "tasks")!
 		expect(screen.getByRole("dialog")).toHaveAccessibleName(notice.title)
-		expect(screen.getByText(notice.message)).toBeInTheDocument()
-		expect(notice.message).toContain("Your tasks and settings")
-		expect(screen.getByRole("link", { name: "Read the announcement" })).toHaveAttribute("href", notice.announcementUrl)
+		const warning = stage === "warning"
+		expect(screen.getByRole("dialog")).toHaveTextContent(
+			warning ? "Your local tasks will stay available." : "Your tasks and settings are not affected.",
+		)
+		// The warning text links the announcement inline; removed keeps the separate link.
+		const announcement = warning ? notice.announcementUrl : "Read the announcement"
+		expect(screen.getByRole("link", { name: announcement })).toHaveAttribute("href", notice.announcementUrl)
+		expect(screen.queryAllByRole("link", { name: "Read the announcement" })).toHaveLength(warning ? 0 : 1)
 		expect(screen.getByRole("link", { name: "Refunds and billing" })).toHaveAttribute("href", notice.refundsUrl)
 	})
 

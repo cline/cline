@@ -107,6 +107,8 @@ export function ClineProviderStageNotice({
 		}
 		setDismissedStage(notice.stage);
 	};
+	// The built-in warning names the announcement URL in its text.
+	const linkAt = notice.message.indexOf(notice.announcementUrl);
 	return (
 		<Dialog open onOpenChange={(open) => !open && dismiss()}>
 			<DialogContent>
@@ -126,12 +128,24 @@ export function ClineProviderStageNotice({
 					{notice.title}
 				</DialogTitle>
 				<DialogDescription className="whitespace-pre-line">
-					{notice.message}
+					{linkAt < 0 ? (
+						notice.message
+					) : (
+						<>
+							{notice.message.slice(0, linkAt)}
+							<NoticeLink href={notice.announcementUrl}>
+								{notice.announcementUrl}
+							</NoticeLink>
+							{notice.message.slice(linkAt + notice.announcementUrl.length)}
+						</>
+					)}
 				</DialogDescription>
 				<div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-foreground">
-					<NoticeLink href={notice.announcementUrl}>
-						Read the announcement
-					</NoticeLink>
+					{linkAt < 0 && (
+						<NoticeLink href={notice.announcementUrl}>
+							Read the announcement
+						</NoticeLink>
+					)}
 					<NoticeLink href={notice.refundsUrl}>Refunds and billing</NoticeLink>
 				</div>
 				<div className="flex justify-end gap-2">
