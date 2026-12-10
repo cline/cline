@@ -190,12 +190,14 @@ describe("fetchOpenAiCompatibleModelIds", () => {
 			headers: { "X-Gateway": "custom" },
 		});
 
+		const cancelRedirectBody = vi.fn();
 		const mockFetch = vi
 			.fn()
 			.mockResolvedValueOnce({
 				ok: false,
 				status: 302,
 				headers: new Headers({ location: "/v1/models-v2" }),
+				body: { cancel: cancelRedirectBody },
 			})
 			.mockResolvedValueOnce({
 				ok: true,
@@ -212,6 +214,9 @@ describe("fetchOpenAiCompatibleModelIds", () => {
 
 		expect(result).toEqual(["redirected-model"]);
 		expect(mockFetch).toHaveBeenCalledTimes(2);
+		// The redirect response body is discarded, so it must be cancelled to
+		// free the connection before the next hop.
+		expect(cancelRedirectBody).toHaveBeenCalledTimes(1);
 		expect(mockFetch).toHaveBeenNthCalledWith(
 			1,
 			"https://api.example.com/v1/models",
@@ -237,12 +242,14 @@ describe("fetchOpenAiCompatibleModelIds", () => {
 			headers: { "X-Gateway": "custom" },
 		});
 
+		const cancelCrossOriginBody = vi.fn();
 		const mockFetch = vi.fn().mockResolvedValue({
 			ok: false,
 			status: 307,
 			headers: new Headers({
 				location: "https://attacker.example.net/v1/models",
 			}),
+			body: { cancel: cancelCrossOriginBody },
 		});
 		vi.stubGlobal("fetch", mockFetch);
 
@@ -252,11 +259,46 @@ describe("fetchOpenAiCompatibleModelIds", () => {
 		const result = await fetchOpenAiCompatibleModelIds("custom-provider");
 
 		expect(result).toEqual([]);
+		// The redirect response body is discarded, so it must be cancelled.
+		expect(cancelCrossOriginBody).toHaveBeenCalledTimes(1);
 		// Only the configured origin is contacted; the stored auth headers never
 		// reach the redirect target.
 		expect(mockFetch).toHaveBeenCalledTimes(1);
 		expect(mockFetch.mock.calls[0]?.[0]).toBe(
 			"https://api.example.com/v1/models",
 		);
+	});
+
+	it("cancels redirect bodies and stops after the maximum redirect hops", async () => {
+		getProviderConfigMock.mockReturnValue({
+			baseUrl: "https://api.example.com/v1",
+			apiKey: "test-key",
+		});
+
+		const cancelSpies: Array<ReturnType<typeof vi.fn>> = [];
+		const mockFetch = vi.fn().mockImplementation(async () => {
+			const cancel = vi.fn();
+			cancelSpies.push(cancel);
+			return {
+				ok: false,
+				status: 302,
+				headers: new Headers({ location: "/v1/models-loop" }),
+				body: { cancel },
+			};
+		});
+		vi.stubGlobal("fetch", mockFetch);
+
+		const { fetchOpenAiCompatibleModelIds } = await import(
+			"./openai-compatible-models"
+		);
+		const result = await fetchOpenAiCompatibleModelIds("custom-provider");
+
+		expect(result).toEqual([]);
+		// Initial request + MAX_REDIRECT_HOPS (3) follows, then give up.
+		expect(mockFetch).toHaveBeenCalledTimes(4);
+		expect(cancelSpies).toHaveLength(4);
+		for (const cancel of cancelSpies) {
+			expect(cancel).toHaveBeenCalledTimes(1);
+		}
 	});
 });

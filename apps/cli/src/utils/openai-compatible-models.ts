@@ -30,6 +30,11 @@ async function fetchWithinProviderOrigin(
 		const location = response.headers.get("location");
 		if (!location) return response;
 
+		// Every redirect below is discarded without reading its body. Cancel it
+		// so the underlying connection is released instead of parked behind an
+		// unconsumed stream (Node/Undici keeps it alive otherwise).
+		await response.body?.cancel();
+
 		const next = new URL(location, url);
 		if (next.origin !== allowedOrigin) return null;
 		url = next.toString();
@@ -68,7 +73,11 @@ export async function fetchOpenAiCompatibleModelIds(
 			headers,
 			AbortSignal.timeout(5_000),
 		);
-		if (!response?.ok) return [];
+		if (!response?.ok) {
+			// The error body is never read either; release it the same way.
+			await response?.body?.cancel();
+			return [];
+		}
 		const payload = (await response.json()) as { data?: unknown };
 		const list = Array.isArray(payload?.data) ? payload.data : [];
 		const ids = list
