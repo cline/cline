@@ -9,6 +9,7 @@ import type {
 	GatewayResolvedModel,
 	GatewayResolvedProviderConfig,
 } from "@cline/shared";
+import { ensureFetch } from "./http";
 
 interface ProviderRecord {
 	manifest: GatewayProviderManifest;
@@ -317,7 +318,15 @@ export class GatewayRegistry {
 					...(config?.headers ?? {}),
 				},
 				timeoutMs: config?.timeoutMs ?? record.defaults?.timeoutMs,
-				fetch: config?.fetch ?? record.defaults?.fetch ?? this.fallbackFetch,
+				// Wrap the resolved fetch here — the single boundary every
+				// provider factory is created through — so EVERY provider
+				// request opts out of Bun's runtime default fetch timeout
+				// (cline/cline#16050), not just those whose vendor wraps it
+				// itself. `ensureFetch` is idempotent, so vendors that also
+				// call it keep working unchanged.
+				fetch: ensureFetch(
+					config?.fetch ?? record.defaults?.fetch ?? this.fallbackFetch,
+				),
 				options,
 				metadata,
 			},

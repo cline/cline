@@ -15,6 +15,7 @@
 //      otherwise keep thinking, except to models known not to reason and
 //      models whose catalog advertises no off option.
 import type {
+	AgentModelEvent,
 	GatewayStreamRequest,
 	ModelInfo,
 	ModelReasoningOption,
@@ -29,23 +30,58 @@ const KIMI_K3_EFFORTS: readonly ModelReasoningOption[] = [
 ];
 
 /**
- * Stream one turn and return the request body that reached the stubbed fetch.
- * The stub answers 400: only the request is under test. Passing
- * `reasoningOptions: undefined` leaves the model out of the provider config,
- * so the gateway resolves it as an unlisted id with no catalog facts.
+ * `RequestInit` extended with Bun's runtime-timeout escape hatch. Bun aborts
+ * any fetch that receives no bytes for its default idle window unless the
+ * request opts out via `timeout: false` (see cline/cline#16050); Node's fetch
+ * ignores the property.
  */
-async function wireBody(input: {
+type FetchInitWithRuntimeTimeout = RequestInit & {
+	timeout?: number | boolean;
+};
+
+/**
+ * Stream one turn and return the request the gateway issued to the stubbed
+ * fetch (URL, init, parsed body), any thrown stream error, and the gateway
+ * events. By default the stub answers 400: only the request is under test.
+ * Passing `reasoningOptions: undefined` leaves the model out of the provider
+ * config, so the gateway resolves it as an unlisted id with no catalog facts.
+ */
+async function wireRequest(input: {
 	providerId?: string;
 	modelId: string;
 	reasoning: GatewayStreamRequest["reasoning"];
 	reasoningOptions: readonly ModelReasoningOption[] | undefined;
 	capabilities?: ModelInfo["capabilities"];
-}): Promise<Record<string, unknown>> {
+	timeoutMs?: number;
+	hangRequest?: boolean;
+}): Promise<{
+	url: string;
+	init: FetchInitWithRuntimeTimeout;
+	body: Record<string, unknown>;
+	error: unknown;
+	events: AgentModelEvent[];
+}> {
 	const providerId = input.providerId ?? PROVIDER_ID;
 	const configuredModel = input.reasoningOptions || input.capabilities;
-	let body: Record<string, unknown> | undefined;
-	const fetchStub = (async (_input, init) => {
-		body = JSON.parse((init?.body as string) ?? "{}");
+	let url: string | undefined;
+	let init: FetchInitWithRuntimeTimeout | undefined;
+	const events: AgentModelEvent[] = [];
+	const fetchStub = (async (requestInput, requestInit) => {
+		url = String(requestInput);
+		init = (requestInit ?? {}) as FetchInitWithRuntimeTimeout;
+		if (input.hangRequest) {
+			// Hold the request open until the vendor aborts it, so a
+			// response-start timer actually fires instead of racing a stub
+			// that answers instantly.
+			await new Promise<never>((_resolve, reject) => {
+				const signal = requestInit?.signal;
+				if (signal) {
+					signal.addEventListener("abort", () => reject(signal.reason), {
+						once: true,
+					});
+				}
+			});
+		}
 		return new Response(JSON.stringify({ error: { message: "stub" } }), {
 			status: 400,
 			headers: { "content-type": "application/json" },
@@ -57,6 +93,9 @@ async function wireBody(input: {
 				providerId,
 				apiKey: "test-key",
 				fetch: fetchStub,
+				...(input.timeoutMs !== undefined
+					? { timeoutMs: input.timeoutMs }
+					: {}),
 				// A config model overrides a builtin of the same id, so these
 				// definitions decide what the gateway sees regardless of the catalog.
 				...(configuredModel
@@ -81,26 +120,48 @@ async function wireBody(input: {
 			gateway.listModels(providerId).map((model) => model.id),
 		).not.toContain(input.modelId);
 	}
-	for await (const _event of await gateway.stream({
-		providerId,
-		modelId: input.modelId,
-		reasoning: input.reasoning,
-		maxTokens: 16,
-		messages: [
-			{
-				id: "m1",
-				role: "user",
-				content: [{ type: "text", text: "hi" }],
-				createdAt: 0,
-			},
-		],
-	})) {
-		// drain
+	let error: unknown;
+	try {
+		for await (const event of await gateway.stream({
+			providerId,
+			modelId: input.modelId,
+			reasoning: input.reasoning,
+			maxTokens: 16,
+			messages: [
+				{
+					id: "m1",
+					role: "user",
+					content: [{ type: "text", text: "hi" }],
+					createdAt: 0,
+				},
+			],
+		})) {
+			events.push(event);
+		}
+	} catch (streamError) {
+		error = streamError;
 	}
-	if (!body) {
+	if (!init) {
 		throw new Error("the stubbed fetch was never called");
 	}
-	return body;
+	const body = init.body
+		? (JSON.parse(init.body as string) as Record<string, unknown>)
+		: {};
+	return { url: url ?? "", init, body, error, events };
+}
+
+/**
+ * Stream one turn and return only the request body (used by the reasoning
+ * wire-contract cases, which do not care about the fetch init).
+ */
+async function wireBody(input: {
+	providerId?: string;
+	modelId: string;
+	reasoning: GatewayStreamRequest["reasoning"];
+	reasoningOptions: readonly ModelReasoningOption[] | undefined;
+	capabilities?: ModelInfo["capabilities"];
+}): Promise<Record<string, unknown>> {
+	return (await wireRequest(input)).body;
 }
 
 describe("OpenAI-compatible reasoning effort wire contract", () => {
@@ -237,5 +298,86 @@ describe("OpenAI-compatible reasoning disable wire contract", () => {
 			reasoningOptions: KIMI_K3_EFFORTS,
 		});
 		expect(body.reasoning_effort).toBe("high");
+	});
+});
+
+describe("OpenAI-compatible request timeout wire contract", () => {
+	// cline/cline#16050: the published CLI is a Bun-compiled binary, and Bun's
+	// HTTP client aborts any request that receives no bytes for its default
+	// idle window (~5 min) with `TimeoutError: "The operation timed out."` —
+	// mid-request, regardless of cline's own `--timeout`/`requestTimeoutMs`
+	// settings, which never reach the runtime layer. Local models that spend
+	// minutes prompt-processing (or that stream slowly through buffering
+	// backends) cross that window routinely, so chat requests must opt out of
+	// the runtime default and cline must own the configured timeout instead.
+
+	it("opts chat requests out of the runtime default fetch timeout", async () => {
+		const { init } = await wireRequest({
+			// The reported surface (cline/cline#16050): LM Studio routes through
+			// this vendor; its slow local prompt processing crosses Bun's
+			// default request timeout before the first byte arrives.
+			providerId: "lmstudio",
+			modelId: "google/gemma-4-e4b",
+			reasoning: { effort: "high" },
+			reasoningOptions: undefined,
+		});
+		expect(init.timeout).toBe(false);
+	});
+
+	it("arms no response-start timer when no timeout is configured", async () => {
+		const { init } = await wireRequest({
+			modelId: "custom/local-model",
+			reasoning: { effort: "high" },
+			reasoningOptions: undefined,
+		});
+		expect(init.signal).toBeUndefined();
+	});
+
+	it("arms no response-start timer for a zero configured timeout", async () => {
+		const { init } = await wireRequest({
+			modelId: "custom/local-model",
+			reasoning: { effort: "high" },
+			reasoningOptions: undefined,
+			timeoutMs: 0,
+		});
+		expect(init.signal).toBeUndefined();
+	});
+
+	it("arms no response-start timer for an invalid configured timeout", async () => {
+		const { init } = await wireRequest({
+			modelId: "custom/local-model",
+			reasoning: { effort: "high" },
+			reasoningOptions: undefined,
+			timeoutMs: -5,
+		});
+		expect(init.signal).toBeUndefined();
+	});
+
+	it("aborts when the configured timeout elapses before the response starts", async () => {
+		const { init, events } = await wireRequest({
+			modelId: "custom/local-model",
+			reasoning: { effort: "high" },
+			reasoningOptions: undefined,
+			timeoutMs: 50,
+			hangRequest: true,
+		});
+		const signal = init.signal;
+		expect(
+			signal,
+			"a configured timeoutMs must arm an abort signal on the request",
+		).toBeDefined();
+		expect(signal?.aborted).toBe(true);
+		expect((signal?.reason as Error | undefined)?.name).toBe("TimeoutError");
+		expect((signal?.reason as Error | undefined)?.message).toContain(
+			"timed out",
+		);
+		// The gateway reports provider failures through a terminal finish
+		// event, not by throwing: the timeout must surface as a failed turn
+		// carrying the TimeoutError, never a silently ended empty stream.
+		const finish = events.find((event) => event.type === "finish");
+		expect(finish).toMatchObject({
+			reason: "error",
+			error: expect.stringContaining("timed out"),
+		});
 	});
 });
