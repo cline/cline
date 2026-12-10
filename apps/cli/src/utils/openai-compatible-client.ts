@@ -1,6 +1,6 @@
 import { Llms, ProviderSettingsManager } from "@cline/core";
 
-const CANONICAL_OPENAI_COMPATIBLE_PROVIDER = "openai-compatible";
+export const CANONICAL_OPENAI_COMPATIBLE_PROVIDER = "openai-compatible";
 
 /**
  * Check whether a provider should be treated as an OpenAI-compatible endpoint

@@ -1,4 +1,5 @@
 import type { Llms } from "@cline/core";
+import { CANONICAL_OPENAI_COMPATIBLE_PROVIDER } from "../../utils/openai-compatible-client";
 import {
 	buildModelOptions,
 	type ModelOption,
@@ -82,19 +83,29 @@ export async function resolveModelSelectorContext(
 }
 
 /**
- * Manual model-id entry is the fallback for OpenAI-compatible providers that
- * have nothing to show: `/models` returned no models AND the provider has no
- * known catalog. Catalog-backed providers keep their catalog even when
- * `/models` is empty or fails.
+ * Manual model-id entry is the fallback for OpenAI-compatible providers whose
+ * `/models` discovery returned nothing.
+ *
+ * The canonical `openai-compatible` provider keeps its historical behavior: an
+ * empty or failed discovery always drops to manual entry, even when a normal
+ * refresh has populated its built-in catalog. Custom providers keep that
+ * catalog instead, and only fall back to manual entry when the catalog is
+ * empty as well.
  */
 export function shouldUseManualModelInput(context: {
+	providerId: string;
 	providerIsOpenAiCompatible: boolean;
 	endpointModelOptions: ModelOption[];
 	catalogModelOptions: ModelOption[];
 }): boolean {
-	return (
-		context.providerIsOpenAiCompatible &&
-		context.endpointModelOptions.length === 0 &&
-		context.catalogModelOptions.length === 0
-	);
+	if (
+		!context.providerIsOpenAiCompatible ||
+		context.endpointModelOptions.length > 0
+	) {
+		return false;
+	}
+
+	if (context.providerId === CANONICAL_OPENAI_COMPATIBLE_PROVIDER) return true;
+
+	return context.catalogModelOptions.length === 0;
 }

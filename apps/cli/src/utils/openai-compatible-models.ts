@@ -1,5 +1,43 @@
 import { ProviderSettingsManager } from "@cline/core";
 
+/** Redirects we are willing to follow before giving up on discovery. */
+const MAX_REDIRECT_HOPS = 3;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+/**
+ * Fetch the `/models` response while confining redirects to the configured
+ * provider origin.
+ *
+ * The request carries the provider's stored headers, which may include custom
+ * authentication headers. Following a redirect with those headers by default
+ * would leak them to whatever origin the endpoint points at. Instead we follow
+ * redirects manually and only continue while `Location` stays on the origin of
+ * the configured baseUrl; a cross-origin redirect aborts discovery (returns
+ * null) so callers fall back to the catalog or manual model-id entry.
+ */
+async function fetchWithinProviderOrigin(
+	initialUrl: string,
+	headers: Record<string, string>,
+	signal: AbortSignal,
+): Promise<Response | null> {
+	const allowedOrigin = new URL(initialUrl).origin;
+	let url = initialUrl;
+
+	for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
+		const response = await fetch(url, { headers, redirect: "manual", signal });
+		if (!REDIRECT_STATUSES.has(response.status)) return response;
+
+		const location = response.headers.get("location");
+		if (!location) return response;
+
+		const next = new URL(location, url);
+		if (next.origin !== allowedOrigin) return null;
+		url = next.toString();
+	}
+
+	return null;
+}
+
 /**
  * Fetch model IDs from an OpenAI-compatible endpoint's /models path.
  * Uses the provider's stored baseUrl, apiKey, and headers.
@@ -25,11 +63,12 @@ export async function fetchOpenAiCompatibleModelIds(
 			headers.Authorization = `Bearer ${apiKey}`;
 		}
 
-		const response = await fetch(`${baseUrl}/models`, {
+		const response = await fetchWithinProviderOrigin(
+			`${baseUrl}/models`,
 			headers,
-			signal: AbortSignal.timeout(5_000),
-		});
-		if (!response.ok) return [];
+			AbortSignal.timeout(5_000),
+		);
+		if (!response?.ok) return [];
 		const payload = (await response.json()) as { data?: unknown };
 		const list = Array.isArray(payload?.data) ? payload.data : [];
 		const ids = list

@@ -92,7 +92,7 @@ describe("resolveModelSelectorContext", () => {
 		expect(selected?.name).toBe("Reasoning Model");
 	});
 
-	it("keeps the catalog when discovery returns nothing for a catalog-backed provider", async () => {
+	it("keeps the catalog when discovery returns nothing for a catalog-backed custom provider", async () => {
 		const context = await resolveModelSelectorContext(
 			{
 				providerId: "my-custom-gateway",
@@ -105,6 +105,7 @@ describe("resolveModelSelectorContext", () => {
 		expect(keys(context.modelOptions)).toEqual(["catalog-model"]);
 		expect(
 			shouldUseManualModelInput({
+				providerId: "my-custom-gateway",
 				providerIsOpenAiCompatible: context.providerIsOpenAiCompatible,
 				endpointModelOptions: context.endpointModelOptions,
 				catalogModelOptions: context.catalogModelOptions,
@@ -121,6 +122,7 @@ describe("resolveModelSelectorContext", () => {
 		expect(context.modelOptions).toEqual([]);
 		expect(
 			shouldUseManualModelInput({
+				providerId: "my-custom-gateway",
 				providerIsOpenAiCompatible: context.providerIsOpenAiCompatible,
 				endpointModelOptions: context.endpointModelOptions,
 				catalogModelOptions: context.catalogModelOptions,
@@ -128,15 +130,22 @@ describe("resolveModelSelectorContext", () => {
 		).toBe(true);
 	});
 
-	it("keeps manual input for the canonical openai-compatible provider without a catalog", async () => {
+	it("keeps manual input for the canonical openai-compatible provider even when its catalog is populated", async () => {
 		const context = await resolveModelSelectorContext(
-			{ providerId: "openai-compatible" },
+			{
+				providerId: "openai-compatible",
+				knownModels: { "gpt-4o": reasoningModel },
+			},
 			makeDeps({ fetchModelIds: async () => [] }),
 		);
 
 		expect(context.providerIsOpenAiCompatible).toBe(true);
+		// A normal refresh fills the built-in catalog, which must not be mistaken
+		// for a selectable list on the canonical free-form provider.
+		expect(keys(context.catalogModelOptions)).toEqual(["gpt-4o"]);
 		expect(
 			shouldUseManualModelInput({
+				providerId: "openai-compatible",
 				providerIsOpenAiCompatible: context.providerIsOpenAiCompatible,
 				endpointModelOptions: context.endpointModelOptions,
 				catalogModelOptions: context.catalogModelOptions,
@@ -161,6 +170,7 @@ describe("resolveModelSelectorContext", () => {
 		expect(keys(context.modelOptions)).toEqual(["claude-sonnet"]);
 		expect(
 			shouldUseManualModelInput({
+				providerId: "anthropic",
 				providerIsOpenAiCompatible: context.providerIsOpenAiCompatible,
 				endpointModelOptions: context.endpointModelOptions,
 				catalogModelOptions: context.catalogModelOptions,

@@ -368,6 +368,7 @@ export function useModelSelector(opts: {
 			while (pickingModel) {
 				if (
 					shouldUseManualModelInput({
+						providerId: config.providerId,
 						providerIsOpenAiCompatible,
 						endpointModelOptions,
 						catalogModelOptions,
