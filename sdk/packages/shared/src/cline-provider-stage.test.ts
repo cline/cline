@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+	CLINE_PROVIDER_ANNOUNCEMENT_URL,
+	CLINE_PROVIDER_REFUNDS_URL,
 	clineProviderCapabilities,
+	clineProviderStageNotice,
+	clineProviderStageTitle,
 	resolveClineProviderStage,
 } from "./cline-provider-stage";
 
@@ -88,6 +92,46 @@ describe("clineProviderCapabilities", () => {
 			showNotice: true,
 			canUseClineProvider: false,
 			canUseConnectors: false,
+		});
+	});
+});
+
+describe("clineProviderStageNotice", () => {
+	it.each([
+		undefined,
+		{ stage: "paused" } as const,
+	])("has no notice for %s", (state) => {
+		expect(clineProviderStageNotice(state, "tasks")).toBeUndefined();
+	});
+
+	it("uses the built-in copy and links", () => {
+		const warning = clineProviderStageNotice({ stage: "warning" }, "tasks");
+		expect(warning).toMatchObject({
+			stage: "warning",
+			title: clineProviderStageTitle("warning"),
+			announcementUrl: CLINE_PROVIDER_ANNOUNCEMENT_URL,
+			refundsUrl: CLINE_PROVIDER_REFUNDS_URL,
+		});
+		expect(warning?.message).toContain("Your tasks and settings");
+		const removed = clineProviderStageNotice(
+			{ stage: "removed" },
+			"conversations",
+		);
+		expect(removed?.title).toContain("ended on");
+		expect(removed?.message).toContain("Your conversations and settings");
+	});
+
+	it("lets the payload override the title, message and announcement link", () => {
+		expect(
+			clineProviderStageNotice(
+				resolveClineProviderStage("warning", payload),
+				"tasks",
+			),
+		).toMatchObject({
+			title: "Title",
+			message: "Message",
+			announcementUrl: "https://example.com/support",
+			refundsUrl: CLINE_PROVIDER_REFUNDS_URL,
 		});
 	});
 });

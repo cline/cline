@@ -70,3 +70,56 @@ export function clineProviderCapabilities(
 		canUseConnectors: stage !== "removed",
 	};
 }
+
+// TODO(wind-down): replace these placeholders once the timeline and the pages are final.
+/** The day Cline credits and ClinePass end, as users read it. */
+export const CLINE_PROVIDER_END_DATE = "[date]";
+export const CLINE_PROVIDER_ANNOUNCEMENT_URL = "https://cline.bot/blog";
+export const CLINE_PROVIDER_REFUNDS_URL = "https://app.cline.bot/dashboard";
+
+/** Shown where the Add / Buy Credits buttons were. */
+export const CLINE_CREDIT_PURCHASES_ENDED = "Credit purchases have ended.";
+export const CLINE_PASS_CLOSED =
+	"ClinePass is no longer accepting new subscribers.";
+
+type NoticeStage = "warning" | "removed";
+
+/** "Cline credits and ClinePass end on …" (warning) or "… ended on …" (removed). */
+export function clineProviderStageTitle(stage: NoticeStage): string {
+	return `Cline credits and ClinePass ${stage === "removed" ? "ended" : "end"} on ${CLINE_PROVIDER_END_DATE}`;
+}
+
+export interface ClineProviderStageNotice {
+	stage: NoticeStage;
+	title: string;
+	message: string;
+	announcementUrl: string;
+	refundsUrl: string;
+}
+
+/**
+ * The retirement notice for the warning and removed stages, or undefined when
+ * no notice applies. The PostHog payload overrides the title, the message and
+ * the announcement link (`supportUrl`). `work` is the app's word for a user's
+ * history.
+ */
+export function clineProviderStageNotice(
+	state: ClineProviderStage | undefined,
+	work: "tasks" | "conversations",
+): ClineProviderStageNotice | undefined {
+	if (!state || !clineProviderCapabilities(state).showNotice) return undefined;
+	const stage: NoticeStage = state.stage === "removed" ? "removed" : "warning";
+	const unchanged = `Your ${work} and settings are not affected. Thank you for building with us.`;
+	return {
+		stage,
+		title: state.announcement?.title ?? clineProviderStageTitle(stage),
+		message:
+			state.announcement?.message ??
+			(stage === "removed"
+				? `Choose another provider or a local model to continue. ${unchanged}`
+				: `They keep working until then. After that, Cline works with any other provider or a local model. ${unchanged}`),
+		announcementUrl:
+			state.announcement?.supportUrl ?? CLINE_PROVIDER_ANNOUNCEMENT_URL,
+		refundsUrl: CLINE_PROVIDER_REFUNDS_URL,
+	};
+}
