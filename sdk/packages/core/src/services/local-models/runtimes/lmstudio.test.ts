@@ -1,6 +1,22 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { isNestedDir } from "./lmstudio";
+import { describeLmsFailure, isNestedDir } from "./lmstudio";
+
+describe("describeLmsFailure", () => {
+	it("keeps the reason lms gives and drops the rest of its output", () => {
+		expect(
+			describeLmsFailure({
+				stderr:
+					"Starting local model service...\nError: No running LM Studio or Bionic app, and no valid installation was found.\nError: Failed to connect to a local app.\n",
+			}),
+		).toBe(
+			"LM Studio couldn't start: No running LM Studio or Bionic app, and no valid installation was found. Open LM Studio yourself, then try again.",
+		);
+		expect(describeLmsFailure(new Error("spawn EACCES"))).toBe(
+			"LM Studio couldn't start. Open LM Studio yourself, then try again.",
+		);
+	});
+});
 
 describe("isNestedDir", () => {
 	const models = path.join(path.sep, "home", "me", ".lmstudio", "models");

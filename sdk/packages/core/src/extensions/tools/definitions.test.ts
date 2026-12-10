@@ -62,22 +62,24 @@ describe("default skills tool", () => {
 		expect(toolsWithExecutor.map((tool) => tool.name)).toContain("skills");
 	});
 
-	it("includes configured skill names in description", () => {
+	it("lists enabled skill names and descriptions", () => {
 		const executor = createMockSkillsExecutor(
 			async () => "ok",
 			[
 				{ id: "commit", name: "commit", disabled: false },
 				{
-					id: "review-pr",
+					id: "git:review-pr",
 					name: "review-pr",
-					description: "Review a PR",
+					description: "  Review a PR\n  and summarize findings.  ",
 					disabled: false,
 				},
 				{ id: "disabled-skill", name: "disabled-skill", disabled: true },
 			],
 		);
 		const tool = createSkillsTool(executor);
-		expect(tool.description).toContain("Available skills: commit, review-pr.");
+		expect(tool.description).toContain(
+			"Available skills:\n- commit\n- git:review-pr: Review a PR and summarize findings.",
+		);
 		expect(tool.description).not.toContain("disabled-skill");
 	});
 

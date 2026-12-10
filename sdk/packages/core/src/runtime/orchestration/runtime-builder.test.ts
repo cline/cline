@@ -1380,6 +1380,7 @@ Review skill.`,
 			},
 		);
 		expect(known).toContain("<command-name>commit</command-name>");
+		expect(known).toContain(`<skill-root>${commitDir}</skill-root>`);
 
 		const blocked = await skillsTool.execute(
 			{ skill: "review" },

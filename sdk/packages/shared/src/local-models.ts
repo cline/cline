@@ -3,16 +3,23 @@ export type LocalRuntime = "ollama" | "lmstudio";
 
 export const LOCAL_RUNTIMES: Record<
 	LocalRuntime,
-	{ name: string; defaultBaseUrl: string; canCancelDownloads: boolean }
+	{
+		name: string;
+		defaultBaseUrl: string;
+		downloadUrl: string;
+		canCancelDownloads: boolean;
+	}
 > = {
 	ollama: {
 		name: "Ollama",
 		defaultBaseUrl: "http://localhost:11434",
+		downloadUrl: "https://ollama.com/download",
 		canCancelDownloads: true,
 	},
 	lmstudio: {
 		name: "LM Studio",
 		defaultBaseUrl: "http://localhost:1234",
+		downloadUrl: "https://lmstudio.ai/download",
 		// LM Studio's REST API has no way to stop a download job.
 		canCancelDownloads: false,
 	},
@@ -51,6 +58,19 @@ export const LOCAL_MODEL_CATALOG: LocalModelCatalogEntry[] = [
 		memoryGb: 23,
 		contextWindow: 65536,
 		tags: ["Best overall", "Vision"],
+	},
+	{
+		ids: {
+			ollama: "inkling-2-mini",
+			lmstudio: "thinkingmachines/inkling-2-mini",
+		},
+		name: "Inkling 2 Mini",
+		description:
+			"Thinking Machines' open-weights model for coding agents and tool use. 26B parameters with 5.4B active per token.",
+		sizeGb: 19,
+		memoryGb: 24,
+		contextWindow: 65536,
+		tags: ["New", "Vision"],
 	},
 	{
 		ids: { ollama: "laguna-xs-2.1", lmstudio: "poolside/laguna-xs-2.1" },
@@ -290,6 +310,25 @@ export function getLocalMemoryBudget(hardware: LocalHardware): {
 	return { gpuGb, totalGb: gpuGb + hardware.totalMemoryGb * 0.7 };
 }
 
+export function describeLocalHardware(hardware: LocalHardwareInfo): string {
+	const memory = `${Math.round(hardware.totalMemoryGb)} GB`;
+	const cpu = `${hardware.cpuModel} · ${hardware.cpuCores} cores`;
+	if (hardware.unifiedMemory) {
+		return `${cpu} · ${memory} unified memory`;
+	}
+	const gpus = hardware.gpus
+		.map((gpu) => `${gpu.name} (${Math.round(gpu.memoryGb)} GB)`)
+		.join(", ");
+	return [cpu, `${memory} RAM`, gpus].filter(Boolean).join(" · ");
+}
+
+export function describeMemoryBudget(hardware: LocalHardwareInfo): string {
+	const { gpuGb } = getLocalMemoryBudget(hardware);
+	return gpuGb > 0
+		? `Models up to ~${Math.floor(gpuGb)} GB run fully on the GPU`
+		: "No supported GPU found, so models run on the CPU and respond slowly";
+}
+
 export function evaluateLocalModelFit(
 	memoryGb: number,
 	hardware: LocalHardware,
@@ -315,6 +354,188 @@ export function getRecommendedLocalModel(
 		(entry) => evaluateLocalModelFit(entry.memoryGb, hardware) === "slow",
 	);
 	return slow.find((entry) => entry.tags.includes("Fast")) ?? slow[0];
+}
+
+export interface LocalModelRow {
+	/** The name the runtime knows the model by. */
+	model: string;
+	section: "downloaded" | "recommended";
+	size: string;
+	quantization: string;
+	/** The context window Cline runs the model at. */
+	contextWindow: number;
+	/** The longest context the model supports, or 0 if unknown. */
+	maxContextWindow: number;
+	/** Unknown when the runtime doesn't report capabilities. */
+	tools?: boolean;
+	/** Only known for models in the catalog. */
+	fit?: LocalModelFit;
+	/** The catalog's first pick for this machine. */
+	recommended: boolean;
+	installed: boolean;
+	loaded: boolean;
+	inUse: boolean;
+	deletable: boolean;
+	downloadBytes: number;
+}
+
+/**
+ * Downloaded models, largest first, then the catalog models that aren't
+ * downloaded yet. `inUse` is the provider and model Cline last ran with.
+ */
+export function buildLocalModelRows(
+	status: LocalModelsStatus,
+	inUse?: { provider: string; model?: string },
+): LocalModelRow[] {
+	const runtime = status.runtime;
+	const normalize = (name: string) => normalizeLocalModelName(runtime, name);
+	const catalog = new Map(
+		LOCAL_MODEL_CATALOG.map((entry) => [normalize(entry.ids[runtime]), entry]),
+	);
+	const running = new Map(
+		status.running.map((model) => [normalize(model.name), model.contextLength]),
+	);
+	const activeModel =
+		inUse?.provider === runtime && inUse.model
+			? normalize(inUse.model)
+			: undefined;
+	const recommended = getRecommendedLocalModel(status.hardware);
+
+	const downloaded = [...status.installed]
+		.sort((a, b) => b.sizeBytes - a.sizeBytes)
+		.map((installed): LocalModelRow => {
+			const model = normalize(installed.name);
+			const entry = catalog.get(model);
+			// The model in use keeps the window saved for it. LM Studio saves none
+			// with the provider, so there the window it is loaded with stands in.
+			const preferred =
+				(model === activeModel &&
+					(status.contextWindow || running.get(model))) ||
+				(entry?.contextWindow ?? DEFAULT_LOCAL_CONTEXT_WINDOW);
+			return {
+				model,
+				section: "downloaded",
+				size: formatGb(installed.sizeBytes),
+				quantization: installed.quantization,
+				// Runtimes won't load past the model's own limit.
+				contextWindow: installed.contextLength
+					? Math.min(preferred, installed.contextLength)
+					: preferred,
+				maxContextWindow: installed.contextLength,
+				tools:
+					installed.capabilities.length > 0
+						? installed.capabilities.includes("tools")
+						: undefined,
+				fit: entry
+					? evaluateLocalModelFit(entry.memoryGb, status.hardware)
+					: undefined,
+				recommended: !!entry && entry === recommended,
+				installed: true,
+				loaded: running.has(model),
+				inUse: model === activeModel,
+				deletable: installed.deletable,
+				downloadBytes: installed.sizeBytes,
+			};
+		});
+
+	const installedNames = new Set(downloaded.map((row) => row.model));
+	const notDownloaded = [...catalog.entries()]
+		.filter(([model]) => !installedNames.has(model))
+		.map(
+			([model, entry]): LocalModelRow => ({
+				model,
+				section: "recommended",
+				size: `${entry.sizeGb} GB`,
+				quantization: "",
+				contextWindow: entry.contextWindow,
+				maxContextWindow: 0,
+				tools: true,
+				fit: evaluateLocalModelFit(entry.memoryGb, status.hardware),
+				recommended: entry === recommended,
+				installed: false,
+				loaded: false,
+				inUse: false,
+				deletable: false,
+				downloadBytes: entry.sizeGb * 1e9,
+			}),
+		);
+
+	return [...downloaded, ...notDownloaded];
+}
+
+/**
+ * The model to unload before Cline switches to `next`: the local model it was
+ * using, unless that is the one being switched to. A model chosen for Cline
+ * stays in memory until it is unloaded, and two of them may not fit together.
+ */
+export function getLocalModelToUnload(
+	inUse: { provider: string; model?: string } | undefined,
+	next: { runtime: LocalRuntime; model: string },
+): { runtime: LocalRuntime; model: string } | undefined {
+	if (!inUse?.model || !isLocalRuntime(inUse.provider)) {
+		return undefined;
+	}
+	const model = normalizeLocalModelName(inUse.provider, inUse.model);
+	return inUse.provider === next.runtime &&
+		model === normalizeLocalModelName(next.runtime, next.model)
+		? undefined
+		: { runtime: inUse.provider, model };
+}
+
+/**
+ * Context windows a user can pick for a model: powers of two from 16K up to
+ * the model's own limit, which is included even when it isn't one. Cline's
+ * own instructions and tools don't leave room for a task in less than 16K.
+ */
+export function getLocalContextWindowOptions(
+	maxContextWindow: number,
+): number[] {
+	const max = maxContextWindow > 0 ? maxContextWindow : 131072;
+	const options: number[] = [];
+	for (let size = 16384; size < max; size *= 2) {
+		options.push(size);
+	}
+	return [...options, max];
+}
+
+/** Where a runtime describes one of its models. */
+export function getLocalModelPageUrl(
+	runtime: LocalRuntime,
+	model: string,
+): string {
+	return runtime === "ollama"
+		? `https://ollama.com/library/${model.split(":")[0]}`
+		: `https://lmstudio.ai/models/${model}`;
+}
+
+/**
+ * Turns what a user typed or pasted into a name the runtime can download.
+ * Ollama pulls Hugging Face repos as `hf.co/<user>/<repo>`; LM Studio takes
+ * the link to the repo.
+ */
+export function toLocalModelDownloadName(
+	runtime: LocalRuntime,
+	input: string,
+): string {
+	let name = input.trim();
+	while (name.endsWith("/")) {
+		name = name.slice(0, -1);
+	}
+	const page = name.match(
+		/^https?:\/\/(?:www\.)?(?:ollama\.com\/library|lmstudio\.ai\/models)\/(.+)$/,
+	);
+	if (page) {
+		return page[1];
+	}
+	const huggingFace = name.match(
+		/^https?:\/\/(?:www\.)?(?:huggingface\.co|hf\.co)\/([^/]+\/[^/?#]+)/,
+	);
+	if (!huggingFace) {
+		return name;
+	}
+	return runtime === "ollama"
+		? `hf.co/${huggingFace[1]}`
+		: `https://huggingface.co/${huggingFace[1]}`;
 }
 
 /**

@@ -5,7 +5,7 @@
  * initial chat bundle. The heavy views load on demand via next/dynamic.
  */
 
-import { isLocalRuntime } from "@/lib/local-models";
+import { isLocalRuntime } from "@cline/shared/browser";
 import { readModelSelectionStorageFromWindow } from "@/lib/model-selection";
 import { normalizeProviderId } from "@/lib/provider-id";
 

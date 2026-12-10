@@ -28,7 +28,8 @@
 	},
 	"files": [
 		"dist",
-		"!dist/bundle-inputs.json"
+		"!dist/bundle-inputs.json",
+		"src/providers/vendors/dify/LICENSE"
 	],
 	"license": "Apache-2.0",
 	"scripts": {
@@ -69,7 +70,6 @@
 		"@streamparser/json": "^0.0.21",
 		"ai": "^7.0.136",
 		"ai-sdk-provider-opencode-sdk": "^3.0.1",
-		"dify-ai-provider": "^1.1.0",
 		"nanoid": "^5.1.7",
 		"ollama-ai-provider-v2": "^4",
 		"zod": "^4.3.6"
