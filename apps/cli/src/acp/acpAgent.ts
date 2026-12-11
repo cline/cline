@@ -39,6 +39,7 @@ import { createCliCore } from "../session/session";
 import { isClineOrgIndividualInferenceSubscriptionErrorMessage } from "../utils/cline-pass-errors";
 import { getCliBuildInfo } from "../utils/common";
 import { randomSessionId, resolveWorkspaceRoot } from "../utils/helpers";
+import { isProviderConfigured } from "../utils/provider-auth";
 import type { ResolvedCliReasoning } from "../utils/reasoning";
 import type { Config } from "../utils/types";
 import {
@@ -155,6 +156,13 @@ export class AcpAgent implements Agent {
 			// Check for valid persisted credentials from a previous session
 			// before forcing the client to re-authenticate.
 			this.authResult = this.tryRestoreAuth();
+
+			if (!this.authResult) {
+				// A local or BYOK provider saved through `cline auth` does not
+				// need the Cline account OAuth flow, so a session started
+				// against it must not be blocked on `authenticate`.
+				this.authResult = this.tryRestoreConfiguredProvider();
+			}
 
 			if (!this.authResult) {
 				throw RequestError.authRequired(
@@ -647,6 +655,38 @@ export class AcpAgent implements Agent {
 			}
 		}
 		return undefined;
+	}
+
+	/**
+	 * Attempt to start a session against a provider that does not use the
+	 * Cline account OAuth flow.
+	 *
+	 * ACP sessions were gated on the OAuth methods above, so a fully local
+	 * setup (Ollama, LM Studio, …) or a BYOK provider saved through
+	 * `cline auth` was rejected with "Call authenticate before starting a
+	 * session" even though the provider was already configured and needs no
+	 * account. `CLINE_PROVIDER` wins so a client can point a session at a
+	 * specific provider; otherwise the last provider used by the CLI is
+	 * reused, which is what `newSession` resolves as well.
+	 */
+	private tryRestoreConfiguredProvider(): AcpAuthResult | undefined {
+		const providerId =
+			process.env.CLINE_PROVIDER ??
+			this.providerSettingsManager.getLastUsedProviderConfig()?.providerId;
+		if (!providerId) {
+			return undefined;
+		}
+
+		const settings =
+			this.providerSettingsManager.getProviderSettings(providerId);
+		if (!isProviderConfigured(providerId, settings)) {
+			return undefined;
+		}
+
+		return {
+			providerId,
+			apiKey: getPersistedProviderApiKey(providerId, settings) ?? "",
+		};
 	}
 
 	/**

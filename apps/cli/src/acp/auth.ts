@@ -72,7 +72,13 @@ async function performOAuthLogin(input: {
 }
 
 export interface AcpAuthResult {
-	providerId: AcpAuthMethodId;
+	/**
+	 * Provider the session should run against. OAuth logins return one of
+	 * `ACP_AUTH_METHODS`, but a local/BYOK provider configured through
+	 * `cline auth` (Ollama, OpenRouter, …) is a valid session credential too
+	 * and carries its own provider id.
+	 */
+	providerId: string;
 	apiKey: string;
 }
 
