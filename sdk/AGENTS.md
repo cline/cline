@@ -10,9 +10,9 @@ Quick-reference for active development. For onboarding, workspace setup, publish
 
 ## Repository Scope
 
-This file applies to the SDK workspace rooted at this directory (`sdk/`). In this repo, "root" means the SDK workspace root unless explicitly stated otherwise. Ignore the legacy repository root for SDK development except for Git operations or repo-wide searches that are explicitly needed.
+This file applies to the SDK packages under `sdk/`. They are part of the monorepo's single Bun workspace, which is defined in the repository root `package.json` (`sdk/` has no `package.json` of its own).
 
-Run SDK commands from `sdk/`, not from the legacy repository root. Do not run direct root-level commands such as `bun test sdk/...`; they bypass the SDK workspace setup and can fail to resolve `workspace:*` packages correctly.
+Run SDK commands from the repository root, where the workspace scripts are defined. Do not run direct file-path commands such as `bun test sdk/...`; they bypass the workspace scripts and can fail to resolve `workspace:*` packages correctly.
 
 ## Package Boundaries
 
@@ -52,10 +52,9 @@ Route changes to the package that owns the concern:
 
 ## Verifying Changes
 
-Before testing in a fresh worktree, install SDK dependencies from the SDK workspace root:
+Before testing in a fresh worktree, install dependencies from the repository root:
 
 ```sh
-cd sdk
 bun install --frozen-lockfile
 ```
 
@@ -65,7 +64,7 @@ SDK package exports resolve sibling packages through compiled `dist/` files. If 
 bun run build:sdk
 ```
 
-SDK-root commands for cross-package confidence:
+Repository-root commands for cross-package confidence:
 
 ```sh
 bun run types       # typecheck all packages
@@ -73,7 +72,7 @@ bun run test        # run all tests
 bun run check       # lint + build + typecheck + check-publish
 ```
 
-For focused verification, prefer workspace package scripts from the SDK root:
+For focused verification, prefer workspace package scripts from the repository root:
 
 ```sh
 bun -F @cline/shared test
