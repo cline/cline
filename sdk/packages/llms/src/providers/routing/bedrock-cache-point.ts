@@ -58,19 +58,23 @@ export function createBedrockCachePointProviderOptions() {
 }
 
 /**
- * Attach a message-level cache-point marker to the last user message. The
- * Bedrock message converter appends the `cachePoint` block after that
- * message's content, caching the whole prefix (tools, system, and history)
- * up to it — mirroring the Anthropic writer's checkpoint placement.
+ * Attach a message-level cache-point marker to the last two user or tool
+ * messages. The Bedrock message converter appends each `cachePoint` block
+ * after that message's content, caching the prefix (tools, system, and
+ * history) up to it.
  *
  * Tool-result messages count as user messages here: Converse carries them in
  * the user turn, and a tool loop adds no other user message, so skipping them
- * would leave the checkpoint on the original prompt for the whole loop.
+ * would leave the checkpoint on the original prompt for the whole loop. The
+ * newest mark writes at the end of the request; the one before it sits where
+ * the previous request wrote, so the read holds even when a step with many
+ * parallel tool calls adds more than Bedrock's ~20-block lookback.
  */
-export function applyBedrockCachePointToLastUserMessage(
+export function applyBedrockCachePoints(
 	messages: Array<Record<string, unknown>>,
 ): void {
-	for (let i = messages.length - 1; i >= 0; i--) {
+	let marked = 0;
+	for (let i = messages.length - 1; i >= 0 && marked < 2; i--) {
 		const message = messages[i];
 		if (message?.role !== "user" && message?.role !== "tool") {
 			continue;
@@ -79,6 +83,6 @@ export function applyBedrockCachePointToLastUserMessage(
 			...(message.providerOptions as Record<string, unknown> | undefined),
 			...createBedrockCachePointProviderOptions(),
 		};
-		return;
+		marked += 1;
 	}
 }
