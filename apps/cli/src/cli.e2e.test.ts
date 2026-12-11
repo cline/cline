@@ -194,6 +194,30 @@ describe("cli e2e", () => {
 		);
 	});
 
+	it("accepts a piped stdin prompt in json mode", () => {
+		const homeDir = mkdtempSync(path.join(os.tmpdir(), "cli-e2e-home-"));
+		tempDirs.push(homeDir);
+		// spawnSync's `input` hands the child a socket, not a FIFO; pipe through
+		// a shell so stdin looks like `echo ... | cline --json`.
+		const result = spawnSync(
+			"sh",
+			["-c", 'printf "say hi" | "$0" "$1" --json', bunExec, cliEntry],
+			{
+				cwd: cliRoot,
+				encoding: "utf8",
+				env: {
+					...createIsolatedEnv(),
+					HOME: homeDir,
+				},
+				timeout: 30_000,
+			},
+		);
+		expect(asText(result.stderr)).not.toContain(
+			"JSON output mode requires a prompt argument or piped stdin",
+		);
+		expect(asText(result.stdout)).toContain('"hookEventName":"agent_start"');
+	}, 30_000);
+
 	it("rejects interactive mode with json output", () => {
 		const homeDir = mkdtempSync(path.join(os.tmpdir(), "cli-e2e-home-"));
 		tempDirs.push(homeDir);
@@ -207,6 +231,16 @@ describe("cli e2e", () => {
 		expect(asText(result.stderr)).toContain(
 			"JSON output mode requires a prompt argument or piped stdin",
 		);
+	});
+
+	it("reads a prompt piped through socket stdin", () => {
+		// spawnSync's `input` gives the child a socket on stdin (not a FIFO),
+		// which is what node/bun hosts hand the CLI.
+		const result = runCli([], {
+			env: createIsolatedEnv(),
+			stdin: "/team",
+		});
+		expect(asText(result.stdout)).toContain("Usage: /team <task description>");
 	});
 
 	it("rejects zen mode without a prompt using a prompt-specific error", () => {
