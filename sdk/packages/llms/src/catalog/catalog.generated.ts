@@ -191910,6 +191910,74 @@ export const GENERATED_PROVIDER_MODELS: {
       "family": "claude-haiku"
     }
   },
+  "outrcore": {
+    "qwen/qwen3.8-27b": {
+      "id": "qwen/qwen3.8-27b",
+      "name": "Qwen 3.8 27B",
+      "contextWindow": 262144,
+      "maxInputTokens": 262144,
+      "maxTokens": 131072,
+      "capabilities": [
+        "tools",
+        "reasoning",
+        "structured_output",
+        "temperature",
+        "prompt-cache"
+      ],
+      "pricing": {
+        "input": 0.05,
+        "output": 1.25,
+        "cacheRead": 0.012,
+        "cacheWrite": 0
+      },
+      "releaseDate": "2026-12-01",
+      "family": "qwen"
+    },
+    "ornith-ai/Ornith-1.5-35B-A3B": {
+      "id": "ornith-ai/Ornith-1.5-35B-A3B",
+      "name": "Ornith 1.5 35B A3B",
+      "contextWindow": 131072,
+      "maxInputTokens": 131072,
+      "maxTokens": 32768,
+      "capabilities": [
+        "tools",
+        "reasoning",
+        "structured_output",
+        "temperature",
+        "prompt-cache"
+      ],
+      "pricing": {
+        "input": 0.15,
+        "output": 0.75,
+        "cacheRead": 0.02,
+        "cacheWrite": 0
+      },
+      "releaseDate": "2026-11-15",
+      "family": "ornith"
+    },
+    "thinkingmachines/Inkling-2-Mini": {
+      "id": "thinkingmachines/Inkling-2-Mini",
+      "name": "Inkling 2 Mini",
+      "contextWindow": 131072,
+      "maxInputTokens": 131072,
+      "maxTokens": 65536,
+      "capabilities": [
+        "tools",
+        "reasoning",
+        "structured_output",
+        "temperature",
+        "prompt-cache"
+      ],
+      "pricing": {
+        "input": 0.08,
+        "output": 0.5,
+        "cacheRead": 0.015,
+        "cacheWrite": 0
+      },
+      "releaseDate": "2026-11-15",
+      "family": "inkling"
+    }
+  },
   "ovhcloud": {
     "qwen3-vl-30b-a3b": {
       "id": "qwen3-vl-30b-a3b",
