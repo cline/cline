@@ -201,6 +201,7 @@ const UserMessage: React.FC<UserMessageProps> = ({ text, images, files, messageT
 						disabled={!!savingMode}
 						onChange={(event) => setEditedText(event.target.value)}
 						rows={Math.max(3, editedText.split("\n").length)}
+						spellCheck={false}
 						value={editedText}
 					/>
 					{(editedImages.length > 0 || editedFiles.length > 0) && (
