@@ -49,6 +49,18 @@ You'll find these settings in the Cline settings panel (click the ⚙️ icon):
 -   3. Set the Model ID: v0-1.0-md
 -   4. Click Verify to confirm the connection.
 
+### Inference.net in Cline
+
+[Inference.net](https://inference.net) serves open-weight and frontier models through an OpenAI-compatible API. You can use Inference.net in Cline with the OpenAI Compatible provider:
+
+1. Create an API key in the [Inference.net dashboard](https://inference.net/dashboard/api-keys/).
+2. Open Cline settings and set **API Provider** to **OpenAI Compatible**.
+3. Set **Base URL** to `https://api.inference.net/v1`.
+4. Paste your Inference.net API key into **API Key**.
+5. Enter a live Model ID from the [Inference.net model catalog](https://inference.net/models/) (for example, `deepseek-v4.1-flash`, `glm-5.3`, or `moonshotai/kimi-k3.1-pro`).
+
+See the [Inference.net documentation](https://inference.net/docs/getting-started/) for supported parameters and current pricing.
+
 ### Troubleshooting
 
 -   **"Invalid API Key":** Double-check that you've entered the API key correctly and that it's for the correct provider.
