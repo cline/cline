@@ -12,7 +12,14 @@
 // Run with: bun run test:e2e:tuistory
 // ---------------------------------------------------------------------------
 
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { launchTerminal, type Session } from "tuistory";
@@ -120,6 +127,60 @@ describe("cli tuistory e2e", () => {
 		for (const dir of tempDirs.splice(0)) {
 			rmSync(dir, { recursive: true, force: true });
 		}
+	});
+
+	it("keeps the selected history session when a newer one appears", async () => {
+		const env = createCliEnv();
+		const sessionsDir = env.CLINE_SESSION_DATA_DIR;
+		if (!sessionsDir) throw new Error("Missing session fixture directory");
+
+		const seedSession = (id: string, title: string, startedAt: string) => {
+			const directory = path.join(sessionsDir, id);
+			mkdirSync(directory, { recursive: true });
+			writeFileSync(
+				path.join(directory, `${id}.json`),
+				JSON.stringify({
+					version: 1,
+					session_id: id,
+					source: "cli",
+					pid: 0,
+					started_at: startedAt,
+					status: "completed",
+					interactive: true,
+					provider: "anthropic",
+					model: "claude-sonnet-4-6",
+					cwd: cliRoot,
+					workspace_root: cliRoot,
+					enable_tools: false,
+					enable_spawn: false,
+					enable_teams: false,
+					prompt: title,
+				}),
+			);
+		};
+
+		seedSession("older", "Original archive item", "2026-02-01T12:00:00.000Z");
+		seedSession("middle", "Middle archive item", "2026-02-02T12:00:00.000Z");
+		const terminal = await launchCli(["history"], env);
+		await terminal.waitForText("❯ Middle archive item", {
+			timeout: UI_TIMEOUT_MS,
+		});
+		await terminal.press("down");
+		await terminal.waitForText("❯ Original archive item", {
+			timeout: UI_TIMEOUT_MS,
+		});
+
+		seedSession("newer", "Newest archive item", "2026-02-03T12:00:00.000Z");
+		await terminal.waitForText("Newest archive item", {
+			timeout: UI_TIMEOUT_MS,
+		});
+		expect(await terminal.text()).toContain("❯ Original archive item");
+
+		rmSync(path.join(sessionsDir, "older", "older.json"));
+		await terminal.waitForText("❯ Middle archive item", {
+			timeout: UI_TIMEOUT_MS,
+		});
+		expect(await terminal.text()).not.toContain("Original archive item");
 	});
 
 	it("shows the interactive chat view on launch", async () => {
