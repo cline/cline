@@ -67,6 +67,154 @@ function isMigrationPlaceholderToolResult(block: GenericContentBlock): boolean {
 	return block.type === "tool_result" && block.content === MIGRATION_MISSING_TOOL_RESULT_TEXT
 }
 
+/** Index of the assistant message that owns each tool_use id. */
+function toolUseOwnerIndex(messages: unknown[]): Map<string, number> {
+	const owners = new Map<string, number>()
+	for (let i = 0; i < messages.length; i++) {
+		const message = messages[i]
+		if (!isRecord(message) || message.role !== "assistant") {
+			continue
+		}
+		for (const toolUse of getToolUses(message.content)) {
+			owners.set(toolUse.id, i)
+		}
+	}
+	return owners
+}
+
+/** True when only user messages separate the owner from the result. */
+function isInsideOwnerSpan(messages: unknown[], ownerIndex: number, messageIndex: number): boolean {
+	if (messageIndex <= ownerIndex) {
+		return false
+	}
+	for (let i = ownerIndex + 1; i < messageIndex; i++) {
+		const message = messages[i]
+		if (!isRecord(message) || message.role !== "user") {
+			return false
+		}
+	}
+	return true
+}
+
+/**
+ * Whether history keeps a tool_result away from the assistant that owns the
+ * tool_use, or repeats it. OpenAI-compatible providers reject such a stream with
+ * "Messages with role 'tool' must be a response to a preceding message with
+ * 'tool_calls'", and the pairing pass below cannot repair it: it only fills in
+ * missing results, while a misplaced or duplicated one stays where it is.
+ */
+function needsToolResultRelocation(messages: unknown[]): boolean {
+	const owners = toolUseOwnerIndex(messages)
+	if (owners.size === 0) {
+		return false
+	}
+	const seen = new Set<string>()
+	for (let i = 0; i < messages.length; i++) {
+		const message = messages[i]
+		if (!isRecord(message) || message.role !== "user") {
+			continue
+		}
+		for (const block of toBlocks(message.content)) {
+			if (block.type !== "tool_result" || typeof block.tool_use_id !== "string") {
+				continue
+			}
+			const ownerIndex = owners.get(block.tool_use_id)
+			if (ownerIndex === undefined) {
+				continue
+			}
+			if (seen.has(block.tool_use_id) || !isInsideOwnerSpan(messages, ownerIndex, i)) {
+				return true
+			}
+			seen.add(block.tool_use_id)
+		}
+	}
+	return false
+}
+
+/**
+ * Moves every tool_result right after the assistant that owns its tool_use and
+ * keeps a single payload per id. A real payload wins over the migration stub:
+ * an interrupted turn that was resumed several times otherwise accumulates one
+ * stub per resume and leaves the real result behind an assistant error message.
+ */
+function relocateToolResults(messages: unknown[]): unknown[] {
+	const owners = toolUseOwnerIndex(messages)
+	if (owners.size === 0) {
+		return messages
+	}
+
+	const chosen = new Map<string, GenericContentBlock>()
+	const stripped: unknown[] = []
+	// A message that used to carry results keeps them first when they are put
+	// back; every other user text stays a separate turn, because the provider
+	// adapter emits text before tool results inside one message.
+	const carriedResults = new WeakSet<object>()
+
+	for (const message of messages) {
+		if (!isRecord(message) || message.role !== "user" || !Array.isArray(message.content)) {
+			stripped.push(message)
+			continue
+		}
+		const kept: unknown[] = []
+		let removed = false
+		for (const block of message.content) {
+			if (
+				!isRecord(block) ||
+				block.type !== "tool_result" ||
+				typeof block.tool_use_id !== "string" ||
+				!owners.has(block.tool_use_id)
+			) {
+				kept.push(block)
+				continue
+			}
+			removed = true
+			const previous = chosen.get(block.tool_use_id)
+			if (!previous || (isMigrationPlaceholderToolResult(previous) && !isMigrationPlaceholderToolResult(block))) {
+				chosen.set(block.tool_use_id, block)
+			}
+		}
+		if (!removed) {
+			stripped.push(message)
+		} else if (kept.length > 0) {
+			const next = { ...message, content: kept }
+			carriedResults.add(next)
+			stripped.push(next)
+		}
+	}
+
+	const relocated: unknown[] = []
+	for (let i = 0; i < stripped.length; i++) {
+		const message = stripped[i]
+		relocated.push(message)
+		if (!isRecord(message) || message.role !== "assistant") {
+			continue
+		}
+		const batch = getToolUses(message.content)
+			.filter((toolUse) => chosen.has(toolUse.id))
+			.map((toolUse) => withToolResultName(chosen.get(toolUse.id) as GenericContentBlock, toolUse.name))
+		if (batch.length === 0) {
+			continue
+		}
+		const next = stripped[i + 1]
+		const nextBlocks = isRecord(next) && next.role === "user" ? toBlocks(next.content) : []
+		if (
+			isRecord(next) &&
+			next.role === "user" &&
+			carriedResults.has(next) &&
+			!nextBlocks.some((block) => block.type === "tool_result")
+		) {
+			// Keep the established shape: results first, then the user text that
+			// shared the message with them.
+			relocated.push({ ...next, content: [...batch, ...nextBlocks] })
+			i += 1
+			continue
+		}
+		relocated.push({ role: "user", content: batch })
+	}
+
+	return relocated
+}
+
 /**
  * Ensures pre-SDK conversation messages satisfy strict tool-use pairing rules.
  *
@@ -82,8 +230,9 @@ export function sanitizeInitialMessagesForSessionStart(messages: unknown[]): unk
 		return messages
 	}
 
-	const sanitized = [...messages]
-	let changed = false
+	const source = needsToolResultRelocation(messages) ? relocateToolResults(messages) : messages
+	const sanitized = [...source]
+	let changed = source !== messages
 
 	for (let i = 0; i < sanitized.length; i++) {
 		const assistantMessage = sanitized[i]
