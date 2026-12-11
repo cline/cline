@@ -1743,6 +1743,17 @@ describe("HubRuntimeHost", () => {
 				expect.objectContaining({
 					type: "agent_event",
 					payload: expect.objectContaining({
+						sessionId: "sess-1",
+						event: expect.objectContaining({
+							type: "error",
+							recoverable: false,
+							iteration: 2,
+						}),
+					}),
+				}),
+				expect.objectContaining({
+					type: "agent_event",
+					payload: expect.objectContaining({
 						event: expect.objectContaining({
 							type: "done",
 							reason: "error",
@@ -1759,6 +1770,67 @@ describe("HubRuntimeHost", () => {
 					}),
 				}),
 			]),
+		);
+
+		const errorEvent = events.find(
+			(
+				e,
+			): e is {
+				type: "agent_event";
+				payload: { event: { type: "error"; error: Error } };
+			} =>
+				typeof e === "object" &&
+				e !== null &&
+				(e as { type?: string }).type === "agent_event" &&
+				(e as { payload?: { event?: { type?: string } } }).payload?.event
+					?.type === "error",
+		);
+		expect(errorEvent?.payload.event.error).toBeInstanceOf(Error);
+		expect(errorEvent?.payload.event.error.message).toBe("run failed");
+
+		events.length = 0;
+		onEvent?.({
+			version: 1,
+			event: "run.failed",
+			sessionId: "sess-1",
+			payload: {
+				reason: "error",
+				error: "invalid model configured",
+			},
+		});
+		expect(events).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					type: "agent_event",
+					payload: expect.objectContaining({
+						event: expect.objectContaining({
+							type: "error",
+							recoverable: false,
+							error: expect.objectContaining({
+								message: "invalid model configured",
+							}),
+						}),
+					}),
+				}),
+			]),
+		);
+	});
+
+	it("forwards updateSessionModel through session.update_connection", async () => {
+		commandMock.mockResolvedValue({ ok: true, payload: { updated: true } });
+
+		const { HubRuntimeHost } = await import("./hub-runtime-host");
+		const host = new HubRuntimeHost({ url: "ws://127.0.0.1:25463/hub" });
+
+		await host.updateSessionModel("sess-1", "anthropic/claude-sonnet-4");
+
+		expect(commandMock).toHaveBeenCalledWith(
+			"session.update_connection",
+			{
+				sessionId: "sess-1",
+				updates: { modelId: "anthropic/claude-sonnet-4" },
+			},
+			"sess-1",
 		);
 	});
 
