@@ -4,7 +4,7 @@ import { SquareArrowOutUpRightIcon } from "lucide-react"
 import { marked } from "marked"
 import type { ComponentProps } from "react"
 import React, { memo, useEffect, useMemo, useRef, useState } from "react"
-import ReactMarkdown from "react-markdown"
+import ReactMarkdown, { type Components } from "react-markdown"
 import rehypeHighlight, { Options } from "rehype-highlight"
 import remarkGfm from "remark-gfm"
 import type { Node } from "unist"
@@ -26,56 +26,61 @@ function parseMarkdownIntoBlocks(markdown: string): string[] {
 	}
 }
 
+// Defined once so element types stay stable across renders. Inline arrow
+// functions are new component types on every render, so React would remount
+// every code element in a block each time a streamed token re-renders it.
+const markdownComponents: Components = {
+	pre: ({ children, ...preProps }: React.HTMLAttributes<HTMLPreElement>) => {
+		if (Array.isArray(children) && children.length === 1 && React.isValidElement(children[0])) {
+			const child = children[0] as React.ReactElement<{ className?: string }>
+			if (child.props?.className?.includes("language-mermaid")) {
+				return child
+			}
+		}
+		return <PreWithCopyButton {...preProps}>{children}</PreWithCopyButton>
+	},
+	code: (props: ComponentProps<"code"> & { [key: string]: any }) => {
+		const className = props.className || ""
+		if (className.includes("language-mermaid")) {
+			const codeText = String(props.children || "")
+			return <MermaidBlock code={codeText} />
+		}
+
+		// Use the async file check component for potential file paths
+		return <InlineCodeWithFileCheck {...props} />
+	},
+	strong: (props: ComponentProps<"strong">) => {
+		// Check if this is an "Act Mode" strong element by looking for the keyboard shortcut
+		// Handle both string children and array of children cases
+		const childrenText = React.Children.toArray(props.children)
+			.map((child) => {
+				if (typeof child === "string") {
+					return child
+				}
+				if (typeof child === "object" && "props" in child && child.props.children) {
+					return String(child.props.children)
+				}
+				return ""
+			})
+			.join("")
+
+		// Case-insensitive check for "Act Mode (⌘⇧A)" pattern
+		// This ensures we only style the exact "Act Mode" mentions with keyboard shortcut
+		// Using case-insensitive flag to catch all capitalization variations
+		if (/^act mode\s*\(⌘⇧A\)$/i.test(childrenText)) {
+			return <ActModeHighlight />
+		}
+
+		return <strong {...props} />
+	},
+	img: (props) => <UnsafeImage {...props} />,
+}
+
 const MemoizedMarkdownBlock = memo(
 	({ content }: { content: string }) => {
 		return (
 			<ReactMarkdown
-				components={{
-					pre: ({ children, ...preProps }: React.HTMLAttributes<HTMLPreElement>) => {
-						if (Array.isArray(children) && children.length === 1 && React.isValidElement(children[0])) {
-							const child = children[0] as React.ReactElement<{ className?: string }>
-							if (child.props?.className?.includes("language-mermaid")) {
-								return child
-							}
-						}
-						return <PreWithCopyButton {...preProps}>{children}</PreWithCopyButton>
-					},
-					code: (props: ComponentProps<"code"> & { [key: string]: any }) => {
-						const className = props.className || ""
-						if (className.includes("language-mermaid")) {
-							const codeText = String(props.children || "")
-							return <MermaidBlock code={codeText} />
-						}
-
-						// Use the async file check component for potential file paths
-						return <InlineCodeWithFileCheck {...props} />
-					},
-					strong: (props: ComponentProps<"strong">) => {
-						// Check if this is an "Act Mode" strong element by looking for the keyboard shortcut
-						// Handle both string children and array of children cases
-						const childrenText = React.Children.toArray(props.children)
-							.map((child) => {
-								if (typeof child === "string") {
-									return child
-								}
-								if (typeof child === "object" && "props" in child && child.props.children) {
-									return String(child.props.children)
-								}
-								return ""
-							})
-							.join("")
-
-						// Case-insensitive check for "Act Mode (⌘⇧A)" pattern
-						// This ensures we only style the exact "Act Mode" mentions with keyboard shortcut
-						// Using case-insensitive flag to catch all capitalization variations
-						if (/^act mode\s*\(⌘⇧A\)$/i.test(childrenText)) {
-							return <ActModeHighlight />
-						}
-
-						return <strong {...props} />
-					},
-					img: (props) => <UnsafeImage {...props} />,
-				}}
+				components={markdownComponents}
 				rehypePlugins={[[rehypeHighlight as any, {} as Options]]}
 				remarkPlugins={[
 					[remarkGfm, { singleTilde: false }],
