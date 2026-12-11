@@ -891,6 +891,16 @@ const OPENAI_COMPATIBLE_SPEC_OVERRIDES: BuiltinSpecOverride[] = [
 		defaults: { baseUrl: "https://api.inference.crusoecloud.com/v1" },
 	},
 	{
+		id: "vuto",
+		name: "Vuto",
+		description: "Uncensored AI coding and reasoning via OpenAI-compatible API (524k context)",
+		family: "openai-compatible",
+		capabilities: ["prompt-cache"],
+		defaultModelId: "vuto-2",
+		apiKeyEnv: ["VUTO_API_KEY"],
+		defaults: { baseUrl: "https://vuto.ai/v2" },
+	},
+	{
 		id: "litellm",
 		name: "LiteLLM",
 		description: "Self-hosted LLM proxy",
