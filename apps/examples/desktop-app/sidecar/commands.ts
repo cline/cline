@@ -1809,7 +1809,11 @@ async function findExecutableOnPath(name: string): Promise<string | null> {
 		const { stdout } = await execFileAsync(locator, [name], {
 			encoding: "utf8",
 		});
-		return stdout.split("\n")[0]?.trim() || null;
+		const paths = stdout.split("\n").map((path) => path.trim());
+		// `where` also lists extensionless scripts, such as VS Code's Unix launcher.
+		return process.platform === "win32"
+			? (paths.find((path) => /\.(exe|com|cmd|bat)$/i.test(path)) ?? null)
+			: paths[0] || null;
 	} catch {
 		return null;
 	}
@@ -1871,9 +1875,10 @@ function launchEditorCli(executable: string, filePath: string): boolean {
 		return false;
 	}
 	const child = isWindowsShim
-		? spawn("cmd", ["/c", executable, filePath], {
+		? spawn("cmd", ["/d", "/s", "/c", `""${executable}" "${filePath}""`], {
 				stdio: "ignore",
 				detached: true,
+				windowsVerbatimArguments: true,
 			})
 		: spawn(executable, [filePath], {
 				stdio: "ignore",
