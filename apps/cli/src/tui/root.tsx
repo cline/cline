@@ -946,6 +946,7 @@ function App(props: TuiProps) {
 		appendEntry: session.appendEntry,
 		updateLastEntry: session.updateLastEntry,
 		updateEntry: session.updateEntry,
+		updateEntries: session.updateEntries,
 		closeInlineStream: session.closeInlineStream,
 		activeInlineStreamRef: session.activeInlineStreamRef,
 		setIsRunning: session.setIsRunning,
