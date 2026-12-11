@@ -43,7 +43,9 @@ import type {
 } from "./types";
 import { LOCAL_ENVIRONMENT_ID } from "./types";
 
-const ASK_QUESTION_TIMEOUT_MS = 5 * 60_000;
+// Idle prompts still expire. Composing an answer restarts this window so a
+// slow reply is not discarded while the user is typing.
+export const ASK_QUESTION_TIMEOUT_MS = 5 * 60_000;
 const hubClientInitialization = new WeakMap<
 	SidecarContext,
 	Promise<NodeHubClient>
@@ -782,18 +784,6 @@ export function requestSidecarAskQuestion(
 
 	return new Promise<string>((resolve, reject) => {
 		const requestId = randomUUID();
-		const timeoutId = setTimeout(() => {
-			ctx.pendingQuestions.delete(requestId);
-			reject(
-				new Error(
-					`Ask question request timed out after ${ASK_QUESTION_TIMEOUT_MS}ms`,
-				),
-			);
-			sendEvent(ctx, "ask_question_cancelled", {
-				requestId,
-				reason: "timeout",
-			});
-		}, ASK_QUESTION_TIMEOUT_MS);
 		const pending: PendingAskQuestion = {
 			item: {
 				requestId,
@@ -805,11 +795,49 @@ export function requestSidecarAskQuestion(
 			},
 			resolve,
 			reject,
-			timeoutId,
 		};
 		ctx.pendingQuestions.set(requestId, pending);
+		pending.timeoutId = armAskQuestionTimeout(ctx, requestId);
 		sendEvent(ctx, "ask_question_requested", pending.item);
 	});
+}
+
+function armAskQuestionTimeout(
+	ctx: SidecarContext,
+	requestId: string,
+): ReturnType<typeof setTimeout> {
+	const timeoutId = setTimeout(() => {
+		const pending = ctx.pendingQuestions.get(requestId);
+		// A reset replaces this timer. Ignore a stale callback if it still fires.
+		if (!pending || pending.timeoutId !== timeoutId) return;
+		ctx.pendingQuestions.delete(requestId);
+		pending.timeoutId = undefined;
+		pending.reject(
+			new Error(
+				`Ask question request timed out after ${ASK_QUESTION_TIMEOUT_MS}ms`,
+			),
+		);
+		sendEvent(ctx, "ask_question_cancelled", {
+			requestId,
+			reason: "timeout",
+		});
+	}, ASK_QUESTION_TIMEOUT_MS);
+	return timeoutId;
+}
+
+/**
+ * Restarts the idle timeout for a pending question. Returns false when the
+ * request is already gone, so a late keystroke is not an error.
+ */
+export function noteSidecarAskQuestionActivity(
+	ctx: SidecarContext,
+	requestId: string,
+): boolean {
+	const pending = ctx.pendingQuestions.get(requestId);
+	if (!pending) return false;
+	if (pending.timeoutId) clearTimeout(pending.timeoutId);
+	pending.timeoutId = armAskQuestionTimeout(ctx, requestId);
+	return true;
 }
 
 export function resolveSidecarAskQuestion(
