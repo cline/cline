@@ -194,12 +194,16 @@ const openAiCodexRule: ProviderOptionRule = {
 	applies: (input) => input.request.providerId === "openai-codex",
 	suppresses: { genericFanout: true },
 	build: (input) => {
+		// Send the system prompt as a leading developer message rather than
+		// top-level `instructions`. From GPT-6.2 on, the Responses API places
+		// `instructions` after `input` and bills them at the uncached input
+		// rate on every request, so a stable system prompt never hits the
+		// prompt cache. A developer message at the start of `input` is cached.
 		const codexOptions = {
 			...input.compatibleOptions,
-			instructions: input.request.systemPrompt,
 			store: false,
 			strictJsonSchema: false,
-			systemMessageMode: "remove" as const,
+			systemMessageMode: "developer" as const,
 		};
 
 		return {
