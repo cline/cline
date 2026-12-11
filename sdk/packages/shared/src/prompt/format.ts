@@ -117,7 +117,11 @@ export function parseUserCommandEnvelope(
 	if (!input?.trim()) {
 		return undefined;
 	}
-	const extracted = extractFullTagContent(input, "user_command");
+	const userInput = extractFullTagContent(input, "user_input");
+	const extracted = extractFullTagContent(
+		userInput?.content ?? input,
+		"user_command",
+	);
 	if (!extracted) {
 		return undefined;
 	}
