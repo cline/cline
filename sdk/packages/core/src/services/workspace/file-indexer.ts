@@ -79,26 +79,46 @@ function pruneStaleCacheEntries(now: number): void {
 	}
 }
 
+export function parseRgNullFileList(
+	output: string,
+	platform: NodeJS.Platform = process.platform,
+): Set<string> {
+	const files = new Set<string>();
+	for (const entry of output.split("\0")) {
+		if (entry.length === 0) {
+			continue;
+		}
+		files.add(platform === "win32" ? entry.replace(/\\/g, "/") : entry);
+	}
+	return files;
+}
+
 async function listFilesWithRg(cwd: string): Promise<Set<string>> {
 	const output = await new Promise<string>((resolve, reject) => {
-		const child = spawn("rg", ["--files", "--hidden", "-g", "!.git"], {
+		const child = spawn("rg", ["--files", "--hidden", "--null", "-g", "!.git"], {
 			cwd,
 			stdio: ["ignore", "pipe", "pipe"],
 			// Prevent a console window from flashing on Windows.
 			windowsHide: true,
 		});
 
-		let stdout = "";
-		let stderr = "";
+		const stdoutChunks: Buffer[] = [];
+		const stderrChunks: Buffer[] = [];
 
 		child.stdout.on("data", (chunk: Buffer | string) => {
-			stdout += chunk.toString();
+			stdoutChunks.push(
+				typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk,
+			);
 		});
 		child.stderr.on("data", (chunk: Buffer | string) => {
-			stderr += chunk.toString();
+			stderrChunks.push(
+				typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk,
+			);
 		});
 		child.on("error", reject);
 		child.on("close", (code: number | null) => {
+			const stdout = Buffer.concat(stdoutChunks).toString("utf8");
+			const stderr = Buffer.concat(stderrChunks).toString("utf8");
 			if (code === 0) {
 				resolve(stdout);
 				return;
@@ -107,13 +127,7 @@ async function listFilesWithRg(cwd: string): Promise<Set<string>> {
 		});
 	});
 
-	const files = output
-		.split(/\r?\n/)
-		.map((line) => line.trim())
-		.filter((line) => line.length > 0)
-		.map((line) => line.replace(/\\/g, "/"));
-
-	return new Set(files);
+	return parseRgNullFileList(output);
 }
 
 async function walkDir(
