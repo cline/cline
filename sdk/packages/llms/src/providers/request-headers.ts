@@ -145,6 +145,12 @@ function buildOpenAICodexRequestHeaders(
 	};
 }
 
+function resolveClineUserAgent(
+	input: ResolveProviderRequestHeadersInput,
+): string {
+	return `Cline/${trimNonEmpty(input.client?.version) ?? input.coreVersion}`;
+}
+
 function resolveRequiredProviderHeaders(
 	input: ResolveProviderRequestHeadersInput,
 ): Record<string, string> | undefined {
@@ -152,7 +158,7 @@ function resolveRequiredProviderHeaders(
 		const sessionId = trimNonEmpty(input.sessionId);
 		return {
 			...(sessionId ? { "x-opencode-session": sessionId } : {}),
-			"User-Agent": `Cline/${trimNonEmpty(input.client?.version) ?? input.coreVersion}`,
+			"User-Agent": resolveClineUserAgent(input),
 		};
 	}
 	return (
@@ -180,4 +186,18 @@ export function resolveProviderRequestHeaders(
 	}
 	const headers = resolveDefaultProviderHeaders(input.headers);
 	return headers ? { ...headers } : undefined;
+}
+
+export function resolveProviderRequestHeadersWithUserAgent(
+	input: ResolveProviderRequestHeadersInput,
+): Record<string, string> {
+	const isUserAgent = (key: string) => key.toLowerCase() === "user-agent";
+	const entries = Object.entries(resolveProviderRequestHeaders(input) ?? {});
+	if (entries.some(([key, value]) => isUserAgent(key) && value.trim())) {
+		return Object.fromEntries(entries);
+	}
+	return {
+		"User-Agent": resolveClineUserAgent(input),
+		...Object.fromEntries(entries.filter(([key]) => !isUserAgent(key))),
+	};
 }
