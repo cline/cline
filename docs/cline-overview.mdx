@@ -1,12 +1,14 @@
 ---
 title: "Cline Overview"
 sidebarTitle: "Cline Overview"
-description: "Your AI-powered agent for complex work. Read files, write code, run commands, all with your approval."
+description: "Cline can read files, write code, and run commands with configurable tool approvals."
 ---
 
 ## What is Cline?
 
-Cline is an AI coding agent that lives in your editor and your terminal. It can read and write files, run terminal commands, use a browser, and help you build features through natural conversation. Every action requires your explicit approval. You're always in control.
+Cline is an AI coding agent that lives in your editor and your terminal. It can read and write files, run terminal commands, use a browser, and help you build features through natural conversation.
+
+The [CLI](/cli/cli-reference#global-options) auto-approves tools by default. Pass `--auto-approve false` to turn off auto-approval for a run. In [Agent Client Protocol (ACP) mode](/usage/acp#auto-approving-tools), your client prompts before file edits and commands by default.
 
 ## Applications
 
