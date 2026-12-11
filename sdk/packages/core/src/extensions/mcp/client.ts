@@ -373,14 +373,17 @@ class StdioMcpClient implements McpServerClient {
 	}
 
 	async listTools(): Promise<readonly McpToolDescriptor[]> {
-		const tools: (Omit<Partial<McpToolDescriptor>, "annotations"> & { annotations?: unknown })[] = [];
+		type RawTool = Omit<Partial<McpToolDescriptor>, "annotations"> & {
+			annotations?: unknown;
+		};
+		const tools: RawTool[] = [];
 		const seenCursors = new Set<string>();
 		let cursor: string | undefined;
 		do {
 			const result = (await this.request(
 				"tools/list",
 				cursor === undefined ? undefined : { cursor },
-			)) as { tools?: (Omit<Partial<McpToolDescriptor>, "annotations"> & { annotations?: unknown })[]; nextCursor?: unknown };
+			)) as { tools?: RawTool[]; nextCursor?: unknown };
 			tools.push(...(result.tools ?? []));
 			const nextCursor =
 				typeof result.nextCursor === "string" ? result.nextCursor : undefined;

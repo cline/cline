@@ -86,6 +86,7 @@ const last: McpToolDescriptor = {
 	name: "get_ticket",
 	description: "Get a ticket",
 	inputSchema: { type: "object" },
+	annotations: { readOnlyHint: true },
 	_meta: { ui: { resourceUri: "ui://tickets/detail" } },
 };
 
