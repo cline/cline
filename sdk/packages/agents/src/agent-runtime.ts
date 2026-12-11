@@ -235,6 +235,7 @@ function resolveToolPolicy(
 
 interface PendingToolAssembly {
 	toolCallId: string;
+	hasExplicitToolCallId?: boolean;
 	toolName?: string;
 	inputText: string;
 	inputValue?: unknown;
@@ -1809,6 +1810,8 @@ export class AgentRuntime {
 
 		const content: AgentMessagePart[] = [];
 		const toolAssemblies = new Map<string, PendingToolAssembly>();
+		const toolKeyById = new Map<string, string>();
+		const toolKeyByIndex = new Map<number, string>();
 		const modelToolActivities = new Map<string, AgentModelToolActivity>();
 		let lastToolCallDeltaAt = 0;
 		const invalidToolCalls: InvalidToolCall[] = [];
@@ -1914,22 +1917,44 @@ export class AgentRuntime {
 						});
 						break;
 					}
-					const key =
-						event.toolCallId ?? `tool_${event.index ?? nextToolIndex}`;
-					if (event.index == null && event.toolCallId == null) {
-						nextToolIndex += 1;
+					const toolCallId = event.toolCallId || undefined;
+					let key = toolCallId ? toolKeyById.get(toolCallId) : undefined;
+					if (key === undefined && event.index != null) {
+						const indexedKey = toolKeyByIndex.get(event.index);
+						if (indexedKey !== undefined) {
+							const indexedAssembly = toolAssemblies.get(indexedKey);
+							if (
+								toolCallId === undefined ||
+								!indexedAssembly?.hasExplicitToolCallId ||
+								indexedAssembly.toolCallId === toolCallId
+							) {
+								key = indexedKey;
+							}
+						}
+					}
+					if (key === undefined) {
+						key = toolCallId ?? `tool_${event.index ?? nextToolIndex}`;
+						if (event.index == null && toolCallId === undefined) {
+							nextToolIndex += 1;
+						}
 					}
 					let assembly = toolAssemblies.get(key);
 					if (!assembly) {
 						assembly = {
-							toolCallId: event.toolCallId ?? createUID("tool"),
+							toolCallId: toolCallId ?? createUID("tool"),
+							hasExplicitToolCallId: toolCallId !== undefined,
 							inputText: "",
 						};
 						toolAssemblies.set(key, assembly);
 						sequence.push({ type: "tool", key });
 					}
-					if (event.toolCallId) {
-						assembly.toolCallId = event.toolCallId;
+					if (toolCallId !== undefined) {
+						assembly.toolCallId = toolCallId;
+						assembly.hasExplicitToolCallId = true;
+						toolKeyById.set(toolCallId, key);
+					}
+					if (event.index != null) {
+						toolKeyByIndex.set(event.index, key);
 					}
 					if (event.toolName) {
 						assembly.toolName = event.toolName;
