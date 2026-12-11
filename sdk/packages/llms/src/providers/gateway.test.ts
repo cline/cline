@@ -444,14 +444,29 @@ describe("sdk-gateway", () => {
 		// default, so the flat default applies here instead — the model's own
 		// output-budget cap (pushed separately below) is what then clamps the
 		// result down to what this model can actually emit (8,000), not the
-		// fraction shrinking the default further on top of that.
+		// fraction shrinking the default further on top of that. The cap is one
+		// token below the advertised budget, which some gateways treat as an
+		// exclusive ceiling.
 		expect(
 			resolveGatewayRequestMaxTokens({
 				requestedMaxTokens: undefined,
 				model: { maxOutputTokens: 8_000, contextWindow: 200_000 },
 				estimatedInputTokens: 1_000,
 			}),
-		).toBe(8_000);
+		).toBe(7_999);
+	});
+
+	it("requests one token below a catalog output cap that equals the reported limit", () => {
+		// Vercel AI Gateway rejects max_tokens equal to the model limit
+		// ("...maximum tokens value that is lower than 8192") for
+		// meta/llama-3.1-70b, whose catalog maxTokens is 8192.
+		expect(
+			resolveGatewayRequestMaxTokens({
+				requestedMaxTokens: undefined,
+				model: { maxOutputTokens: 8_192, contextWindow: 128_000 },
+				estimatedInputTokens: 2_000,
+			}),
+		).toBe(8_191);
 	});
 
 	it("falls back to the flat default when the model advertises no output budget", () => {
@@ -494,7 +509,7 @@ describe("sdk-gateway", () => {
 				model: { maxOutputTokens: 40_000, contextWindow: 202_800 },
 				estimatedInputTokens: 1_000,
 			}),
-		).toBe(40_000);
+		).toBe(39_999);
 
 		// Explicit request max tokens still win over the reasoning floor.
 		expect(
