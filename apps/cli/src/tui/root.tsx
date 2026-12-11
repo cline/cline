@@ -131,7 +131,7 @@ function App(props: TuiProps) {
 	const checkpointRestoreInFlightRef = useRef(false);
 
 	const workspaceRoot = props.config.workspaceRoot?.trim() || props.config.cwd;
-	const canForkSession = session.hasSubmitted || session.entries.length > 0;
+	const canForkSession = session.hasSubmitted;
 	const terminalTitle = useMemo(
 		() =>
 			deriveTerminalTitle({
