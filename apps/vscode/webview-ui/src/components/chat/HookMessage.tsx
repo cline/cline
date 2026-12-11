@@ -49,6 +49,7 @@ interface HookMetadata {
 	hookName: string
 	toolName?: string
 	status: string
+	reason?: string
 	exitCode?: number
 	hasJsonResponse?: boolean
 	pendingToolInfo?: {
@@ -204,7 +205,7 @@ const HookMessage = memo(({ message, CommandOutput }: HookMessageProps) => {
 								: isFailed
 									? "Failed"
 									: isCancelled
-										? "Aborted"
+										? metadata.reason || "Aborted"
 										: isCompleted
 											? "Completed"
 											: "Unknown"}
