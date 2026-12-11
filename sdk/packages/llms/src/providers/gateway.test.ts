@@ -7270,4 +7270,60 @@ describe("sdk-gateway", () => {
 		};
 		expect(config.fetch).toBe(customFetch);
 	});
+
+	it("merges consecutive user messages for openai-compatible providers after compaction", async () => {
+		streamTextSpy.mockReturnValue({
+			fullStream: makeStreamParts([{ type: "finish", finishReason: "stop" }]),
+		});
+
+		const gateway = createGateway({
+			providerConfigs: [
+				{
+					providerId: "openai-compatible",
+					apiKey: "test-key",
+					baseUrl: "http://localhost:8000/v1",
+				},
+			],
+		});
+
+		await collect(
+			await gateway.stream({
+				providerId: "openai-compatible",
+				modelId: "mistralai/Devstral-2-123B-Instruct-2512",
+				systemPrompt: "You are helpful.",
+				messages: [
+					{
+						id: "summary_1",
+						role: "user",
+						content: [
+							{ type: "text", text: "Context summary:\n\nEarlier work." },
+						],
+						createdAt: Date.now(),
+					},
+					{
+						id: "user_1",
+						role: "user",
+						content: [{ type: "text", text: "Original task prompt" }],
+						createdAt: Date.now(),
+					},
+				],
+			}),
+		);
+
+		const call = streamTextSpy.mock.calls.at(-1)?.[0] as
+			| { system?: unknown; messages?: unknown }
+			| undefined;
+		expect(call?.system).toBe("You are helpful.");
+		expect(call?.messages).toEqual([
+			{
+				role: "user",
+				content: [
+					{
+						type: "text",
+						text: "Context summary:\n\nEarlier work.\n\nOriginal task prompt",
+					},
+				],
+			},
+		]);
+	});
 });

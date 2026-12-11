@@ -403,6 +403,11 @@ function buildAiSdkRequestMessages(
 					? ["text", "image"]
 					: ["text"]
 				: undefined),
+		mergeConsecutiveUserMessages:
+			context.provider.id === "openai-compatible" ||
+			context.provider.id === "mistral" ||
+			request.providerId === "mistral" ||
+			resolveModelFamily(context) === "mistral",
 	}) as Array<Record<string, unknown>>;
 
 	if (shouldApplyBedrockCachePoint(request, context)) {
@@ -658,6 +663,7 @@ function toAiSdkMessages(
 		includeReasoning?: boolean;
 		fillMissingReasoning?: boolean;
 		supportedInputModalities?: readonly string[];
+		mergeConsecutiveUserMessages?: boolean;
 	},
 ) {
 	const includeReasoning = options?.includeReasoning ?? true;
@@ -782,6 +788,7 @@ function toAiSdkMessages(
 	return formatMessagesForAiSdk(systemPrompt, normalizedMessages, {
 		assistantToolCallArgKey: "input",
 		supportedInputModalities: options?.supportedInputModalities,
+		mergeConsecutiveUserMessages: options?.mergeConsecutiveUserMessages,
 	});
 }
 
