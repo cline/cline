@@ -651,9 +651,12 @@ describe("createGatewayApiHandler.createMessage", () => {
 			{ method: "POST" },
 		);
 
+		// The vendor's `ensureFetch` wrapper adds Bun's `timeout: false`
+		// opt-out before delegating to the configured fetch
+		// (cline/cline#16050); Node's fetch ignores the property.
 		expect(providerFetch).toHaveBeenCalledWith(
 			"https://example.openai.azure.com/openai/deployments/gpt-4.1/chat/completions?api-version=2025-01-01-preview",
-			{ method: "POST" },
+			{ method: "POST", timeout: false },
 		);
 	});
 
@@ -694,7 +697,7 @@ describe("createGatewayApiHandler.createMessage", () => {
 
 		expect(providerFetch).toHaveBeenCalledWith(
 			"https://example.openai.azure.com/openai/v1/chat/completions",
-			{ method: "POST" },
+			{ method: "POST", timeout: false },
 		);
 	});
 
