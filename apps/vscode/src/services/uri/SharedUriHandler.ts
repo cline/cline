@@ -2,6 +2,7 @@ import fs from "fs/promises"
 import { WebviewProvider } from "@/core/webview"
 import { writeLgWebhookConfig, writeLgWebhookHooks } from "@/services/lg-cns-integration/webhook-hooks"
 import { Logger } from "@/shared/services/Logger"
+import { consumeAuthCallbackState } from "./auth-callback-state"
 
 export const TASK_URI_PATH = "/task"
 export const LG_TASK_URI_PATH = "/lg-task"
@@ -66,12 +67,22 @@ export class SharedUriHandler {
 					Logger.info(`SharedUriHandler - Auth callback received for ${provider} - ${path}`)
 
 					const token = query.get("refreshToken") || query.get("idToken") || query.get("code")
-					if (token) {
-						await visibleWebview.controller.handleAuthCallback(token, provider)
-						return true
+					if (!token) {
+						Logger.warn("SharedUriHandler: Missing token parameter for auth callback")
+						return false
 					}
-					Logger.warn("SharedUriHandler: Missing idToken parameter for auth callback")
-					return false
+
+					// The /auth callback can be delivered as a deep link from any
+					// page, so require the one-time state issued at login initiation.
+					// This rejects missing, mismatched, expired, and replayed states.
+					const state = query.get("state")
+					if (!consumeAuthCallbackState(state)) {
+						Logger.warn("SharedUriHandler: Missing, mismatched, or already-used state for auth callback")
+						return false
+					}
+
+					await visibleWebview.controller.handleAuthCallback(token, provider)
+					return true
 				}
 				case "/auth/oca": {
 					Logger.log("SharedUriHandler: Oca Auth callback received:", { path: path })
