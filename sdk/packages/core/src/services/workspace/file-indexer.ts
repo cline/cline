@@ -81,12 +81,18 @@ function pruneStaleCacheEntries(now: number): void {
 
 async function listFilesWithRg(cwd: string): Promise<Set<string>> {
 	const output = await new Promise<string>((resolve, reject) => {
-		const child = spawn("rg", ["--files", "--hidden", "-g", "!.git"], {
-			cwd,
-			stdio: ["ignore", "pipe", "pipe"],
-			// Prevent a console window from flashing on Windows.
-			windowsHide: true,
-		});
+		// --null separates the paths with NUL, so a filename that contains a
+		// line feed is not split into two records.
+		const child = spawn(
+			"rg",
+			["--files", "--hidden", "--null", "-g", "!.git"],
+			{
+				cwd,
+				stdio: ["ignore", "pipe", "pipe"],
+				// Prevent a console window from flashing on Windows.
+				windowsHide: true,
+			},
+		);
 
 		let stdout = "";
 		let stderr = "";
@@ -108,10 +114,11 @@ async function listFilesWithRg(cwd: string): Promise<Set<string>> {
 	});
 
 	const files = output
-		.split(/\r?\n/)
-		.map((line) => line.trim())
+		.split("\0")
 		.filter((line) => line.length > 0)
-		.map((line) => line.replace(/\\/g, "/"));
+		// Only the platform's own separator is rewritten: on POSIX a backslash
+		// is a valid filename character and has to be preserved.
+		.map((line) => toPosixSeparators(line));
 
 	return new Set(files);
 }
