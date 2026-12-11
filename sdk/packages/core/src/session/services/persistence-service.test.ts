@@ -397,6 +397,65 @@ describe("UnifiedSessionPersistenceService", () => {
 	);
 
 	sqliteIt(
+		"keeps each recovered session's last-activity time instead of the sweep time",
+		async () => {
+			const dbDir = mkdtempSync(join(tmpdir(), "stale-session-recency-db-"));
+			const sessionsDir = mkdtempSync(
+				join(tmpdir(), "stale-session-recency-sessions-"),
+			);
+			tempDirs.push(dbDir, sessionsDir);
+
+			const store = new SqliteSessionStore({ sessionsDir: dbDir });
+			stores.push(store);
+			const service = new CoreSessionService(store, {
+				sessionArtifactsDir: sessionsDir,
+			});
+			const sessionId = "stale-recency-session";
+			const artifacts = await service.createRootSessionWithArtifacts({
+				sessionId,
+				source: SessionSource.CLI,
+				pid: 999_999_999,
+				interactive: false,
+				provider: "mock-provider",
+				model: "mock-model",
+				cwd: "/tmp/project",
+				workspaceRoot: "/tmp/project",
+				enableTools: true,
+				enableSpawn: true,
+				enableTeams: false,
+				prompt: "left running weeks ago",
+				startedAt: "2026-01-01T00:00:00.000Z",
+			});
+			const lastActivityAt = "2026-01-02T03:04:05.000Z";
+			store.run("UPDATE sessions SET updated_at = ? WHERE session_id = ?", [
+				lastActivityAt,
+				sessionId,
+			]);
+
+			expect(await service.reconcileDeadSessions()).toBe(1);
+
+			const [row] = await service.listSessions(10);
+			expect(row).toMatchObject({
+				sessionId,
+				status: "failed",
+				exitCode: 1,
+				endedAt: lastActivityAt,
+				updatedAt: lastActivityAt,
+			});
+
+			const manifest = JSON.parse(
+				readFileSync(artifacts.manifestPath, "utf8"),
+			) as Record<string, unknown>;
+			expect(manifest.ended_at).toBe(lastActivityAt);
+			// Detection still records when the sweep noticed the stale session.
+			expect(
+				(manifest.metadata as Record<string, unknown>).terminal_marker_at,
+			).not.toBe(lastActivityAt);
+		},
+		15_000,
+	);
+
+	sqliteIt(
 		"persists teammate task metadata in the file envelope and usage on messages",
 		async () => {
 			const dbDir = mkdtempSync(join(tmpdir(), "team-task-messages-db-"));
