@@ -30,6 +30,38 @@ describe("runSubprocessEvent", () => {
 		expect(result?.parsedJson).toEqual({ cancel: true });
 	});
 
+	it("decodes multi-byte UTF-8 characters split across stdout and stderr chunks", async () => {
+		const script = [
+			`const out = Buffer.from('HOOK_CONTROL\\t{"message":"中文🚀"}\\n', "utf8");`,
+			`const err = Buffer.from("stderr:中文🚀\\n", "utf8");`,
+			`const outSplit1 = out.indexOf(0xe4) + 1;`,
+			`const outSplit2 = out.indexOf(0xf0) + 2;`,
+			`const errSplit = err.indexOf(0xf0) + 2;`,
+			`process.stdout.write(out.subarray(0, outSplit1));`,
+			`process.stderr.write(err.subarray(0, errSplit));`,
+			`setTimeout(() => {`,
+			`  process.stdout.write(out.subarray(outSplit1, outSplit2));`,
+			`  setTimeout(() => {`,
+			`    process.stdout.write(out.subarray(outSplit2));`,
+			`    process.stderr.write(err.subarray(errSplit));`,
+			`  }, 20);`,
+			`}, 20);`,
+		].join("\n");
+		const result = await runSubprocessEvent(
+			{},
+			{
+				command: [process.execPath, "-e", script],
+				timeoutMs: 2_000,
+			},
+		);
+		expect(result?.exitCode).toBe(0);
+		expect(result?.stdout).toBe('HOOK_CONTROL\t{"message":"中文🚀"}\n');
+		expect(result?.stdout).not.toContain("\uFFFD");
+		expect(result?.stderr).toBe("stderr:中文🚀\n");
+		expect(result?.stderr).not.toContain("\uFFFD");
+		expect(result?.parsedJson).toEqual({ message: "中文🚀" });
+	});
+
 	it("times out a child across its entire lifecycle", async () => {
 		const result = await runSubprocessEvent(
 			{ payload: "x".repeat(64 * 1024) },
