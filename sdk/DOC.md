@@ -762,6 +762,12 @@ without `mcpApps` or has no MCP servers. Hub-backed hosts send these as the
 `session.mcp_apps.*` commands, so the hub daemon serves them from the session's
 own MCP manager.
 
+## MCP request cancellation
+
+When an MCP stdio request is aborted (via the tool's `context.signal`) or hits the request timeout, the client sends `notifications/cancelled` with the request id and the reason before rejecting locally. This tells the server to stop running the tool. A failed write (server already gone) is ignored, since the request is settled either way.
+
+Both abort and timeout share the same cancellation path. The notification is best-effort: it cannot confirm that remote work stopped, only that the client asked.
+
 ## Run stall telemetry
 
 `@cline/core` measures stalls with a `RunHealthObserver`
