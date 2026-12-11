@@ -10,6 +10,7 @@ import { useShowNavbar } from "@/context/PlatformContext"
 import { useNormalizedApiConfiguration } from "@/hooks/useNormalizedApiConfiguration"
 import { FileServiceClient, UiServiceClient } from "@/services/grpc-client"
 import { Navbar } from "../menu/Navbar"
+import { SelectionQuote } from "./SelectionQuote"
 import AutoApproveBar from "./auto-approve-menu/AutoApproveBar"
 // Import utilities and hooks from the new structure
 import {
@@ -68,6 +69,11 @@ const ChatView = ({ isHidden, showAnnouncement, hideAnnouncement, showHistoryVie
 
 	// Use custom hooks for state management
 	const chatState = useChatState(messages)
+	const quoteRoot = useRef<HTMLDivElement>(null)
+	const addQuote = useCallback((text: string) => {
+		chatState.setActiveQuote(current => current ? current + "\n\n" + text : text)
+		chatState.textAreaRef.current?.focus()
+	}, [chatState.setActiveQuote, chatState.textAreaRef])
 	const {
 		setInputValue,
 		selectedImages,
@@ -390,7 +396,8 @@ const ChatView = ({ isHidden, showAnnouncement, hideAnnouncement, showHistoryVie
 
 	return (
 		<ChatLayout isHidden={isHidden}>
-			<div className="flex flex-col flex-1 overflow-hidden">
+			<div className="flex flex-col flex-1 overflow-hidden" ref={quoteRoot}>
+				{task && !isHidden && <SelectionQuote key={task.ts} rootRef={quoteRoot} onQuote={addQuote} />}
 				{showNavbar && <Navbar startNewTask={messageHandlers.startNewTask} />}
 				{task ? (
 					<TaskSection
