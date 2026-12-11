@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	getMcpServerOAuthStatus,
 	hasMcpSettingsFile,
 	listMcpServerOAuthStatuses,
 	loadMcpSettingsFile,
@@ -472,6 +473,29 @@ describe("mcp config loader", () => {
 			mcpServers?: Record<string, { disabled?: boolean }>;
 		};
 		expect(enabled.mcpServers?.docs?.disabled).toBeUndefined();
+	});
+
+	it("keeps authorization-required visible while stale tokens exist", () => {
+		const registration = parseMcpServerRegistration("linear", {
+			transport: { type: "streamableHttp", url: "https://mcp.linear.app/mcp" },
+			oauth: {
+				clientInformation: { client_id: "client" },
+				tokens: { access_token: "stale-token", token_type: "bearer" },
+				authorizationRequired: true,
+				lastError: "MCP server requires OAuth authorization.",
+			},
+		});
+
+		// A token-shaped entry is not proof that the token still works: the server
+		// rejected a protected call, so the UI must keep offering re-authorization.
+		expect(getMcpServerOAuthStatus(registration)).toEqual({
+			serverName: "linear",
+			oauthSupported: true,
+			oauthConfigured: true,
+			authorizationRequired: true,
+			lastError: "MCP server requires OAuth authorization.",
+			lastAuthenticatedAt: undefined,
+		});
 	});
 
 	it("loads and updates sdk-managed oauth state in server entries", async () => {
