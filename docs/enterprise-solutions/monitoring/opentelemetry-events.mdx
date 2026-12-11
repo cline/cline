@@ -132,8 +132,8 @@ Core events tracking task lifecycle, conversation turns, tool usage, and executi
 
 | Event | Description | Key Attributes |
 |-------|-------------|----------------|
-| `task.tool_used` | Tool invocation and outcome telemetry | tool_name, success, duration_ms, auto_approved |
-| `task.mcp_tool_called` | MCP tool call lifecycle event | status (started/success/error), tool_name, server_name |
+| `task.tool_used` | Tool invocation and outcome telemetry | tool_name, success, duration_ms, auto_approved, mode |
+| `task.mcp_tool_called` | MCP tool call lifecycle event | status (started/success/error), tool_name, server_name, mode |
 | `task.browser_tool_start` | Browser tool/session started | url, action |
 | `task.browser_tool_end` | Browser tool/session ended with stats | duration_ms, actions_count, success |
 | `task.browser_error` | Browser tool error event | error_type, url |
@@ -141,6 +141,8 @@ Core events tracking task lifecycle, conversation turns, tool usage, and executi
 | `task.terminal_output_failure` | Terminal output capture failed | reason |
 | `task.terminal_user_intervention` | User intervention during terminal execution | intervention_type |
 | `task.terminal_hang` | Terminal hang/stuck detection event | duration_ms, command_hash |
+
+Both tool events report the session's mode in a `mode` attribute. A session config that omits a mode runs as Act, so those events report `act`.
 
 ### Features & Options
 
@@ -209,6 +211,7 @@ Core events tracking task lifecycle, conversation turns, tool usage, and executi
     "success": true,
     "duration_ms": 125,
     "auto_approved": false,
+    "mode": "act",
     "model": "claude-sonnet-4",
     "provider": "anthropic"
   }
