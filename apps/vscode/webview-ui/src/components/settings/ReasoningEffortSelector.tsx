@@ -35,7 +35,7 @@ const ReasoningEffortSelector = ({
 	value,
 	onEffortChange,
 }: ReasoningEffortSelectorProps) => {
-	const { apiConfiguration } = useExtensionState()
+	const { apiConfiguration, planActSeparateModelsSetting } = useExtensionState()
 	const { handleModeFieldChange } = useApiConfigurationHandlers()
 	const modeFields = getModeSpecificFields(apiConfiguration, currentMode)
 	// A saved level the current list doesn't offer is still what will be
@@ -89,7 +89,9 @@ const ReasoningEffortSelector = ({
 				<SelectContent>
 					{options.map((effort) => (
 						<SelectItem key={effort} value={effort}>
-							{effort.charAt(0).toUpperCase() + effort.slice(1)}
+							{effort === DEFAULT_REASONING_EFFORT_OPTION && planActSeparateModelsSetting
+								? "Default (provider setting)"
+								: effort.charAt(0).toUpperCase() + effort.slice(1)}
 						</SelectItem>
 					))}
 				</SelectContent>
@@ -101,7 +103,8 @@ const ReasoningEffortSelector = ({
 					marginBottom: 0,
 					color: "var(--vscode-descriptionForeground)",
 				}}>
-				{description}
+				{description}{" "}
+				{planActSeparateModelsSetting ? "Effort is saved for this mode." : "Plan and Act share this effort."}
 			</p>
 		</div>
 	)

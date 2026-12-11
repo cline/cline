@@ -40,7 +40,7 @@ export const QwenProvider = ({ showModelOptions, isPopup, currentMode }: QwenPro
 		apiConfiguration,
 		currentMode,
 	)
-	const { config, write, reasoningEffort } = useProviderConfig("qwen")
+	const { config, write, reasoningEffort } = useProviderConfig("qwen", currentMode)
 	// The SDK provider config (providers.json) is the source of truth shared
 	// with other hosts (CLI, desktop app); the legacy state field keeps the
 	// dropdown accurate before the async config read completes.

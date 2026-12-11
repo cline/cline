@@ -119,7 +119,7 @@ const ClineModelPicker: React.FC<ClineModelPickerProps> = ({
 	const { handleModeFieldsChange, handleFieldChange } = useApiConfigurationHandlers()
 	const { apiConfiguration, favoritedModelIds } = useExtensionState()
 	const { models: catalogClineModels, defaultModelId: clineDefaultModelId } = useProviderModels("cline")
-	const { config, write: writeProviderConfig, commitSelection, reasoningEffort } = useProviderConfig("cline")
+	const { config, write: writeProviderConfig, commitSelection, reasoningEffort } = useProviderConfig("cline", currentMode)
 	const modeFields = getModeSpecificFields(apiConfiguration, currentMode)
 	const effectiveClineModels = catalogClineModels
 	const committedSelection = currentMode === "plan" ? config?.planSelection : config?.actSelection

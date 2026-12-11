@@ -5,6 +5,7 @@ import {
 	type ProviderProtocol,
 	type ProviderSettings,
 	ProviderSettingsSchema,
+	ReasoningSettingsSchema,
 	type ToProviderConfigOptions,
 	toProviderConfig,
 } from "../services/llms/provider-settings";
@@ -31,6 +32,12 @@ export type VoiceInputSettings = z.infer<typeof VoiceInputSettingsSchema>;
 
 export interface StoredProviderModes {
 	voiceInput?: VoiceInputSettings;
+	plan?: {
+		reasoning?: Record<string, NonNullable<ProviderSettings["reasoning"]>>;
+	};
+	act?: {
+		reasoning?: Record<string, NonNullable<ProviderSettings["reasoning"]>>;
+	};
 }
 
 export interface StoredProviderSettingsEntry {
@@ -60,6 +67,16 @@ export interface StoredProviderSettings {
 export const StoredProviderModesSchema: z.ZodType<StoredProviderModes> =
 	z.object({
 		voiceInput: VoiceInputSettingsSchema.optional(),
+		plan: z
+			.object({
+				reasoning: z.record(z.string(), ReasoningSettingsSchema).optional(),
+			})
+			.optional(),
+		act: z
+			.object({
+				reasoning: z.record(z.string(), ReasoningSettingsSchema).optional(),
+			})
+			.optional(),
 	});
 
 export const StoredProviderRepairsSchema: z.ZodType<StoredProviderRepairs> =

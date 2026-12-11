@@ -48,7 +48,7 @@ export const GenericProviderSettings = ({
 	currentMode,
 }: GenericProviderSettingsProps) => {
 	const { models, defaultModelId, isLoading, isStale, error, refresh } = useProviderModels(providerId)
-	const { config, write, commitSelection, reasoningEffort } = useProviderConfig(providerId)
+	const { config, write, commitSelection, reasoningEffort } = useProviderConfig(providerId, currentMode)
 	const { selectedModel, commitModelSelection } = useProviderModelSelection(providerId, currentMode, {
 		models,
 		defaultModelId,

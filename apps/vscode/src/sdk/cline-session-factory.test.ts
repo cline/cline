@@ -29,6 +29,9 @@ const mocks = vi.hoisted(() => {
 		getFilePath: vi.fn(() => path.join(tempDir, "settings", "providers.json")),
 		getLastUsedProviderSettings: vi.fn(() => undefined),
 		getProviderSettings: vi.fn((_providerId?: string) => undefined),
+		getReasoningSettings(providerId: string) {
+			return (this.getProviderSettings(providerId) as { reasoning?: unknown } | undefined)?.reasoning
+		},
 		saveProviderSettings: vi.fn(),
 	}
 
@@ -777,6 +780,55 @@ describe("buildSessionConfig", () => {
 		// for it, so it must not read as Default (which could then not clear it).
 		store.write(providerId, { reasoning: { enabled: true } })
 		expect(await shownAndRequested()).toEqual({ shown: "medium", thinking: true, reasoningEffort: undefined })
+	})
+
+	it("keeps Plan High and Act Low in the picker and sessions after restart", async () => {
+		const { ProviderSettingsManager } = await import("../../node_modules/@cline/core/dist/index.js")
+		const filePath = path.join(tempDir, "settings", "providers.json")
+		const manager = new ProviderSettingsManager({ filePath })
+		manager.saveProviderSettings({
+			provider: "deepseek",
+			model: "deepseek-flash",
+			apiKey: "test-key",
+			reasoning: { effort: "medium" },
+		})
+		mocks.getProviderSettingsManager.mockReturnValue(manager as never)
+		mocks.stateManager.getApiConfiguration.mockReturnValue({
+			planModeApiProvider: "deepseek",
+			actModeApiProvider: "deepseek",
+			planModeApiModelId: "deepseek-flash",
+			actModeApiModelId: "deepseek-flash",
+			planModeReasoningEffort: "none",
+			actModeReasoningEffort: "none",
+		} as any)
+		mocks.stateManager.getGlobalSettingsKey.mockImplementation((key: string) => key === "planActSeparateModelsSetting")
+		const store = createProviderConfigStore()
+		const providerId = parseProviderId("deepseek")
+		expect(store.read(providerId, "plan")).toMatchObject({ reasoningEffort: "medium", reasoningInherited: true })
+		expect(manager.read().modes).toEqual({})
+		store.write(providerId, { reasoning: { enabled: true, effort: "high" } }, "plan")
+		store.write(providerId, { reasoning: { enabled: true, effort: "low" } }, "act")
+		mocks.getProviderSettingsManager.mockReturnValue(new ProviderSettingsManager({ filePath }) as never)
+		for (const mode of ["plan", "act", "plan"] as const) {
+			const config = await buildSessionConfig({ cwd: "/tmp/workspace", mode })
+			expect(config.reasoningEffort).toBe(mode === "plan" ? "high" : "low")
+			expect(store.read(providerId, mode).reasoningEffort).toBe(config.reasoningEffort)
+		}
+		manager.saveProviderSettings({ provider: "deepseek", reasoning: { enabled: false, effort: "low" } })
+		expect((await buildSessionConfig({ cwd: "/tmp/workspace", mode: "plan" })).reasoningEffort).toBe("high")
+		expect(manager.getProviderSettings("deepseek")?.reasoning).toEqual({ enabled: false })
+		manager.saveProviderSettings({ provider: "deepseek", reasoning: { effort: "medium" } })
+		store.write(providerId, { reasoning: { enabled: false, effort: "none" } }, "act")
+		expect((await buildSessionConfig({ cwd: "/tmp/workspace", mode: "act" })).thinking).toBe(false)
+		store.write(providerId, { reasoning: null }, "act")
+		expect(store.read(providerId, "act")).toMatchObject({ reasoningEffort: "medium", reasoningInherited: true })
+		expect((await buildSessionConfig({ cwd: "/tmp/workspace", mode: "act" })).reasoningEffort).toBe("medium")
+		mocks.stateManager.getGlobalSettingsKey.mockReturnValue(false)
+		store.write(providerId, { reasoning: { enabled: true, effort: "low" } }, "plan")
+		for (const mode of ["plan", "act"] as const) {
+			expect(store.read(providerId, mode).reasoningEffort).toBe("low")
+			expect((await buildSessionConfig({ cwd: "/tmp/workspace", mode })).reasoningEffort).toBe("low")
+		}
 	})
 
 	it("keeps an OpenAI Compatible model with saved overrides able to reason, so a disable reaches the wire", async () => {

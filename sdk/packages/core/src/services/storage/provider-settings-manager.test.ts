@@ -22,6 +22,60 @@ describe("ProviderSettingsManager", () => {
 		}
 	});
 
+	it("keeps per-mode reasoning across restart and falls back after clearing", () => {
+		const tempDir = mkdtempSync(path.join(os.tmpdir(), "core-mode-reasoning-"));
+		tempDirs.push(tempDir);
+		const filePath = path.join(tempDir, "providers.json");
+		const manager = new ProviderSettingsManager({ filePath });
+		manager.saveProviderSettings({
+			provider: "deepseek",
+			reasoning: { enabled: true, effort: "medium" },
+		});
+		expect(manager.getReasoningSettings("deepseek", "plan")).toEqual({
+			enabled: true,
+			effort: "medium",
+		});
+		expect(manager.read().modes).toEqual({});
+		manager.setReasoningOverride("deepseek", "plan", {
+			enabled: true,
+			effort: "high",
+		});
+		manager.setReasoningOverride("deepseek", "act", {
+			enabled: true,
+			effort: "low",
+		});
+		const reloaded = new ProviderSettingsManager({ filePath });
+		for (const mode of ["plan", "act", "plan"] as const) {
+			expect(reloaded.getReasoningSettings("deepseek", mode)?.effort).toBe(
+				mode === "plan" ? "high" : "low",
+			);
+		}
+		expect(reloaded.getReasoningSettings("deepseek")?.effort).toBe("medium");
+		reloaded.setReasoningOverride("deepseek", "act", {
+			enabled: false,
+			effort: "none",
+		});
+		expect(reloaded.getReasoningSettings("deepseek", "act")?.enabled).toBe(
+			false,
+		);
+		reloaded.setReasoningOverride("deepseek", "act", undefined);
+		expect(reloaded.hasReasoningOverride("deepseek", "act")).toBe(false);
+		expect(reloaded.read().modes).not.toHaveProperty("act");
+		reloaded.saveProviderSettings({
+			provider: "deepseek",
+			reasoning: { effort: "low" },
+		});
+		expect(reloaded.getReasoningSettings("deepseek", "act")?.effort).toBe(
+			"low",
+		);
+		expect(reloaded.getReasoningSettings("deepseek", "plan")?.effort).toBe(
+			"high",
+		);
+		expect(reloaded.getReasoningSettings("openai", "plan")).toBeUndefined();
+		reloaded.setReasoningOverride("deepseek", "plan", undefined);
+		expect(JSON.parse(readFileSync(filePath, "utf8")).modes).toEqual({});
+	});
+
 	it("persists and restores provider settings", () => {
 		const tempDir = mkdtempSync(
 			path.join(os.tmpdir(), "core-provider-settings-"),
