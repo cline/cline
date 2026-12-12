@@ -75,12 +75,21 @@ function renderTextArea(selectedImages: string[] = []) {
 	return { textarea: screen.getByPlaceholderText("Type a message"), setSelectedImages }
 }
 
-function pasteImage(target: HTMLElement) {
-	const file = new File(["png"], "screenshot.png", { type: "image/png" })
+function pasteImage(target: HTMLElement, type = "image/png") {
+	const file = new File(["image"], "screenshot", { type })
 	return fireEvent.paste(target, {
 		clipboardData: {
-			items: [{ kind: "file", type: "image/png", getAsFile: () => file }],
+			items: [{ kind: "file", type, getAsFile: () => file }],
 			getData: () => "",
+		},
+	})
+}
+
+function dragImage(target: HTMLElement, type: string) {
+	fireEvent.dragEnter(target, {
+		dataTransfer: {
+			types: ["Files"],
+			items: [{ kind: "file", type }],
 		},
 	})
 }
@@ -194,5 +203,57 @@ describe("ChatTextArea image attachments vs. model capability", () => {
 		renderTextArea()
 
 		expect(screen.queryByTestId("images-unsupported-notice")).not.toBeInTheDocument()
+	})
+
+	it("shows a notice when dragging an unsupported image MIME type", () => {
+		const { textarea } = renderTextArea()
+
+		dragImage(textarea, "image/gif")
+
+		expect(screen.getByText("Only PNG, JPEG and WebP images can be attached")).toBeInTheDocument()
+	})
+
+	it("shows a notice when dragging an image over a model without image support", () => {
+		mocks.supportsImages = false
+		const { textarea } = renderTextArea()
+
+		dragImage(textarea, "image/png")
+
+		expect(screen.getByText("The current model doesn't support images")).toBeInTheDocument()
+	})
+
+	it("does not show a drag notice when image support is unknown", () => {
+		mocks.supportsImages = undefined
+		const { textarea } = renderTextArea()
+
+		dragImage(textarea, "image/png")
+
+		expect(screen.queryByText("Only PNG, JPEG and WebP images can be attached")).not.toBeInTheDocument()
+		expect(screen.queryByText("The current model doesn't support images")).not.toBeInTheDocument()
+	})
+
+	it("does not attach a dropped image with an unsupported MIME type", async () => {
+		const { textarea, setSelectedImages } = renderTextArea()
+		const file = new File(["image"], "screenshot.gif", { type: "image/gif" })
+
+		fireEvent.drop(textarea, {
+			dataTransfer: {
+				types: ["Files"],
+				items: [{ kind: "file", type: "image/gif" }],
+				files: [file],
+				getData: () => "",
+			},
+		})
+
+		expect(screen.getByText("Only PNG, JPEG and WebP images can be attached")).toBeInTheDocument()
+		expect(setSelectedImages).not.toHaveBeenCalled()
+	})
+
+	it("does not attach a pasted image with an unsupported MIME type", () => {
+		const { textarea, setSelectedImages } = renderTextArea()
+
+		pasteImage(textarea, "image/gif")
+
+		expect(setSelectedImages).not.toHaveBeenCalled()
 	})
 })
