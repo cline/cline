@@ -51,10 +51,27 @@ export function expandPastedTextSnippets(
 	text: string,
 	snippets: readonly PastedTextSnippet[],
 ): string {
-	let expanded = text;
-	for (const snippet of snippets) {
-		if (!expanded.includes(snippet.marker)) continue;
-		expanded = expanded.split(snippet.marker).join(snippet.text);
+	if (snippets.length === 0) return text;
+
+	// A preview can quote another marker. Consume the entire outer marker
+	// from the original prompt and never scan the restored text.
+	const longestFirst = snippets
+		.filter(({ marker }) => marker.length > 0)
+		.sort((a, b) => b.marker.length - a.marker.length);
+	let expanded = "";
+	let cursor = 0;
+	let start = text.indexOf("[");
+	while (start !== -1) {
+		const match = longestFirst.find(({ marker }) =>
+			text.startsWith(marker, start),
+		);
+		if (!match) {
+			start = text.indexOf("[", start + 1);
+			continue;
+		}
+		expanded += text.slice(cursor, start) + match.text;
+		cursor = start + match.marker.length;
+		start = text.indexOf("[", cursor);
 	}
-	return expanded;
+	return expanded + text.slice(cursor);
 }
