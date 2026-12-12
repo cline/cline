@@ -951,6 +951,16 @@ const OPENAI_COMPATIBLE_SPEC_OVERRIDES: BuiltinSpecOverride[] = [
 		metadata: ANTHROPIC_ROUTING_METADATA,
 	},
 	{
+		id: "xiuai",
+		name: "XiuAI",
+		description: "Multi-protocol LLM API gateway",
+		family: "openai-compatible",
+		defaultModelId: "claude-sonnet-4-6",
+		apiKeyEnv: ["XIUAI_API_KEY"],
+		defaults: { baseUrl: "https://router-api.xiu.ai/v1" },
+		metadata: ANTHROPIC_ROUTING_METADATA,
+	},
+	{
 		id: "hicap",
 		name: "HiCap",
 		description: "HiCap AI platform",
