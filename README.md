@@ -47,7 +47,7 @@ Run Cline in your terminal.
 Interactive chat or fully headless 
 for CI/CD and scripting.
 
-```
+```bash
 npm i -g cline
 ```
 
@@ -89,7 +89,7 @@ The same Cline experience in IntelliJ IDEA,
 PyCharm, WebStorm, GoLand, and the rest of
 the JetBrains family.
 
-<a href="https://plugins.jetbrains.com/plugin/28247-cline">Install from JetBrains Marketplace</a>
+<a href="https://jetbrains.com">Install from JetBrains Marketplace</a>
 <br><br>
 
 </td>
@@ -105,12 +105,11 @@ the JetBrains family.
 ### SDK
 
 Build your own AI agents and integrations powered by the same engine that runs the CLI, desktop app, VS Code extension, and JetBrains plugin. Custom tools, multi-agent teams, connectors, scheduled automations, and more.
-
-```
+```bash
 npm install @cline/sdk
 ```
 
-<a href="https://docs.cline.bot/cline-sdk/overview">Documentation</a>
+<a href="https://cline.bot">Documentation</a>
 <br><br>
 
 </td>
