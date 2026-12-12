@@ -443,6 +443,18 @@ describe("built-in provider metadata", () => {
 		});
 	});
 
+	it("registers XiuAI as a declarative OpenAI-compatible provider without popular ranking", async () => {
+		const provider = await getProvider("xiuai");
+		expect(provider).toMatchObject({
+			id: "xiuai",
+			name: "XiuAI",
+			baseUrl: "https://router-api.xiu.ai/v1",
+			defaultModelId: "claude-sonnet-4-6",
+			client: "openai-compatible",
+		});
+		expect(provider?.capabilities ?? []).not.toContain("popular");
+	});
+
 	it("serves the ai& default model from the catalog instead of the stub fallback", async () => {
 		const provider = await getProvider("aiand");
 		const models = await getModelsForProvider("aiand");

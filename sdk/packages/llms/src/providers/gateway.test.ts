@@ -1030,6 +1030,7 @@ describe("sdk-gateway", () => {
 			"sapaicore",
 			"vercel-ai-gateway",
 			"vertex",
+			"xiuai",
 		]);
 	});
 
