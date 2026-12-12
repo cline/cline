@@ -173,6 +173,59 @@ describe("MessageScroller turn identity", () => {
 	});
 });
 
+describe("MessageScroller streaming output", () => {
+	let notifyResize: () => void;
+
+	beforeEach(() => {
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				constructor(private readonly callback: () => void) {}
+				observe(target: HTMLElement) {
+					if (target.dataset.slot === "message-scroller-content") {
+						notifyResize = this.callback;
+					}
+				}
+				disconnect() {}
+			},
+		);
+	});
+
+	afterEach(() => vi.unstubAllGlobals());
+
+	async function resizeContent() {
+		await act(async () => {
+			notifyResize();
+			await new Promise((resolve) => requestAnimationFrame(resolve));
+		});
+	}
+
+	it.each([
+		{ initialRows: ["user-new"] },
+		{ initialRows: ["user-new", "first-output"] },
+	])("follows new output when $initialRows already fills the available space", async ({
+		initialRows,
+	}) => {
+		await renderRows(history);
+		const rows = [...history, ...initialRows];
+		await renderRows(rows);
+		await resizeContent();
+		expect(viewport().scrollTop).toBe(1512);
+
+		rows.push("more-output");
+		await renderRows(rows);
+		await resizeContent();
+		expect(viewport().scrollTop).toBe(
+			viewport().scrollHeight - viewport().clientHeight,
+		);
+
+		await readAt(600);
+		await renderRows([...rows, "later-output"]);
+		await resizeContent();
+		expect(viewport().scrollTop).toBe(600);
+	});
+});
+
 describe("MessageScrollerButton", () => {
 	afterEach(() => vi.unstubAllGlobals());
 
