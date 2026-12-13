@@ -939,6 +939,15 @@ function ChatInputBarImpl({
 		[modelSupportsReasoning, onReasoningChange, provider],
 	);
 
+	// A level carried over from another model would still be sent while the
+	// picker is disabled, and providers such as Ollama reject thinking on a
+	// model without it.
+	useEffect(() => {
+		if (modelSupportsReasoning === false && (thinking || reasoningEffort)) {
+			onReasoningChange({ thinking: undefined, reasoningEffort: undefined });
+		}
+	}, [modelSupportsReasoning, onReasoningChange, reasoningEffort, thinking]);
+
 	const seededReasoningProviderRef = useRef<string | null>(null);
 	useEffect(() => {
 		if (modelSupportsReasoning !== true) {
