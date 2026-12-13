@@ -442,3 +442,104 @@ describe("createSpawnAgentTool", () => {
 		);
 	});
 });
+
+describe("createSpawnAgentTool spawn limits", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+
+	it("refuses to spawn beyond the maximum nesting depth", async () => {
+		const { createSpawnAgentTool } = await import("./spawn-agent-tool.js");
+		const tool = createSpawnAgentTool({
+			configProvider: createDelegatedAgentConfigProvider({
+				providerId: "anthropic",
+				modelId: "mock-model",
+			}),
+			spawnDepth: 2,
+			maxSpawnDepth: 2,
+		});
+
+		await expect(
+			tool.execute(
+				{
+					systemPrompt: "You are focused",
+					task: "Do delegated work",
+				},
+				{
+					agentId: "parent-1",
+					conversationId: "conv-parent",
+					iteration: 1,
+				},
+			),
+		).rejects.toThrow("maximum sub-agent nesting depth of 2");
+		expect(runMock).not.toHaveBeenCalled();
+	});
+
+	it("spawns below the maximum nesting depth", async () => {
+		const { createSpawnAgentTool } = await import("./spawn-agent-tool.js");
+		runMock.mockResolvedValue({
+			text: "sub-agent result",
+			iterations: 2,
+			finishReason: "completed",
+			usage: { inputTokens: 11, outputTokens: 7 },
+		});
+		const tool = createSpawnAgentTool({
+			configProvider: createDelegatedAgentConfigProvider({
+				providerId: "anthropic",
+				modelId: "mock-model",
+			}),
+			spawnDepth: 1,
+			maxSpawnDepth: 2,
+		});
+
+		const output = await tool.execute(
+			{
+				systemPrompt: "You are focused",
+				task: "Do delegated work",
+			},
+			{
+				agentId: "parent-1",
+				conversationId: "conv-parent",
+				iteration: 1,
+			},
+		);
+
+		expect(output.text).toBe("sub-agent result");
+		expect(runMock).toHaveBeenCalledTimes(1);
+	});
+
+	it("refuses to spawn once the shared sub-agent budget is exhausted", async () => {
+		const { createSpawnAgentTool } = await import("./spawn-agent-tool.js");
+		runMock.mockResolvedValue({
+			text: "sub-agent result",
+			iterations: 2,
+			finishReason: "completed",
+			usage: { inputTokens: 11, outputTokens: 7 },
+		});
+		const spawnBudget = { limit: 1, spawned: 0 };
+		const tool = createSpawnAgentTool({
+			configProvider: createDelegatedAgentConfigProvider({
+				providerId: "anthropic",
+				modelId: "mock-model",
+			}),
+			spawnBudget,
+		});
+		const context = {
+			agentId: "parent-1",
+			conversationId: "conv-parent",
+			iteration: 1,
+		};
+		const input = {
+			systemPrompt: "You are focused",
+			task: "Do delegated work",
+		};
+
+		await tool.execute(input, context);
+		expect(spawnBudget.spawned).toBe(1);
+
+		await expect(tool.execute(input, context)).rejects.toThrow(
+			"already started 1 sub-agents, the maximum allowed",
+		);
+		expect(runMock).toHaveBeenCalledTimes(1);
+	});
+});
