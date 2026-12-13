@@ -343,8 +343,9 @@ export class CommandTerminationError extends Error {
 	constructor(
 		readonly signal: NodeJS.Signals | null,
 		readonly output: string,
+		message?: string,
 	) {
-		super(commandCompletionMessage(null, signal));
+		super(message ?? commandCompletionMessage(null, signal));
 		this.name = "CommandTerminationError";
 	}
 }

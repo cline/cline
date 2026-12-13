@@ -1,4 +1,4 @@
-import { CommandExitError } from "@cline/core"
+import { CommandExitError, CommandTerminationError } from "@cline/core"
 import { EventEmitter } from "events"
 import * as fs from "fs"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -402,7 +402,7 @@ describe("executeForeground", () => {
 		expect(result).toContain("dropped")
 	})
 
-	it("throws CommandExitError when the terminal closes mid-command, even with no exit code", async () => {
+	it("throws CommandTerminationError (no fabricated exit code) when the terminal closes mid-command", async () => {
 		const process = createFakeTerminalProcess({
 			lines: ["partial output"],
 			completionDetails: { terminalClosed: true },
@@ -413,12 +413,14 @@ describe("executeForeground", () => {
 			await executeForeground("long-running-cmd", "/workspace", terminalManager, 1000)
 			expect.unreachable("expected executeForeground to throw when the terminal closed mid-command")
 		} catch (error) {
-			expect(error).toBeInstanceOf(CommandExitError)
-			expect((error as InstanceType<typeof CommandExitError>).output).toContain("Terminal closed")
+			expect(error).toBeInstanceOf(CommandTerminationError)
+			expect(error).not.toBeInstanceOf(CommandExitError)
+			expect((error as Error).message).not.toContain("exited with code 1")
+			expect((error as InstanceType<typeof CommandTerminationError>).output).toContain("Terminal closed")
 		}
 	})
 
-	it("throws an indeterminate CommandExitError when command completion cannot be observed", async () => {
+	it("throws an indeterminate CommandTerminationError when command completion cannot be observed", async () => {
 		const process = createFakeTerminalProcess({
 			lines: ["partial output"],
 			completionDetails: { unobservedCommand: { source: "sendText", ownership: "managed" } },
@@ -429,12 +431,18 @@ describe("executeForeground", () => {
 			await executeForeground("long-running-cmd", "/workspace", terminalManager, 1000)
 			expect.unreachable("expected executeForeground to reject indeterminate completion")
 		} catch (error) {
-			expect(error).toBeInstanceOf(CommandExitError)
-			expect((error as InstanceType<typeof CommandExitError>).output).toContain("must not be assumed to have succeeded")
-			expect((error as InstanceType<typeof CommandExitError>).output).toContain(
+			expect(error).toBeInstanceOf(CommandTerminationError)
+			expect(error).not.toBeInstanceOf(CommandExitError)
+			expect((error as Error).message).toContain("exit status unknown")
+			expect((error as Error).message).not.toContain("exited with code 1")
+			expect((error as InstanceType<typeof CommandTerminationError>).output).toContain(
+				"must not be assumed to have succeeded",
+			)
+			expect((error as InstanceType<typeof CommandTerminationError>).output).toContain("shell integration")
+			expect((error as InstanceType<typeof CommandTerminationError>).output).toContain(
 				"The terminal remains open for now, but starting another foreground command will attempt to close it",
 			)
-			expect((error as InstanceType<typeof CommandExitError>).output).toContain("partial output")
+			expect((error as InstanceType<typeof CommandTerminationError>).output).toContain("partial output")
 		}
 	})
 
@@ -449,11 +457,13 @@ describe("executeForeground", () => {
 			await executeForeground("remote-command", "/workspace", createFakeTerminalManager(process), 1000)
 			expect.unreachable("expected executeForeground to reject indeterminate completion")
 		} catch (error) {
-			expect(error).toBeInstanceOf(CommandExitError)
-			expect((error as InstanceType<typeof CommandExitError>).output).toContain(
+			expect(error).toBeInstanceOf(CommandTerminationError)
+			expect((error as InstanceType<typeof CommandTerminationError>).output).toContain(
 				"left open and will not be closed automatically",
 			)
-			expect((error as InstanceType<typeof CommandExitError>).output).not.toContain("next foreground command")
+			expect((error as InstanceType<typeof CommandTerminationError>).output).not.toContain(
+				"next foreground command",
+			)
 		}
 	})
 

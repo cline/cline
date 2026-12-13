@@ -13,6 +13,7 @@
 
 import {
 	CommandExitError,
+	CommandTerminationError,
 	createShellExecutor,
 	createShellTool,
 	MAX_COMMAND_OUTPUT_CHARS,
@@ -448,7 +449,14 @@ export async function executeForeground(
 					output.length > 0
 						? `[Terminal closed while the command was running; output may be incomplete]\n${output}`
 						: "[Terminal closed while the command was running; no output was captured]"
-				throw new CommandExitError(1, result)
+				// No exit code was observed, so do not fabricate one: a
+				// CommandExitError(1) renders as "Command exited with code 1",
+				// which the agent reads as a real failure of the command.
+				throw new CommandTerminationError(
+					null,
+					result,
+					"Terminal closed while the command was running; exit status unknown",
+				)
 			}
 
 			if (completionDetails?.unobservedCommand) {
@@ -457,11 +465,18 @@ export async function executeForeground(
 					disposition === "disposeBeforeNextTerminalAcquisition"
 						? "The terminal remains open for now, but starting another foreground command will attempt to close it, stopping the command if it is still running."
 						: "The terminal has been left open and will not be closed automatically."
+				const unknownStatus =
+					"Exit status is unknown because shell integration may not be active in this terminal; this is not a reported exit code."
 				const result =
 					output.length > 0
-						? `[Command completion could not be observed; the command may still be running and must not be assumed to have succeeded. ${lifecycle}]\n${output}`
-						: `[Command completion could not be observed; the command may still be running and must not be assumed to have succeeded. ${lifecycle}]`
-				throw new CommandExitError(1, result)
+						? `[Command completion could not be observed; the command may still be running and must not be assumed to have succeeded. ${unknownStatus} ${lifecycle}]\n${output}`
+						: `[Command completion could not be observed; the command may still be running and must not be assumed to have succeeded. ${unknownStatus} ${lifecycle}]`
+				// Same as above: unknown completion is not exit code 1.
+				throw new CommandTerminationError(
+					null,
+					result,
+					"Command completion could not be observed; exit status unknown",
+				)
 			}
 
 			// Plumb the exit code from onDidEndTerminalShellExecution through to the tool
