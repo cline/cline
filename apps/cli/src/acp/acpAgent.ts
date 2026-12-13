@@ -118,11 +118,18 @@ export class AcpAgent implements Agent {
 
 	constructor(
 		conn: AgentSideConnection,
-		options?: { autoApproveTools?: boolean; reasoning?: ResolvedCliReasoning },
+		options?: {
+			autoApproveTools?: boolean;
+			reasoning?: ResolvedCliReasoning;
+			providerSettingsManager?: ProviderSettingsManager;
+		},
 	) {
 		this.conn = conn;
 		this.defaultAutoApproveTools = options?.autoApproveTools ?? false;
 		this.reasoning = options?.reasoning ?? {};
+		if (options?.providerSettingsManager) {
+			this.providerSettingsManager = options.providerSettingsManager;
+		}
 	}
 
 	async initialize(_params: InitializeRequest): Promise<InitializeResponse> {
@@ -188,19 +195,26 @@ export class AcpAgent implements Agent {
 
 		const defaultMode = "act";
 		const providerId =
-			process.env.CLINE_PROVIDER ?? this.authResult?.providerId ?? "cline";
+			process.env.CLINE_PROVIDER?.trim() ||
+			this.authResult?.providerId ||
+			"cline";
 
 		const providerModels = await Llms.getModelsForProvider(
 			providerId,
 			CHAT_MODEL_QUERY_OPTIONS,
 		);
+		const configuredModelId =
+			this.providerSettingsManager.getProviderSettings(providerId)?.model;
+		const preferredModelId =
+			process.env.CLINE_MODEL?.trim() || configuredModelId;
 		// Model ids are provider-scoped, so the default must come from the
 		// provider's own catalog: `cline-pass` uses `cline-pass/…` ids that mean
 		// nothing to `cline`, and vice versa.
 		const defaultModelId = await resolveDefaultModelId(
 			providerId,
-			process.env.CLINE_MODEL,
+			preferredModelId,
 			providerModels,
+			{ allowUnlistedPreferred: Boolean(preferredModelId?.trim()) },
 		);
 
 		this.sessions.set(sessionId, {
@@ -259,17 +273,20 @@ export class AcpAgent implements Agent {
 				(await session.sessionManager.readMessages(session.activeSessionId)) ??
 				[];
 		} else {
+			const hadExistingSession = Boolean(session);
 			if (!session) {
-				// Provider/model are not persisted per session — a session
-				// loaded on a fresh connection starts from the same defaults
-				// as a new session, with the model resolved against the
-				// provider's own catalog just like newSession.
 				const providerId =
-					process.env.CLINE_PROVIDER ?? this.authResult?.providerId ?? "cline";
+					process.env.CLINE_PROVIDER?.trim() ||
+					this.authResult?.providerId ||
+					"cline";
 				const providerModels = await Llms.getModelsForProvider(
 					providerId,
 					CHAT_MODEL_QUERY_OPTIONS,
 				);
+				const configuredModelId =
+					this.providerSettingsManager.getProviderSettings(providerId)?.model;
+				const preferredModelId =
+					process.env.CLINE_MODEL?.trim() || configuredModelId;
 				session = {
 					id: params.sessionId,
 					cwd: params.cwd,
@@ -278,8 +295,9 @@ export class AcpAgent implements Agent {
 					currentProviderId: providerId,
 					currentModelId: await resolveDefaultModelId(
 						providerId,
-						process.env.CLINE_MODEL,
+						preferredModelId,
 						providerModels,
+						{ allowUnlistedPreferred: Boolean(preferredModelId?.trim()) },
 					),
 					autoApproveTools: this.defaultAutoApproveTools,
 				};
@@ -289,6 +307,7 @@ export class AcpAgent implements Agent {
 				messages =
 					(await this.ensureSessionManager(session, params.sessionId, {
 						resume: true,
+						restoreSavedModel: !hadExistingSession,
 					})) ?? [];
 			} catch (error) {
 				this.sessions.delete(params.sessionId);
@@ -379,7 +398,22 @@ export class AcpAgent implements Agent {
 
 			if (result) {
 				stopReason = mapFinishReason(result.finishReason);
+				if (result.finishReason === "error" && !session.fatalError) {
+					session.fatalError = new Error(
+						result.text?.trim() || "The agent run failed.",
+					);
+				}
 			}
+		} catch (error) {
+			if (abortController.signal.aborted) {
+				return { stopReason: "cancelled" };
+			}
+			if (error instanceof RequestError) {
+				throw error;
+			}
+			throw toAcpPromptError(
+				error instanceof Error ? error : new Error(describeAgentError(error)),
+			);
 		} finally {
 			session.abortController = undefined;
 		}
@@ -637,6 +671,16 @@ export class AcpAgent implements Agent {
 	 * the client doesn't have to re-authenticate every time.
 	 */
 	private tryRestoreAuth(): AcpAuthResult | undefined {
+		const lastUsed = this.providerSettingsManager.getLastUsedProviderSettings();
+		if (lastUsed?.provider && isAcpAuthMethodId(lastUsed.provider)) {
+			const lastUsedKey = getPersistedProviderApiKey(
+				lastUsed.provider,
+				lastUsed,
+			);
+			if (lastUsedKey) {
+				return { providerId: lastUsed.provider, apiKey: lastUsedKey };
+			}
+		}
 		for (const method of ACP_AUTH_METHODS) {
 			const settings = this.providerSettingsManager.getProviderSettings(
 				method.id,
@@ -692,31 +736,37 @@ export class AcpAgent implements Agent {
 	private async ensureSessionManager(
 		session: SessionState,
 		acpSessionId: string,
-		options?: { resume?: boolean },
+		options?: { resume?: boolean; restoreSavedModel?: boolean },
 	): Promise<MessageWithMetadata[] | undefined> {
 		if (session.sessionManager) {
 			return undefined;
 		}
 
-		const config = await this.buildConfig(session);
+		const cwd = session.cwd || process.cwd();
+		const workspaceRoot = resolveWorkspaceRoot(cwd);
+		const toolPolicies: Config["toolPolicies"] = {
+			"*": { autoApprove: false },
+		};
 
 		const sessionManager = await createCliCore({
-			toolPolicies: config.toolPolicies,
+			toolPolicies,
 			capabilities: {
 				requestToolApproval: (request) =>
 					session.autoApproveTools
 						? Promise.resolve({ approved: true })
 						: requestAcpToolApproval(this.conn, acpSessionId, request),
 			},
-			cwd: config.cwd,
-			workspaceRoot: config.workspaceRoot,
+			cwd,
+			workspaceRoot,
 		});
 
 		let initialMessages: MessageWithMetadata[] | undefined;
 		if (options?.resume) {
-			initialMessages = await sessionManager
-				.readMessages(acpSessionId)
-				.catch(() => undefined);
+			const [loadedMessages, persistedSession] = await Promise.all([
+				sessionManager.readMessages(acpSessionId).catch(() => undefined),
+				sessionManager.get(acpSessionId).catch(() => undefined),
+			]);
+			initialMessages = loadedMessages;
 
 			if (!initialMessages || initialMessages.length === 0) {
 				await sessionManager
@@ -724,10 +774,48 @@ export class AcpAgent implements Agent {
 					.catch(() => {});
 				throw RequestError.resourceNotFound(acpSessionId);
 			}
+
+			if (options.restoreSavedModel) {
+				const messageModel = findSavedSessionModelInfo(initialMessages);
+				const savedProviderId =
+					normalizeNonHubValue(persistedSession?.provider) ??
+					messageModel.providerId;
+				const resolvedProviderId =
+					normalizeNonHubValue(process.env.CLINE_PROVIDER) ??
+					savedProviderId ??
+					session.currentProviderId;
+				const savedModelCandidate =
+					normalizeNonHubValue(persistedSession?.model) ?? messageModel.modelId;
+				const savedModelId =
+					!savedProviderId || savedProviderId === resolvedProviderId
+						? savedModelCandidate
+						: undefined;
+				const configuredModelId =
+					this.providerSettingsManager.getProviderSettings(
+						resolvedProviderId,
+					)?.model;
+				const preferredModelId =
+					process.env.CLINE_MODEL?.trim() ||
+					savedModelId ||
+					configuredModelId?.trim();
+				const providerModels = await Llms.getModelsForProvider(
+					resolvedProviderId,
+					CHAT_MODEL_QUERY_OPTIONS,
+				);
+				session.currentProviderId = resolvedProviderId;
+				session.currentModelId = await resolveDefaultModelId(
+					resolvedProviderId,
+					preferredModelId,
+					providerModels,
+					{ allowUnlistedPreferred: Boolean(preferredModelId) },
+				);
+			}
 		} else {
 			initialMessages = session.pendingInitialMessages;
 			session.pendingInitialMessages = undefined;
 		}
+
+		const config = await this.buildConfig(session);
 
 		session.unsubscribe = subscribeToAgentEvents(
 			sessionManager,
@@ -766,7 +854,14 @@ export class AcpAgent implements Agent {
 		const workspaceRoot = resolveWorkspaceRoot(cwd);
 		// Resolve credentials: env vars take precedence, then session provider.
 		const providerId = process.env.CLINE_PROVIDER ?? session.currentProviderId;
-		const apiKey = process.env.CLINE_API_KEY ?? this.authResult?.apiKey ?? "";
+		const persistedSettings =
+			this.providerSettingsManager.getProviderSettings(providerId);
+		const apiKey =
+			process.env.CLINE_API_KEY ??
+			(this.authResult?.providerId === providerId
+				? this.authResult.apiKey
+				: getPersistedProviderApiKey(providerId, persistedSettings)) ??
+			"";
 		const systemPrompt = await resolveSystemPrompt({
 			cwd,
 			providerId,
@@ -815,14 +910,38 @@ export class AcpAgent implements Agent {
 	}
 }
 
+function normalizeNonHubValue(value: string | undefined): string | undefined {
+	const trimmed = value?.trim();
+	return trimmed && trimmed !== "hub" ? trimmed : undefined;
+}
+
+function findSavedSessionModelInfo(messages: MessageWithMetadata[]): {
+	providerId?: string;
+	modelId?: string;
+} {
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const modelInfo = messages[i]?.modelInfo;
+		const providerId = normalizeNonHubValue(modelInfo?.provider);
+		const modelId = normalizeNonHubValue(modelInfo?.id);
+		if (providerId || modelId) {
+			return { providerId, modelId };
+		}
+	}
+	return {};
+}
+
 async function resolveDefaultModelId(
 	providerId: string,
 	preferredModelId: string | undefined,
 	providerModels: Record<string, unknown>,
+	options?: { allowUnlistedPreferred?: boolean },
 ): Promise<string> {
 	const modelIds = Object.keys(providerModels);
 	const preferred = preferredModelId?.trim();
-	if (preferred && modelIds.includes(preferred)) {
+	if (
+		preferred &&
+		(modelIds.includes(preferred) || options?.allowUnlistedPreferred)
+	) {
 		return preferred;
 	}
 	const providerDefault = (await Llms.getProvider(providerId))?.defaultModelId;
