@@ -46,6 +46,30 @@ export interface SpawnAgentOutput {
 	};
 }
 
+/**
+ * Maximum nesting depth for sub-agents spawned through this tool when the
+ * host does not configure a limit. The root agent is depth 0, so the default
+ * allows five levels of delegation below it.
+ */
+export const DEFAULT_MAX_SPAWN_DEPTH = 5;
+
+/**
+ * Default cap on the total number of sub-agents one root session may start
+ * when the host wires a shared budget without setting its own limit.
+ */
+export const DEFAULT_MAX_SUB_AGENTS_PER_SESSION = 50;
+
+/**
+ * Shared counter for the sub-agents started under one root agent. The host
+ * creates one budget per root session and hands the same object to every
+ * spawn_agent tool in the delegation tree, so the limit covers the whole
+ * tree rather than a single parent.
+ */
+export interface SpawnBudget {
+	limit: number;
+	spawned: number;
+}
+
 export interface SubAgentStartContext {
 	subAgentId: string;
 	conversationId: string;
@@ -95,6 +119,23 @@ export interface SpawnAgentToolConfig {
 	 */
 	onSubAgentEnd?: (context: SubAgentEndContext) => void | Promise<void>;
 	/**
+	 * Nesting depth of the agent that holds this tool (the root agent is 0).
+	 * Hosts that give spawned sub-agents their own spawn_agent tool must pass
+	 * the child's depth so the depth limit covers the whole tree.
+	 */
+	spawnDepth?: number;
+	/**
+	 * Maximum nesting depth for sub-agents. A spawn that would create an
+	 * agent deeper than this is refused with an error. Defaults to
+	 * DEFAULT_MAX_SPAWN_DEPTH.
+	 */
+	maxSpawnDepth?: number;
+	/**
+	 * Shared per-root budget of sub-agent starts. When provided, a spawn is
+	 * refused once the budget is exhausted.
+	 */
+	spawnBudget?: SpawnBudget;
+	/**
 	 * Optional per-tool policy for spawned sub-agents.
 	 */
 	toolPolicies?: Record<string, ToolPolicy>;
@@ -123,6 +164,24 @@ export function createSpawnAgentTool(
 		description: `Spawn a sub-agent with custom instructions for a specialized task. Waits for the sub-agent to finish and returns its result before your next step.`,
 		inputSchema: zodToJsonSchema(SpawnAgentInputSchema),
 		execute: async (input, context) => {
+			const spawnDepth = config.spawnDepth ?? 0;
+			const maxSpawnDepth =
+				config.maxSpawnDepth ?? DEFAULT_MAX_SPAWN_DEPTH;
+			if (spawnDepth + 1 > maxSpawnDepth) {
+				throw new Error(
+					`spawn_agent refused: this call would exceed the maximum sub-agent nesting depth of ${maxSpawnDepth}. ` +
+						"Work on the task yourself instead of delegating it further, or report back to the agent that delegated to you.",
+				);
+			}
+			if (config.spawnBudget) {
+				if (config.spawnBudget.spawned >= config.spawnBudget.limit) {
+					throw new Error(
+						`spawn_agent refused: this session has already started ${config.spawnBudget.limit} sub-agents, the maximum allowed. ` +
+							"Work on the task yourself instead of delegating it further.",
+					);
+				}
+				config.spawnBudget.spawned += 1;
+			}
 			const tools = config.createSubAgentTools
 				? await config.createSubAgentTools(input, context)
 				: (config.subAgentTools ?? []);
