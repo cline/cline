@@ -26,7 +26,10 @@ export {
 	toTeamProgressLifecycleEvent,
 } from "./projections";
 export * from "./runtime";
-export type {
-	SubAgentEndContext,
-	SubAgentStartContext,
+export {
+	DEFAULT_MAX_SPAWN_DEPTH,
+	DEFAULT_MAX_SUB_AGENTS_PER_SESSION,
+	type SpawnBudget,
+	type SubAgentEndContext,
+	type SubAgentStartContext,
 } from "./spawn-agent-tool";
