@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceProvider } from "@/contexts/workspace-context";
 import { getInitialChatConfig } from "@/hooks/chat-session/constants";
 import { PromptDraftCache, usePromptDraft } from "@/hooks/use-prompt-draft";
-import type { ChatSessionStatus } from "@/lib/chat-schema";
+import type { ChatMessage, ChatSessionStatus } from "@/lib/chat-schema";
 import { desktopClient } from "@/lib/desktop-client";
 import {
 	MODEL_SELECTION_STORAGE_KEY,
@@ -212,6 +212,7 @@ async function renderVoiceComposer({
 	sessionId,
 	strictMode = false,
 	cloudHandoffAvailable = false,
+	getHistoryMessages,
 }: {
 	attachments?: Parameters<typeof ChatInputBar>[0]["attachments"];
 	model?: string;
@@ -229,6 +230,7 @@ async function renderVoiceComposer({
 	sessionId?: string;
 	strictMode?: boolean;
 	cloudHandoffAvailable?: boolean;
+	getHistoryMessages?: () => ChatMessage[];
 } = {}) {
 	const Wrapper = strictMode ? StrictMode : Fragment;
 	await act(async () => {
@@ -243,6 +245,7 @@ async function renderVoiceComposer({
 						cloudHandoffAvailable={cloudHandoffAvailable}
 						executionTarget={executionTarget}
 						sessionId={sessionId}
+						getHistoryMessages={getHistoryMessages}
 						attachments={attachments}
 						gitBranch="main"
 						hasRunningAgents={hasRunningAgents}
@@ -330,6 +333,96 @@ function DraftComposer({
 		</WorkspaceProvider>
 	);
 }
+
+describe("ChatInputBar prompt history", () => {
+	const sessionId = "session-a";
+	const messages: ChatMessage[] = [
+		{ id: "1", sessionId, role: "user", createdAt: 1, content: "Older prompt" },
+		{ id: "2", sessionId, role: "assistant", createdAt: 2, content: "Reply" },
+		{
+			id: "3",
+			sessionId,
+			role: "user",
+			createdAt: 3,
+			content: "Latest prompt\nSecond line\n<mode_notice>Hidden</mode_notice>",
+		},
+		{
+			id: "4",
+			sessionId: "session-b",
+			role: "user",
+			createdAt: 4,
+			content: "Other chat",
+		},
+	];
+
+	async function press(field: HTMLTextAreaElement, key: string, init?: KeyboardEventInit) {
+		const event = new KeyboardEvent("keydown", {
+			bubbles: true,
+			cancelable: true,
+			key,
+			...init,
+		});
+		await act(async () => field.dispatchEvent(event));
+		return event.defaultPrevented;
+	}
+
+	it("recalls only this chat's prompts and restores the draft without sending", async () => {
+		const onSend = vi.fn();
+		const onPromptInputChange = vi.fn();
+		const getHistoryMessages = vi.fn(() => messages);
+		await renderVoiceComposer({
+			sessionId,
+			prompt: "My draft",
+			getHistoryMessages,
+			onSend,
+			onPromptInputChange,
+		});
+		const field = container.querySelector("textarea")!;
+		field.setSelectionRange(0, 0);
+		expect(await press(field, "ArrowDown")).toBe(false);
+		expect(await press(field, "ArrowUp")).toBe(true);
+		expect(field.value).toBe("Latest prompt\nSecond line");
+		expect(field.selectionStart).toBe(0);
+		await press(field, "ArrowUp");
+		await press(field, "ArrowUp");
+		expect(field.value).toBe("Older prompt");
+		await press(field, "ArrowDown");
+		expect(field.value).toBe("Latest prompt\nSecond line");
+		await press(field, "ArrowDown");
+		expect(field.value).toBe("My draft");
+		expect(getHistoryMessages).toHaveBeenCalledTimes(1);
+		expect(onSend).not.toHaveBeenCalled();
+		expect(onPromptInputChange).not.toHaveBeenCalled();
+	});
+
+	it("leaves caret movement, selection and IME alone and sends edited recalled text only on Enter", async () => {
+		const onSend = vi.fn();
+		await renderVoiceComposer({
+			sessionId,
+			prompt: "My draft\nAnother line",
+			getHistoryMessages: () => messages,
+			onSend,
+		});
+		const field = container.querySelector("textarea")!;
+		field.setSelectionRange(12, 12);
+		expect(await press(field, "ArrowUp")).toBe(false);
+		field.setSelectionRange(0, 1);
+		expect(await press(field, "ArrowUp")).toBe(false);
+		field.setSelectionRange(0, 0);
+		expect(await press(field, "ArrowUp", { shiftKey: true })).toBe(false);
+		expect(await press(field, "ArrowUp", { isComposing: true })).toBe(false);
+		expect(await press(field, "ArrowUp")).toBe(true);
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(field, "Edited prompt");
+			field.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		field.setSelectionRange(0, 0);
+		expect(await press(field, "ArrowDown")).toBe(false);
+		expect(onSend).not.toHaveBeenCalled();
+		await press(field, "Enter");
+		expect(onSend).toHaveBeenCalledExactlyOnceWith("Edited prompt");
+	});
+});
 
 describe("ChatInputBar draft navigation", () => {
 	it("restores a failed send after the real composer acknowledges the external clear", async () => {
