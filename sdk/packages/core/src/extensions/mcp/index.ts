@@ -70,6 +70,8 @@ export {
 	createDisabledMcpToolPolicies,
 	createDisabledMcpToolPolicy,
 } from "./policies";
+export type { CreateProgressiveMcpToolsOptions } from "./progressive-tools";
+export { createProgressiveMcpTools } from "./progressive-tools";
 export type {
 	CreateMcpAppsRuntimeOptions,
 	McpAppResourceReadRequest,
