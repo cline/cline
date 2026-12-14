@@ -705,8 +705,20 @@ export class SdkTaskHistory {
 		return legacyItem ? { ...legacyItem, isLegacy: true } : undefined
 	}
 
-	async deleteTaskFromState(id: string): Promise<HistoryItem[]> {
+	/**
+	 * Removes one task's history record (session folder, legacy task, or cloud
+	 * record) without the refreshed listing {@link deleteTaskFromState} returns.
+	 * Reset flows (edited message / checkpoint restore) supersede a session
+	 * with a replacement and must drop the old record so History shows one
+	 * entry per thread; they keep the UI on the replacement, so the extra
+	 * listing would be wasted work.
+	 */
+	async deleteHistoryRecord(id: string): Promise<void> {
 		await this.deleteSession(id)
+	}
+
+	async deleteTaskFromState(id: string): Promise<HistoryItem[]> {
+		await this.deleteHistoryRecord(id)
 		return (await this.listHistory()).map(sessionHistoryRecordToHistoryItem)
 	}
 

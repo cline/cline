@@ -535,6 +535,17 @@ describe("SdkTaskHistory", () => {
 		expect(deleteLegacyTask).not.toHaveBeenCalled()
 	})
 
+	it("deleteHistoryRecord removes one record without listing the refreshed history", async () => {
+		const { history, deleteSession, listHistory } = makeHistory([makeSessionRecord("task-1"), makeSessionRecord("task-2")])
+
+		await history.deleteHistoryRecord("task-1")
+
+		expect(deleteSession).toHaveBeenCalledWith("task-1")
+		expect(listHistory).not.toHaveBeenCalled()
+		await expect(history.findHistoryItem("task-1")).resolves.toBeUndefined()
+		await expect(history.findHistoryItem("task-2")).resolves.toMatchObject({ id: "task-2" })
+	})
+
 	it("deletes legacy task records when deleting history", async () => {
 		legacyStateReaderMock.taskHistory = [makeHistoryItem("legacy-task", { task: "legacy prompt" })]
 		const { history, deleteSession } = makeHistory([])
