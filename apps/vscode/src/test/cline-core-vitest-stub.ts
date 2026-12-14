@@ -3,6 +3,8 @@ import { GENERATED_CLINE_RECOMMENDED_MODELS, getGeneratedModelsForProvider, MODE
 import { CLINE_DEFAULT_MODEL_ID, type CoreSpawnReason } from "@cline/shared"
 import { createFileReadExecutor } from "../../../../sdk/packages/core/src/extensions/tools/executors/file-read"
 
+export { defaultMcpToolNameTransform } from "../../../../sdk/packages/core/src/extensions/mcp/name-transform"
+
 export interface OAuthCredentials {
 	accessToken?: string
 	refreshToken?: string
