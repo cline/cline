@@ -14,7 +14,7 @@ export const GENERATED_PROVIDER_MODELS: {
   version: number
   providers: Record<string, Record<string, ModelInfo>>
 } = {
-  version: 1795652471541,
+  version: 1796575564856,
   providers: {
   "302ai": {
     "kimi-k3.1-pro": {
@@ -217832,6 +217832,45 @@ export const GENERATED_PROVIDER_MODELS: {
     }
   },
   "stepfun": {
+    "step-5": {
+      "id": "step-5",
+      "name": "Step 5",
+      "contextWindow": 1048576,
+      "maxInputTokens": 1000000,
+      "maxTokens": 65536,
+      "capabilities": [
+        "images",
+        "video",
+        "tools",
+        "reasoning",
+        "structured_output",
+        "temperature",
+        "prompt-cache"
+      ],
+      "reasoningOptions": [
+        {
+          "type": "effort",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        }
+      ],
+      "pricing": {
+        "input": 1.05043,
+        "output": 3.00124,
+        "cacheRead": 0.10504,
+        "cacheWrite": 0
+      },
+      "releaseDate": "2026-12-01",
+      "family": "step",
+      "metadata": {
+        "interleavedReasoningField": "reasoning_content"
+      }
+    },
     "step-5-preview": {
       "id": "step-5-preview",
       "name": "Step 5 Preview",
@@ -217998,6 +218037,45 @@ export const GENERATED_PROVIDER_MODELS: {
     }
   },
   "stepfun-ai": {
+    "step-5": {
+      "id": "step-5",
+      "name": "Step 5",
+      "contextWindow": 1048576,
+      "maxInputTokens": 1000000,
+      "maxTokens": 65536,
+      "capabilities": [
+        "images",
+        "video",
+        "tools",
+        "reasoning",
+        "structured_output",
+        "temperature",
+        "prompt-cache"
+      ],
+      "reasoningOptions": [
+        {
+          "type": "effort",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        }
+      ],
+      "pricing": {
+        "input": 1,
+        "output": 2.7,
+        "cacheRead": 0.1,
+        "cacheWrite": 0
+      },
+      "releaseDate": "2026-12-01",
+      "family": "step",
+      "metadata": {
+        "interleavedReasoningField": "reasoning_content"
+      }
+    },
     "step-5-preview": {
       "id": "step-5-preview",
       "name": "Step 5 Preview",
@@ -218164,6 +218242,45 @@ export const GENERATED_PROVIDER_MODELS: {
     }
   },
   "stepfun-ai-step-plan": {
+    "step-5": {
+      "id": "step-5",
+      "name": "Step 5",
+      "contextWindow": 1048576,
+      "maxInputTokens": 1000000,
+      "maxTokens": 65536,
+      "capabilities": [
+        "images",
+        "video",
+        "tools",
+        "reasoning",
+        "structured_output",
+        "temperature",
+        "prompt-cache"
+      ],
+      "reasoningOptions": [
+        {
+          "type": "effort",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        }
+      ],
+      "pricing": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "releaseDate": "2026-12-01",
+      "family": "step",
+      "metadata": {
+        "interleavedReasoningField": "reasoning_content"
+      }
+    },
     "step-5-preview": {
       "id": "step-5-preview",
       "name": "Step 5 Preview",
@@ -218304,6 +218421,45 @@ export const GENERATED_PROVIDER_MODELS: {
     }
   },
   "stepfun-step-plan": {
+    "step-5": {
+      "id": "step-5",
+      "name": "Step 5",
+      "contextWindow": 1048576,
+      "maxInputTokens": 1000000,
+      "maxTokens": 65536,
+      "capabilities": [
+        "images",
+        "video",
+        "tools",
+        "reasoning",
+        "structured_output",
+        "temperature",
+        "prompt-cache"
+      ],
+      "reasoningOptions": [
+        {
+          "type": "effort",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        }
+      ],
+      "pricing": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "releaseDate": "2026-12-01",
+      "family": "step",
+      "metadata": {
+        "interleavedReasoningField": "reasoning_content"
+      }
+    },
     "step-5-preview": {
       "id": "step-5-preview",
       "name": "Step 5 Preview",

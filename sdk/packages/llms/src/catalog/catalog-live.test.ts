@@ -15,6 +15,60 @@ import {
 } from "./catalog-live";
 
 describe("models-dev-catalog", () => {
+	it("normalizes the Step 5 context and cache capability on official routes only", () => {
+		const model = {
+			tool_call: true,
+			limit: { context: 1_000_000, input: 1_000_000, output: 65_536 },
+		};
+		const models = { "step-5": model, "step-5-preview": model };
+		const provider = { npm: "@ai-sdk/openai-compatible", models };
+		const result = normalizeModelsDevProviderModels({
+			"stepfun-ai-step-plan": provider,
+			"other-gateway": provider,
+		});
+
+		const planModels = result["stepfun-ai-step-plan"];
+		expect(planModels["step-5"]).toMatchObject({
+			contextWindow: 1_048_576,
+			maxInputTokens: 1_000_000,
+			maxTokens: 65_536,
+			capabilities: expect.arrayContaining(["prompt-cache"]),
+		});
+		expect(planModels["step-5-preview"].contextWindow).toBe(1_000_000);
+		expect(result["other-gateway"]["step-5"].contextWindow).toBe(1_000_000);
+		expect(result["other-gateway"]["step-5"].capabilities).not.toContain(
+			"prompt-cache",
+		);
+	});
+
+	it.each([
+		"stepfun",
+		"stepfun-ai",
+		"stepfun-ai-step-plan",
+		"stepfun-step-plan",
+	])("bundles Step 5 for %s", (providerId) => {
+		const models = getGeneratedModelsForProvider(providerId);
+		expect(models["step-5"]).toMatchObject({
+			contextWindow: 1_048_576,
+			maxInputTokens: 1_000_000,
+			maxTokens: 65_536,
+			capabilities: expect.arrayContaining(["images", "prompt-cache"]),
+			reasoningOptions: [
+				{ type: "effort", values: ["low", "medium", "high", "xhigh", "max"] },
+			],
+		});
+		expect(models["step-5-preview"]).toBeDefined();
+	});
+
+	it("bundles official Step 5 Global prices in USD per million tokens", () => {
+		const models = getGeneratedModelsForProvider("stepfun-ai");
+		expect(models["step-5"].pricing).toMatchObject({
+			input: 1,
+			cacheRead: 0.1,
+			output: 2.7,
+		});
+	});
+
 	it("preserves model adapters and narrowly fills missing Go Qwen declarations", () => {
 		const models = {
 			muse: { tool_call: true, provider: { npm: "@ai-sdk/openai" } },

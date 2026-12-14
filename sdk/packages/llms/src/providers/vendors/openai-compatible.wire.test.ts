@@ -30,16 +30,16 @@ const KIMI_K3_EFFORTS: readonly ModelReasoningOption[] = [
 
 /**
  * Stream one turn and return the request body that reached the stubbed fetch.
- * The stub answers 400: only the request is under test. Passing
- * `reasoningOptions: undefined` leaves the model out of the provider config,
- * so the gateway resolves it as an unlisted id with no catalog facts.
+ * The stub answers 400 because the test only inspects the request.
+ * Omitting model metadata uses the builtin catalog or an unlisted model id.
  */
 async function wireBody(input: {
 	providerId?: string;
 	modelId: string;
 	reasoning: GatewayStreamRequest["reasoning"];
-	reasoningOptions: readonly ModelReasoningOption[] | undefined;
+	reasoningOptions?: readonly ModelReasoningOption[];
 	capabilities?: ModelInfo["capabilities"];
+	builtin?: boolean;
 }): Promise<Record<string, unknown>> {
 	const providerId = input.providerId ?? PROVIDER_ID;
 	const configuredModel = input.reasoningOptions || input.capabilities;
@@ -77,9 +77,10 @@ async function wireBody(input: {
 		],
 	});
 	if (!configuredModel) {
-		expect(
-			gateway.listModels(providerId).map((model) => model.id),
-		).not.toContain(input.modelId);
+		const listed = gateway
+			.listModels(providerId)
+			.some((model) => model.id === input.modelId);
+		expect(listed).toBe(input.builtin ?? false);
 	}
 	for await (const _event of await gateway.stream({
 		providerId,
@@ -142,6 +143,34 @@ describe("OpenAI-compatible reasoning effort wire contract", () => {
 			reasoningOptions: undefined,
 		});
 		expect(body.reasoning_effort).toBe(effort);
+	});
+});
+
+describe("StepFun Step 5 reasoning wire contract", () => {
+	it.each([
+		"low",
+		"medium",
+		"high",
+		"xhigh",
+		"max",
+	] as const)("sends reasoning_effort=%s for the bundled Step 5 model", async (effort) => {
+		const body = await wireBody({
+			providerId: "stepfun-ai",
+			modelId: "step-5",
+			reasoning: { effort },
+			builtin: true,
+		});
+		expect(body).toMatchObject({ model: "step-5", reasoning_effort: effort });
+	});
+
+	it("omits reasoning_effort when the caller requests an unsupported disable", async () => {
+		const body = await wireBody({
+			providerId: "stepfun-ai",
+			modelId: "step-5",
+			reasoning: { enabled: false },
+			builtin: true,
+		});
+		expect(body).not.toHaveProperty("reasoning_effort");
 	});
 });
 
