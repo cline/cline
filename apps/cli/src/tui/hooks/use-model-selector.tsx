@@ -158,6 +158,48 @@ function providerToExistingProviderOptions(input: {
 	];
 }
 
+/** Makes a configured provider the session's provider, on the model saved for it. */
+export async function activateProvider(
+	config: Config,
+	manager: ProviderSettingsManager,
+	providerId: string,
+	onModelChange: () => Promise<void>,
+	modelId?: string,
+): Promise<void> {
+	await refreshProviderModelsFromSource(manager, providerId).catch(() => {});
+	const settings = manager.getProviderSettings(providerId);
+	const apiKey = getPersistedProviderApiKey(providerId, settings) ?? "";
+
+	manager.saveProviderSettings(
+		{
+			...(settings ?? {}),
+			provider: providerId,
+		},
+		{ setLastUsed: true },
+	);
+
+	config.providerId = providerId;
+	config.apiKey = apiKey;
+	const resolved = await resolveProviderConfig(
+		providerId,
+		{
+			loadLatestOnInit: true,
+			loadPrivateOnAuth: true,
+			failOnError: false,
+		},
+		manager.getProviderConfig(providerId, { includeKnownModels: false }),
+	);
+	config.knownModels = resolved?.knownModels;
+	const modelIds = Object.keys(resolved?.knownModels ?? {});
+	// The refresh above resets the saved model to the catalog's default.
+	const selectedModelId = modelId ?? settings?.model ?? modelIds[0];
+	if (selectedModelId) {
+		config.modelId = selectedModelId;
+	}
+
+	await onModelChange();
+}
+
 async function runProviderChange(
 	dialog: DialogActions,
 	config: Config,
@@ -286,46 +328,8 @@ async function runProviderChange(
 		}
 		if (!saved) return false;
 	}
-	await withLoadingDialog(
-		dialog,
-		`Loading ${displayName} models...`,
-		async () => {
-			await refreshProviderModelsFromSource(manager, newProviderId).catch(
-				() => {},
-			);
-			const newSettings = manager.getProviderSettings(newProviderId);
-			const newApiKey =
-				getPersistedProviderApiKey(newProviderId, newSettings) ?? "";
-
-			manager.saveProviderSettings(
-				{
-					...(newSettings ?? {}),
-					provider: newProviderId,
-				},
-				{ setLastUsed: true },
-			);
-
-			config.providerId = newProviderId;
-			config.apiKey = newApiKey;
-			const resolved = await resolveProviderConfig(
-				newProviderId,
-				{
-					loadLatestOnInit: true,
-					loadPrivateOnAuth: true,
-					failOnError: false,
-				},
-				manager.getProviderConfig(newProviderId, { includeKnownModels: false }),
-			);
-			config.knownModels = resolved?.knownModels;
-			const modelIds = Object.keys(resolved?.knownModels ?? {});
-			if (newSettings?.model) {
-				config.modelId = newSettings.model;
-			} else if (modelIds[0]) {
-				config.modelId = modelIds[0];
-			}
-
-			await onModelChange();
-		},
+	await withLoadingDialog(dialog, `Loading ${displayName} models...`, () =>
+		activateProvider(config, manager, newProviderId, onModelChange),
 	);
 	return true;
 }

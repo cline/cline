@@ -1,6 +1,6 @@
 {
 	"name": "@cline/shared",
-	"version": "0.2.0",
+	"version": "0.2.2",
 	"description": "Shared utilities, types, and schemas for Cline packages",
 	"repository": {
 		"type": "git",
@@ -47,8 +47,10 @@
 		}
 	},
 	"files": [
-		"dist"
+		"dist",
+		"!dist/bundle-inputs.json"
 	],
+	"license": "Apache-2.0",
 	"scripts": {
 		"build": "BUILD_MODE=package bun bun.mts",
 		"typecheck": "bun tsc --noEmit",

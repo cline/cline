@@ -75,29 +75,6 @@ Design rule:
   event into `afterModel.requestId`. It identifies the final surfaced step, not
   every hidden HTTP retry. Hosts can use existing model hooks for observations
   without wrapping transports or adding a request callback API.
-  VS Code Git observations belong to the open conversation, not the SDK runtime:
-  an `ended` event may leave the chat open after a failure. Startup cleanup handles
-  unopened observers; explicit host stop/disposal closes both normal and restored
-  observation windows. The observer binds to the actual ID returned by Core's
-  start/restore result. VS Code starts interactively without a prompt and sends
-  prompts only after that result. Start and restore explicitly prepare their own
-  input and observer, so overlapping starts need no async-context bridge.
-  Telemetry never supplies or changes `config.sessionId`: doing so would turn a
-  new session into a restart. `afterModel` starts a bounded background Git read
-  and emits with the triggering response's request ID when available, without
-  waiting before tools execute. Each observer skips captures while a read is
-  already in flight, avoiding queues and out-of-order emissions.
-  Tools may change files during the read: this is state observed after response R,
-  not an atomic pre-tool snapshot or proof of changes caused by R.
-  Each window
-  emits its first snapshot, then only changes to Git fields or workspace-root count.
-  There are no opening, yield, or idle emissions or Git-extension watchers. Changes
-  after the final model call require a later call to be observed. Consumers must
-  carry observations forward within that window rather than expect an event per
-  request. Repeated edits while already dirty need not change the recorded flags.
-  Status limits preserve cheap identity reads as `partial`, without dirty flags.
-  The field-level contract is `GitSnapshotProperties` in
-  `packages/core/src/services/telemetry/core-events.ts`.
 
 ### `@cline/agents`
 
@@ -137,6 +114,7 @@ Design rules:
 - `core` is the app-facing orchestration layer over `agents`.
 - `session/fork-metadata` owns fork ancestry and removal of inherited handoff markers; hosts retain title, transcript, and workspace-restore policies.
 - `@cline/core/cloud` owns remote cloud-session state and emits immutable snapshots and events. Viewers hydrating active runs with `readMessages` reconcile canonical history at completion even if they missed the run start. Desktop uses `HubCloudSessionClient` over its existing shared Hub connection. `HubCloudSessionService` in the daemon owns its account-scoped controller, refresh-aware credentials, organization lookup, provisioning, sandbox connections, queues, approvals, and transcript reconciliation. Desktop projects the snapshots into its UI; feature gating and host persistence remain in the app. Direct controller hosts (including handoff flows) can still supply authentication. Importing this subpath does not initialize a local agent.
+- While a cloud connection is retained, discovery uses existing Hub session `updatedAt` and original run-event timestamps rather than proxy API timestamps or local hydration end times. After connection disposal, discovery preserves known activity and accepts API activity only above the API clock recorded at disposal. Accepted API activity advances the retained clock so a later failed open cannot rewind it. An API bump first received after disposal remains indistinguishable from real activity. Rows without Hub evidence use API activity with creation-time fallback. Hub record times can also reflect metadata writes and some session-reconstruction paths.
 - `artifacts/publish` owns the opt-in publication tool, file preparation, and batch/result contract. Hosts inject a publisher; `artifacts/cloud` owns cloud upload policies, storage transfers, and signed-URL retrieval. Default local tool catalogs do not include publication.
 - `CloudSessionApi` and `HubCloudSessionClient` expose signed artifact download URLs without resuming the sandbox. The Hub binds requests to the viewer’s account scope; hosts keep signed URLs transient and retrieve file bytes directly from storage.
 - `cloud/models` owns cloud model eligibility; `services/cloud-handoff` owns Git preparation, preflight, fingerprints, transcript verification, and confirmed snapshot publication (`publishCloudHandoff`). Hosts retain source capture coordination, persistence, feature gating, and draft recovery.
@@ -150,6 +128,8 @@ Design rules:
   - `daemon/` contains detached daemon startup, entrypoint, and local runtime handler wiring
   - `discovery/` contains endpoint defaults, discovery records, and workspace owner resolution
   - `server/` contains WebSocket server startup, native/browser socket adapters, server transport, server helpers, and `handlers/` for hub command dispatch
+- Desktop MCP configuration and on-demand inspection use the local Hub's typed `mcp.servers.*` and `mcp.settings.ensure` commands through `createHubMcpApi`. The Hub resolves the settings path, validates registrations, preserves machine-managed metadata, serializes mutations/probes, and closes inspection clients. These commands require a registered token-authenticated connection because listings expose static credentials and stdio inspection executes configured commands. Accepted MCP requests count toward activity, replacement/recovery, drain and shutdown checks. Desktop Settings and Marketplace call the same Hub API, including when an SSH task is selected. Interactive MCP OAuth uses owner-scoped `mcp.oauth.start/next/cancel` commands: the Hub owns attempts, callback servers, credential writes and cancellation; Desktop only opens browser URLs and forwards viewer lifetime. URLs are bounded, private poll snapshots rather than durable events. Configuration mutations invalidate authorization before entering the queue; signal/transport/client checks under the settings lock prevent late credential writes. OAuth remains active work until its network and listener cleanup completes. Session MCP runtimes keep owning task tool connections.
+- MCP URL connection deadlines cover transport startup and initialization. Timeout cleanup aborts the connection lifetime, including OAuth discovery and refresh requests, before closing the in-flight transport. Late responses cannot restart network work. This releases queued mutations and accepted shutdown work. Existing keys remain exact through the Settings form, sidecar and Hub validation for renaming, toggling (including passive remote probes), deleting and inspecting; only destination names use creation-name validation. Catalog reads retain the default Hub reply deadline; queued mutations and probes wait for completion without a client reply deadline.
 - Provider commands require token-authenticated connection authority, captured during the WebSocket upgrade independently of workspace registration. A loopback browser origin or self-registration cannot grant provider access; trusted in-process calls remain allowed.
 - Registered browser `session.messages` callers request chunks with `chunkHistory` and continue with a connection-bound `historyCursor`. A `history.cancel` frame names the initial request ID to cancel queued or active history without closing the shared connection. Snapshots use private files unlinked before writing. Closing the handle or exiting the process reclaims their storage. The adapter allows two concurrent preparations across connections and two active transfers per connection, with one five-minute deadline covering queueing, preparation and delivery. Cancellation settles a pending preparation reply immediately but retains admission until the underlying read settles. Each chunk is below 128 Ki UTF-16 code units. Preparation and browser assembly still load the complete history. Legacy replies, canonical history and runtime restoration are unchanged.
 - Only Desktop currently uses the `providers.*` Hub commands; CLI and VS Code still access provider settings directly through `ProviderSettingsManager`.
@@ -191,7 +171,7 @@ The hub health endpoint includes its `hubId`. Restart callers compare this insta
 2. `@cline/core` selects `HubRuntimeHost` or `RemoteRuntimeHost` through `packages/core/src/runtime/host.ts`.
 3. When no compatible local hub is already discovered, `@cline/core` can spawn a detached hub daemon and reconnect through discovery. The spawner waits up to 15s for the daemon to publish a usable discovery record (cold starts of the compiled binary on Windows regularly need more than the previous 8s). If the daemon still fails to come up, the runtime host's `No compatible hub runtime is available` error carries the underlying reason, and the daemon reports its own startup failure to telemetry (`hub.daemon.startup`) before exiting.
 4. Hosts attach and detach from shared sessions without stopping the authority runtime, so another client can keep streaming or resume the same session later.
-   One daemon serves every Cline client on the machine, and a hub-hosted session's telemetry carries only its own client (`clientName`/`clientVersion`), so the daemon also records *whose build started it*. The spawner stamps `CLINE_HUB_LAUNCHER_CLIENT`, `CLINE_HUB_LAUNCHER_VERSION`, and `CLINE_HUB_LAUNCHER_TRANSPORT` on the daemon environment (`withHubLauncherIdentity` in `@cline/shared`), defaulting to the spawning process's `ClineClientIdentity` and `local`. An embedding host that starts the hub through the CLI (the desktop app running `cline-cli hub ensure`) stamps itself first, and a stamp already present is kept as a whole, so the CLI that performs the spawn never records its own name or fills in its version next to the host's name. SSH remote hubs are stamped by the client over the `env` prefix of the remote `hub ensure` command with `transport=ssh`. The daemon claims the stamp out of its environment at startup (`claimHubLauncherIdentity`, same hazard as the daemon sentinel: hosted sessions spawn processes that inherit the environment, and a hub one of them starts must record itself) and publishes it with its build id and executable name as OTel resource attributes: `cline.hub.launcher.client`, `cline.hub.launcher.version`, `cline.hub.launcher.transport`, `cline.hub.build_id`, `cline.hub.runtime`. Collectors and Langfuse surface these as `resourceAttributes.*`, so a desktop session hosted by a CLI-started hub is attributable to that CLI build.
+   One daemon serves every Cline client on the machine, and a hub-hosted session's telemetry carries only its own client (`clientName`/`clientVersion`), so the daemon also records *whose build started it*. The spawner stamps `CLINE_HUB_LAUNCHER_CLIENT`, `CLINE_HUB_LAUNCHER_VERSION`, and `CLINE_HUB_LAUNCHER_TRANSPORT` on the daemon environment (`withHubLauncherIdentity` in `@cline/shared`), defaulting to the spawning process's `ClineClientIdentity` and `local`. An embedding host that starts the hub through the CLI (the desktop app running `cline-cli hub ensure`) stamps itself first, and a stamp already present is kept as a whole, so the CLI that performs the spawn never records its own name or fills in its version next to the host's name. SSH remote hubs are stamped by the client over the `env` prefix of the remote `hub ensure` command with `transport=ssh`. The daemon claims the stamp out of its environment at startup (`claimHubLauncherIdentity`, same hazard as the daemon sentinel: hosted sessions spawn processes that inherit the environment, and a hub one of them starts must record itself) and publishes it with its build id and executable name as OTel resource attributes: `cline.hub.launcher.client`, `cline.hub.launcher.version`, `cline.hub.launcher.transport`, `cline.hub.build_id`, `cline.hub.runtime`. Collectors surface these as `resourceAttributes.*`, so a desktop session hosted by a CLI-started hub is attributable to that CLI build.
 5. The hub-hosted runtime executes the agent loop using `@cline/agents` and `@cline/llms`.
 6. `@cline/core` hub services broker sessions, events, approvals, schedules, and client-owned runtime capabilities such as session-local tool executors.
 7. Hub event forwarding preserves structured streaming lifecycle boundaries: text/reasoning deltas, final text/reasoning completion, tool start/update/finish, and agent done events are translated across the hub transport so host UIs can reliably close loading/streaming state. `run.started` is emitted only after the target session is resolved and carries the originating command's `requestId` and `clientId`, allowing multi-client hosts to correlate delivery acknowledgments.
@@ -578,41 +558,17 @@ Design implication:
 - logging is injectable and transport-agnostic, allowing host environments (CLI, VS Code, browser) to wire their own backends
 - do not hardcode logging calls; accept a `logger?: BasicLogger` parameter instead
 
-### 6.1 Langfuse telemetry ownership
-
-`@cline/llms` owns Langfuse instrumentation, trace attribute propagation, and
-the `LangfuseAttributesSpanProcessor`. `@cline/core` owns the host OpenTelemetry
-provider and installs that processor when constructing an OTLP trace pipeline.
-The processor copies context attributes onto `cline-provider-langfuse` spans;
-it does not create an exporter or require Langfuse credentials. User and session
-IDs must be span attributes, not only observation metadata, for Langfuse tracking.
-
-In the collector relay path, spans use the existing host OTLP exporter. The
-collector owns Langfuse credentials and downstream filtering and sampling.
-The relay exists only when the host registered a traces exporter, which release
-builds inline at build time (`OTEL_TRACES_EXPORTER`, `CLINE_TRACE_*`) into the
-CLI, the extension, and the desktop backend and its bundled CLI; a packaged
-app has no runtime environment to read them from. The `--telemetry-selfcheck`
-report includes `traces_exporter` so publish workflows can gate on it.
-`llms` checks provider eligibility, client sampling, opt-out, and content policy
-per request. The host owns flushing and shutting down its provider.
-
-When no host relay is available, explicitly configured direct Langfuse export
-uses an isolated provider owned and disposed by `llms`. It does not replace or
-shut down an ambient host provider. When both routes are configured, the relay
-takes precedence so a request is not exported through both routes.
+### 6.1 Model request correlation
 
 Each issued agent model request gets a `modelRequestId`, shared by request-start
-and stream lifecycle events, provider error logs, and AI SDK runtime context.
-Transport retries within one AI SDK call share that ID; a new agent request gets
-a new ID, even within the same run and iteration. Provider errors also include
-run, agent, session, and conversation IDs when available. The AI SDK `callId`
-is recorded separately as `aiSdkCallId` on errors.
+and stream lifecycle events and provider error logs. Transport retries within
+one AI SDK call share that ID; a new agent request gets a new ID, even within
+the same run and iteration. Provider errors also include run, agent, session,
+and conversation IDs when available.
 
-Terminal stream failures notify both application error reporting and tracing
-integrations. Native timeout aborts are failures; explicit caller cancellation
-does not emit a provider `sdk.error`. AI SDK stream recovery permits three retries
-per model step. Recovered attempts do not produce terminal `sdk.error` reports or
+Terminal stream failures notify application error reporting. Native timeout
+aborts are failures; explicit caller cancellation does not emit a provider
+`sdk.error`. AI SDK stream recovery permits three retries per model step. Recovered attempts do not produce terminal `sdk.error` reports or
 mark the operation as failed. Exhausted stream recovery disables the agent's
 whole-turn retry so the two retry budgets do not multiply. Previously streamed
 text and reasoning follow AI SDK's append semantics and may repeat on recovery.
@@ -1342,6 +1298,8 @@ The reusable `@cline/ui` UX verification carousel consumes a report contract own
 Hosts own remote-image authorization, fetch-error-driven signed URL recovery and focus-managed expanded-image dialogs. Report production, product integration, CLI text rendering and transcript reshaping remain independent concerns.
 
 UX screenshot evidence specializes the existing `GeneratedMediaSchema` to supported raster images rather than introducing another transport shape. Reports can retain artifact IDs while Desktop/IDE/web consumers reuse their existing media-access lifecycle through the renderer callback. The shared UI performs no artifact lookup, upload, signed-URL refresh or transcript mutation.
+
+MCP OAuth ownership is keyed by the transport-captured connection authority, independently of caller-selected client IDs. Socket cleanup retains that authority. Explicit user cancellation can restore the original enabled state; viewer disconnect cancellation leaves the server disabled. Clients carry that distinction through the cancellation command and check cancellation before each browser launch.
 
 Core's `ux_verifier` is a specialization of the existing host-provided spawn tool,
 registered when tools and spawning are enabled. It shares child configuration,

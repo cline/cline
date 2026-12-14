@@ -9,6 +9,7 @@ import {
 	ExternalLink,
 	Import,
 	KeyRound,
+	Laptop,
 	Loader2,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -79,7 +80,7 @@ type OnboardingConnection =
 	| { kind: "cline" }
 	| { kind: "provider"; providerName: string };
 
-type SetupMethod = "cline" | "api-key";
+type SetupMethod = "cline" | "local" | "api-key";
 
 /**
  * Providers surfaced first in the bring-your-own-key picker. Everything else
@@ -329,10 +330,12 @@ function WelcomeStep({ onContinue }: { onContinue: () => void }) {
 function ConnectStep({
 	onBack,
 	onConnected,
+	onOpenLocalModels,
 	onSkip,
 }: {
 	onBack: () => void;
 	onConnected: (connection: OnboardingConnection) => void;
+	onOpenLocalModels: () => void;
 	onSkip: () => void;
 }) {
 	const { user, refreshAccount } = useAccount();
@@ -700,6 +703,34 @@ function ConnectStep({
 							</ExpandablePanel>
 						</div>
 					) : null}
+				</SetupOptionCard>
+				<SetupOptionCard
+					id="local"
+					onSelect={() => {
+						setSelectedMethod("local");
+						setClineKeyFormExpanded(false);
+					}}
+					selectLabel="Run local model"
+					selected={selectedMethod === "local"}
+				>
+					<SetupOptionHeader
+						description="An open model runs on your own hardware with Ollama or LM Studio. Free, no account, and your code stays on this machine."
+						icon={<Laptop className="size-4" />}
+						title="Run local model"
+					/>
+					<ExpandablePanel expanded={selectedMethod === "local"}>
+						<div className="flex justify-end pt-6">
+							<Button
+								onClick={onOpenLocalModels}
+								size="md"
+								tone="accent"
+								type="button"
+								variant="fill"
+							>
+								Choose a local model
+							</Button>
+						</div>
+					</ExpandablePanel>
 				</SetupOptionCard>
 				<SetupOptionCard
 					id="api-key"
@@ -1084,9 +1115,12 @@ function DoneStep({
 
 export function OnboardingView({
 	onComplete,
+	onOpenLocalModels,
 	initialStep = "welcome",
 }: {
 	onComplete: () => void;
+	/** Finishes setup and opens the Local Models page, which has the rest. */
+	onOpenLocalModels: () => void;
 	initialStep?: OnboardingStep;
 }) {
 	const [step, setStep] = useState<OnboardingStep>(initialStep);
@@ -1131,6 +1165,7 @@ export function OnboardingView({
 									: "import",
 							);
 						}}
+						onOpenLocalModels={onOpenLocalModels}
 						onSkip={onComplete}
 					/>
 				) : step === "github" ? (

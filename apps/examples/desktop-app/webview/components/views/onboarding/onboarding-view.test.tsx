@@ -177,16 +177,45 @@ describe("OnboardingView", () => {
 		return button;
 	}
 
-	async function render(onComplete = vi.fn()) {
+	async function render(onComplete = vi.fn(), onOpenLocalModels = vi.fn()) {
 		await act(async () => {
 			root.render(
 				<AccountProvider>
-					<OnboardingView onComplete={onComplete} />
+					<OnboardingView
+						onComplete={onComplete}
+						onOpenLocalModels={onOpenLocalModels}
+					/>
 				</AccountProvider>,
 			);
 		});
 		return onComplete;
 	}
+
+	it("opens local models from the Run local model card", async () => {
+		const onOpenLocalModels = vi.fn();
+		await render(vi.fn(), onOpenLocalModels);
+		await act(async () => {
+			buttonByText("Get started").click();
+		});
+
+		await act(async () => {
+			container
+				.querySelector<HTMLButtonElement>(
+					'button[aria-label="Run local model"]',
+				)
+				?.click();
+		});
+		expect(
+			container
+				.querySelector('[data-onboarding-option="local"]')
+				?.getAttribute("data-selected"),
+		).toBe("true");
+
+		await act(async () => {
+			buttonByText("Choose a local model").click();
+		});
+		expect(onOpenLocalModels).toHaveBeenCalledOnce();
+	});
 
 	it("walks from welcome to the connect step", async () => {
 		await render();

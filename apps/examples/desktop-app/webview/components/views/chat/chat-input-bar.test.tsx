@@ -1844,6 +1844,12 @@ describe("ChatInputBar", () => {
 	});
 
 	it("preserves an explicit High selection across capability and status updates", async () => {
+		loadProviderModelCatalogMock.mockResolvedValue({
+			providers: [],
+			enabledProviderIds: ["cline"],
+			providerModels: { cline: ["test-model"] },
+			providerReasoningModels: { cline: ["test-model"] },
+		});
 		const onReasoningChange = vi.fn();
 		const render = async (status: ChatSessionStatus) => {
 			await act(async () => {
@@ -1904,7 +1910,7 @@ describe("ChatInputBar", () => {
 			subscribeToProviderModelsMock.mock.calls[0]?.[0];
 		await act(async () => {
 			providerModelsListener?.("cline", [
-				{ id: "test-model", name: "Refreshed model" },
+				{ id: "test-model", name: "Refreshed model", supportsReasoning: true },
 			]);
 		});
 		await vi.waitFor(() => {
@@ -1912,7 +1918,7 @@ describe("ChatInputBar", () => {
 				'[aria-label="Thinking level"]',
 			);
 			expect(trigger?.textContent).toContain("High");
-			expect(trigger?.disabled).toBe(true);
+			expect(trigger?.disabled).toBe(false);
 			expect(
 				trigger?.querySelector('[data-slot="select-value"]')?.parentElement
 					?.className,
@@ -2256,6 +2262,72 @@ describe("ChatInputBar", () => {
 			expect(onReasoningChange).toHaveBeenCalledWith({
 				thinking: true,
 				reasoningEffort: "high",
+			});
+		});
+	});
+
+	it("clears a thinking level carried over to a model without reasoning support", async () => {
+		loadProviderModelCatalogMock.mockResolvedValue({
+			providers: [],
+			enabledProviderIds: ["cline", "ollama"],
+			providerModels: { cline: ["test-model"], ollama: ["local-model"] },
+			providerReasoningModels: { cline: ["test-model"], ollama: [] },
+		});
+		const onReasoningChange = vi.fn();
+		const renderBar = (provider: string, model: string) =>
+			act(async () => {
+				root.render(
+					<WorkspaceProvider value={workspaceValue}>
+						<ChatInputBar
+							attachments={[]}
+							environmentId="local"
+							gitBranch="main"
+							mode="act"
+							model={model}
+							onAbort={vi.fn()}
+							onAttachFiles={vi.fn()}
+							onEditPromptInQueue={vi.fn()}
+							onListGitBranches={vi.fn(async () => ({
+								current: "main",
+								branches: ["main"],
+							}))}
+							onModeToggle={vi.fn()}
+							onModelChange={vi.fn()}
+							onPromptInputChange={vi.fn()}
+							onProviderChange={vi.fn()}
+							onReasoningChange={onReasoningChange}
+							onRemoveAttachment={vi.fn()}
+							onSend={vi.fn()}
+							onSteerPromptInQueue={vi.fn()}
+							onSwitchGitBranch={vi.fn(async () => true)}
+							onRemovePromptInQueue={vi.fn()}
+							promptDraft={{ version: 0, value: "" }}
+							promptsInQueue={[]}
+							provider={provider}
+							reasoningEffort="low"
+							status="idle"
+							summary={{ toolCalls: 0, tokensIn: 0, tokensOut: 0 }}
+							thinking
+						/>
+					</WorkspaceProvider>,
+				);
+			});
+
+		await renderBar("cline", "test-model");
+		await vi.waitFor(() => {
+			expect(
+				container.querySelector<HTMLButtonElement>(
+					'[aria-label="Thinking level"]',
+				)?.disabled,
+			).toBe(false);
+		});
+		expect(onReasoningChange).not.toHaveBeenCalled();
+
+		await renderBar("ollama", "local-model");
+		await vi.waitFor(() => {
+			expect(onReasoningChange).toHaveBeenCalledWith({
+				thinking: undefined,
+				reasoningEffort: undefined,
 			});
 		});
 	});

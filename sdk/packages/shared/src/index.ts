@@ -281,12 +281,19 @@ export {
 	USER_REJECTED_TOOL_REASON,
 } from "./llms/tools";
 export type { StreamingAudioTranscriptionSession } from "./llms/transcription";
+export * from "./local-models";
 export {
 	type BasicLogger,
 	type BasicLogMetadata,
 	noopBasicLogger,
 } from "./logging/logger";
 export * from "./mcp";
+export type {
+	McpServerConfigInput,
+	McpServerConfigView,
+	McpServerInspection,
+	McpServersResponse,
+} from "./mcp-management";
 export { getErrorCode, getErrorMessage } from "./parse/error";
 export {
 	normalizeJsonLikeStringsForSchema,
@@ -575,10 +582,7 @@ export {
 	captureAgentUnexpectedReasoningTokens,
 	captureSdkError,
 	captureTaskLifecycleEvent,
-	isOtlpTraceRelayProvider,
-	markOtlpTraceRelayProvider,
 	normalizeSdkError,
-	OTLP_TRACE_RELAY_MARKER,
 	resetSdkErrorRateLimiterForTests,
 	SDK_ERROR_TELEMETRY_EVENT,
 	TASK_CANCELLED_EVENT,

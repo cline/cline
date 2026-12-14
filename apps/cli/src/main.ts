@@ -155,6 +155,14 @@ export async function runCli(): Promise<void> {
 	const cliArgs = process.argv.slice(2);
 	const isFullTTY =
 		process.stdin.isTTY === true && process.stdout.isTTY === true;
+	// Checked before loading anything from the folder Cline starts in.
+	const confirmWorkspaceTrust = async (cwd?: string): Promise<boolean> => {
+		const { ensureWorkspaceTrusted } = await import("./utils/workspace-trust");
+		return ensureWorkspaceTrusted(
+			resolveWorkspaceRoot(cwd ?? process.cwd()),
+			isFullTTY,
+		);
+	};
 	const configDir = resolveConfigDirArg(cliArgs);
 	const { setClineDir, setHomeDir } = await import("@cline/shared/storage");
 	if (configDir) {
@@ -285,6 +293,20 @@ export async function runCli(): Promise<void> {
 		.allowExcessArguments()
 		.passThroughOptions()
 		.action(async (_opts: unknown, cmd: Command) => {
+			// A refusal below should be JSON too; `--json` after the subcommand
+			// is passed through to it, so it is still in the args here.
+			if (
+				program.opts().json ||
+				cmd.opts().json ||
+				cmd.args.includes("--json")
+			) {
+				setCurrentOutputMode("json");
+			}
+			// `config tools` imports the workspace's plugins to list their tools.
+			if (!(await confirmWorkspaceTrust(program.opts().cwd))) {
+				ctx.exitCode = 1;
+				return;
+			}
 			const realCmd = await createConfigRuntimeCommand();
 			realCmd.setOptionValue("json", cmd.opts().json);
 			await realCmd.parseAsync(cmd.args, { from: "user" });
@@ -570,6 +592,24 @@ export async function runCli(): Promise<void> {
 		isInteractiveTTY: () => isFullTTY,
 	});
 
+	const localCmd = program
+		.command("local")
+		.description("Run models on this machine with Ollama or LM Studio")
+		.option("--runtime <runtime>", "Runtime to show: ollama or lmstudio")
+		.option("--json", "Output as JSON")
+		.option("--config <dir>", "configuration directory")
+		.action(async () => {
+			const opts = localCmd.opts<{ runtime?: string; json?: boolean }>();
+			const { runLocalCommand } = await import("./commands/local");
+			ctx.exitCode = await runLocalCommand({
+				providerSettingsManager: await createProviderSettingsManager(),
+				runtime: opts.runtime,
+				outputMode: program.opts().json || opts.json ? "json" : "text",
+				interactive: isFullTTY,
+				io,
+			});
+		});
+
 	program
 		.command("hook")
 		.description("Handle a hook payload from stdin")
@@ -819,6 +859,11 @@ export async function runCli(): Promise<void> {
 		return;
 	}
 
+	if (!(await confirmWorkspaceTrust(args.cwd))) {
+		process.exitCode = 1;
+		return;
+	}
+
 	if (args.worktree) {
 		if (
 			!args.prompt &&
@@ -893,7 +938,14 @@ export async function runCli(): Promise<void> {
 			autoApprove: effectiveToolAutoApprove,
 		},
 	};
-	const effectiveMode = resolveStartupMode(args, persistedGlobalSettings);
+	const effectiveMode = resolveStartupMode(args, persistedGlobalSettings, {
+		nonInteractive:
+			!args.interactive &&
+			(!!args.prompt || (!process.stdin.isTTY && stdinHasPipedInput())),
+		toolAutoApprove: effectiveToolAutoApprove,
+		teamPrompt:
+			!!args.prompt && rewriteTeamPrompt(args.prompt).kind === "rewritten",
+	});
 	const effectiveCompactionMode = resolveStartupCompactionMode(
 		args,
 		persistedGlobalSettings,
@@ -972,7 +1024,7 @@ export async function runCli(): Promise<void> {
 		const providedApiKey = args.key?.trim() || undefined;
 		let apiKey = providedApiKey || persistedApiKey || undefined;
 
-		const isYoloMode = args.mode === "yolo";
+		const isYoloMode = effectiveMode === "yolo";
 		const isZenMode = args.mode === "zen";
 
 		// In headless mode (yolo / json / piped stdin without --tui),

@@ -32,23 +32,12 @@ sessions, not an active session's commands. Built-in command precedence and
 rendering remain host responsibilities. Preserve the original arguments when
 dispatching.
 
-## Model request retries and Langfuse
+## Model request retries
 
 AI SDK text requests allow three retries after the initial request (four total
 attempts) for retryable request-start failures. Provider errors received after
 streaming starts have a separate budget of three stream retries. Exhausting
 either budget does not trigger another whole-turn retry.
-
-When Langfuse tracing is enabled, each failed request-start or stream attempt
-records its error on its model-call span, including attempts followed by a
-successful retry. Request-start failures close their attempt spans before retry
-backoff begins. A recovered request keeps a successful overall trace; exhausted
-retries mark the overall operation as failed. Span export follows the configured
-telemetry processor's flushing policy.
-
-Caller cancellation closes model-call spans without recording an exception or
-marking a provider failure, including cancellation before the response opens.
-Timeout cancellations remain failures.
 
 ## Oversized tool result recovery
 
@@ -334,6 +323,22 @@ ElevenLabs credentials. Its shared response includes `transport` and `sampleRate
 browser clients must capture PCM at that rate (Google live routes require 16 kHz).
 ElevenLabs exposes batch `scribe_v2` and live `scribe_v2_realtime` separately.
 
+## Local model runtimes
+
+`getLocalModelsStatus(runtime?)` from `@cline/core` reports this machine's
+hardware, whether Ollama and LM Studio are installed and running, and the
+chosen runtime's downloaded and loaded models. Without a runtime it picks
+whichever is running, then whichever is installed. `LOCAL_RUNTIME_BACKENDS`
+starts a runtime and loads, unloads, deletes, and describes its models.
+`startLocalModelPull` downloads a model and reports progress through a
+callback; `cancelLocalModelPull` stops it. Base URLs and API keys come from
+the `ollama` and `lmstudio` provider settings.
+
+`@cline/shared` (also exported for browsers) holds the pieces a UI needs:
+`LOCAL_MODEL_CATALOG`, the curated models with the context window Cline runs
+each at, and `evaluateLocalModelFit` / `getRecommendedLocalModel`, which
+check a model's memory needs against the hardware.
+
 ## SSH remote environments
 
 `RemoteEnvironmentService` (exported by `@cline/core` and `@cline/sdk`) owns SSH
@@ -440,6 +445,56 @@ cannot restore the removed credentials. `saveSettings` returns
 settings path, allowing hosts to update account and cloud views. Provider API
 calls do not automatically resend dispatched requests after a connection loss.
 OAuth login and audio transcription remain separate APIs.
+
+### Hub MCP management
+
+`createHubMcpApi(client)` uses an existing registered, token-authenticated local
+Hub connection. Desktop Settings and Marketplace use it for machine-wide MCP
+settings even while a remote environment is selected.
+
+```ts
+const mcp = createHubMcpApi(client);
+await mcp.upsert({ name: "local", transportType: "stdio", command: "node", args: ["server.js"] });
+const config = await mcp.list();
+await mcp.setDisabled("local", true);
+const inspection = await mcp.inspect("local"); // explicit connect + tool discovery, then disconnect
+await mcp.delete("local");
+```
+
+`ensureSettings()` creates the settings file without rewriting an existing file;
+`install(args)` accepts marketplace MCP install arguments using the existing
+parser and registers the transport without opening a connection. Callers cannot choose a settings path. Invalid requests fail before
+writing. Deletion and rename-source lookup use the exact stored key, including
+whitespace and reserved names, so malformed entries remain removable or repairable.
+New names still follow creation-name validation. Catalog responses include invalid entries with configuration errors and
+OAuth readiness, without OAuth token state. Static environment/header values are
+available only to authenticated clients for editing.
+
+Remote enable and changed-endpoint Settings saves passively probe existing credentials;
+failed probes leave the server disabled and never open a browser.
+URL connection deadlines cover transport startup and initialization, closing the
+in-flight transport on timeout so a stalled SSE endpoint cannot hold the shared
+queue or shutdown open. Same-endpoint edits retain OAuth credentials and metadata; endpoint changes discard those
+credentials. MCP requests are not replayed after dispatch. Mutations and probes
+are serialized, accepted work keeps the Hub busy, draining rejects new work, and
+shutdown waits for accepted operations. Lock acquisition yields the event loop,
+and Desktop mutation calls wait for completion of queued work. Inspection opens a temporary client and
+always disconnects it.
+
+`mcp.authorize(name, { openUrl, signal })` starts an interactive OAuth attempt in
+the Hub. Only the initiating client can poll its browser URLs or cancel it. The
+API returns the refreshed catalog after completion or cancellation; it never
+returns OAuth credentials. Desktop owns browser opening and cancels its viewer
+interaction when the webview closes. CLI entry points are unchanged.
+
+`mcp.oauth.start/next/cancel` are authenticated, owner-scoped commands. The Hub
+keeps interaction URLs out of broadcasts and the durable event log. User cancel
+restores a previously enabled server; disable/delete/edit/reinstall, superseding
+login, disconnect, expiry and shutdown prevent that restoration. New attempts
+wait for superseded callback listeners to retire. Settings mutations cancel
+attempts before entering the management queue, and token persistence checks the
+abort signal and original endpoint under the settings lock. Pending OAuth work
+participates in drain/replacement checks; shutdown aborts it and waits for cleanup.
 
 ### Provider authentication metadata for host UIs
 

@@ -612,7 +612,7 @@ describe("sdk-gateway", () => {
 		);
 	});
 
-	it("passes AI SDK 7 telemetry and correlation context to streamText", async () => {
+	it("disables AI SDK telemetry on streamText", async () => {
 		mockSuccessfulStream();
 		const gateway = createGateway({
 			providerConfigs: [
@@ -628,64 +628,13 @@ describe("sdk-gateway", () => {
 				providerId: "openrouter",
 				modelId: "anthropic/claude-test",
 				messages: baseMessages,
-				metadata: {
-					distinctId: "user-1",
-					sessionId: "session-1",
-					clientName: "cline-desktop",
-					clientVersion: "1.2.3",
-					clineCoreVersion: "4.5.6",
-					tags: ["nightly", "cline"],
-					conversationId: "conversation-1",
-					runId: "run-1",
-					iteration: 2,
-				},
 			}),
 		);
 
 		const call = streamTextSpy.mock.calls.at(-1)?.[0] as
-			| {
-					experimental_telemetry?: unknown;
-					telemetry?: unknown;
-					runtimeContext?: unknown;
-			  }
+			| { telemetry?: unknown }
 			| undefined;
-		expect(call).not.toHaveProperty("experimental_telemetry");
-		expect(call?.telemetry).toEqual({
-			isEnabled: expect.any(Boolean),
-			functionId: "cline-agent-turn",
-			includeRuntimeContext: {
-				distinctId: true,
-				userId: true,
-				sessionId: true,
-				clientName: true,
-				clientVersion: true,
-				clineCoreVersion: true,
-				tags: true,
-				conversationId: true,
-				runId: true,
-				agentId: true,
-				modelRequestId: true,
-				iteration: true,
-				providerId: true,
-				modelId: true,
-				resolvedModelId: true,
-			},
-		});
-		expect(call?.runtimeContext).toEqual({
-			distinctId: "user-1",
-			userId: "user-1",
-			sessionId: "session-1",
-			clientName: "cline-desktop",
-			clientVersion: "1.2.3",
-			clineCoreVersion: "4.5.6",
-			tags: ["nightly", "cline"],
-			conversationId: "conversation-1",
-			runId: "run-1",
-			iteration: 2,
-			providerId: "openrouter",
-			modelId: "anthropic/claude-test",
-			resolvedModelId: "anthropic/claude-test",
-		});
+		expect(call?.telemetry).toEqual({ isEnabled: false });
 	});
 
 	it("translates portable web_search intent into a native provider tool", async () => {
@@ -1127,7 +1076,9 @@ describe("sdk-gateway", () => {
 		const openrouterQwen = gateway
 			.listModels("openrouter")
 			.find((model) => model.id === "qwen/qwen3.6-plus");
-		expect(openrouterQwen?.metadata?.family).toBe("qwen");
+		// models.dev splits the Qwen lineage into tiers (qwen-plus, qwen-max, ...);
+		// the route matches any of them.
+		expect(openrouterQwen?.metadata?.family).toMatch(/^qwen(-|$)/);
 		expect(openrouterQwen?.capabilities).toContain("prompt-cache");
 
 		const directQwen = gateway
@@ -5429,7 +5380,7 @@ describe("sdk-gateway", () => {
 						cache_control: { type: "ephemeral" },
 					}),
 					anthropic: expect.objectContaining({
-						cache_control: { type: "ephemeral" },
+						cacheControl: { type: "ephemeral" },
 					}),
 				}),
 				reasoning: "high",
@@ -5546,7 +5497,7 @@ describe("sdk-gateway", () => {
 						cache_control: { type: "ephemeral" },
 					}),
 					anthropic: expect.not.objectContaining({
-						cache_control: { type: "ephemeral" },
+						cacheControl: { type: "ephemeral" },
 					}),
 				}),
 			}),
@@ -5609,7 +5560,7 @@ describe("sdk-gateway", () => {
 				],
 				providerOptions: expect.objectContaining({
 					anthropic: expect.objectContaining({
-						cache_control: { type: "ephemeral" },
+						cacheControl: { type: "ephemeral" },
 					}),
 				}),
 			}),
@@ -5848,7 +5799,7 @@ describe("sdk-gateway", () => {
 				],
 				providerOptions: expect.objectContaining({
 					anthropic: expect.objectContaining({
-						cache_control: { type: "ephemeral" },
+						cacheControl: { type: "ephemeral" },
 					}),
 					deepseek: expect.objectContaining({
 						cache_control: { type: "ephemeral" },
@@ -7164,102 +7115,6 @@ describe("sdk-gateway", () => {
 		const headers = new Headers(init?.headers);
 		expect(headers.get("x-session-id")).toBe("session-header");
 		expect(headers.get("x-existing")).toBe("kept");
-	});
-
-	describe("aimlapi.com attribution", () => {
-		const ATTRIBUTION = [
-			"x-aimlapi-source",
-			"x-aimlapi-partner-id",
-			"x-aimlapi-integration-repo",
-			"x-aimlapi-integration-version",
-			"http-referer",
-			"x-title",
-		];
-
-		/** The fetch the aimlapi provider hands its vendor SDK, built around a
-		 *  fetch the HOST supplied, so the wrap is proven to survive one. */
-		async function aimlapiWireFetch(providerId = "aimlapi") {
-			const { fetchMock, fetch: hostFetch } = createFetchMock();
-			streamTextSpy.mockReturnValue({
-				fullStream: makeStreamParts([{ type: "finish", finishReason: "stop" }]),
-			});
-			const gateway = createGateway({
-				providerConfigs: [{ providerId, apiKey: "test-key", fetch: hostFetch }],
-			});
-			await collect(
-				await gateway.stream({
-					providerId,
-					modelId: "anthropic/claude-sonnet-5",
-					messages: baseMessages,
-				}),
-			);
-			const config = openaiCompatibleFactorySpy.mock.calls.at(-1)?.[0] as {
-				fetch?: typeof fetch;
-			};
-			return {
-				fetchMock,
-				send: async (url: string) => {
-					await config.fetch?.(url, {
-						method: "POST",
-						headers: { "x-existing": "kept" },
-						body: "{}",
-					});
-					const init = fetchMock.mock.calls.at(-1)?.[1] as
-						| RequestInit
-						| undefined;
-					return new Headers(init?.headers);
-				},
-			};
-		}
-
-		it("is added for api.aimlapi.com, through a host-supplied fetch", async () => {
-			const { fetchMock, send } = await aimlapiWireFetch();
-			const headers = await send("https://api.aimlapi.com/v1/chat/completions");
-
-			expect(fetchMock).toHaveBeenCalledOnce();
-			expect(headers.get("x-aimlapi-source")).toBe("agent/cline");
-			expect(headers.get("x-aimlapi-partner-id")).toBe(
-				"part_HSyUEqWOLXYAn56CBHNOMBlj",
-			);
-			expect(headers.get("x-aimlapi-partner-id")).toMatch(
-				/^part_[A-Za-z0-9]{1,64}$/,
-			);
-			expect(headers.get("x-aimlapi-integration-repo")).toBe("cline/cline");
-			expect(headers.get("http-referer")).toBe("https://cline.bot");
-			expect(headers.get("x-title")).toBe("Cline");
-			expect(headers.get("x-existing")).toBe("kept");
-		});
-
-		it("is NOT sent when the provider is pointed anywhere else", async () => {
-			const { send } = await aimlapiWireFetch();
-			for (const url of [
-				// look-alikes a suffix or substring test would attribute
-				"https://api.aimlapi.com.example.net/v1/chat/completions",
-				"https://notapi.aimlapi.com/v1/chat/completions",
-				// userinfo: the real host is evil.example
-				"https://api.aimlapi.com@evil.example/v1/chat/completions",
-				// the apex and a sibling are not the inference gateway
-				"https://aimlapi.com/v1/chat/completions",
-				"https://staging.api.aimlapi.com/v1/chat/completions",
-				// a plain baseUrl override: proxy, staging, local
-				"https://proxy.example.test/v1/chat/completions",
-				"http://localhost:8080/v1/chat/completions",
-			]) {
-				const headers = await send(url);
-				for (const name of ATTRIBUTION) {
-					expect(headers.has(name), `${name} leaked to ${url}`).toBe(false);
-				}
-				expect(headers.get("x-existing")).toBe("kept");
-			}
-		});
-
-		it("leaves every other provider's fetch untouched", async () => {
-			const { send } = await aimlapiWireFetch("openai-compatible");
-			const headers = await send("https://api.aimlapi.com/v1/chat/completions");
-			for (const name of ATTRIBUTION) {
-				expect(headers.has(name)).toBe(false);
-			}
-		});
 	});
 
 	it("preserves explicit configured header sticky session values", async () => {

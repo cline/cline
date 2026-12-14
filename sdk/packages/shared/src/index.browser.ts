@@ -256,12 +256,19 @@ export {
 	USER_REJECTED_TOOL_REASON,
 } from "./llms/tools";
 export type { StreamingAudioTranscriptionSession } from "./llms/transcription";
+export * from "./local-models";
 export {
 	type BasicLogger,
 	type BasicLogMetadata,
 	noopBasicLogger,
 } from "./logging/logger";
 export * from "./mcp";
+export type {
+	McpServerConfigInput,
+	McpServerConfigView,
+	McpServerInspection,
+	McpServersResponse,
+} from "./mcp-management";
 export { getErrorCode, getErrorMessage } from "./parse/error";
 export {
 	normalizeJsonLikeStringsForSchema,
@@ -539,5 +546,4 @@ export { createTool } from "./tools/create";
 export { AUTH_ERROR_PATTERNS, isLikelyAuthError } from "./types/auth";
 // VCR is Node-only (uses node:fs, node:path), excluded from browser build
 export type { VcrRecording } from "./types/vcr";
-
 export * from "./ux-verifier";

@@ -6,6 +6,7 @@ import {
 	ANTHROPIC_DEFAULT_MODEL_ID,
 	CLINE_DEFAULT_MODEL_ID,
 	formatDisplayUserInput,
+	isLocalRuntime,
 } from "@cline/shared/browser";
 import {
 	AgentComposer,
@@ -63,7 +64,6 @@ import {
 	imageAttachmentMediaType,
 	isSupportedImageAttachment,
 } from "@/lib/image-attachments";
-import { isLocalRuntime } from "@/lib/local-models";
 import {
 	MODEL_SELECTION_CHANGED_EVENT,
 	type ModelSelectionChangedDetail,
@@ -938,6 +938,15 @@ function ChatInputBarImpl({
 		},
 		[modelSupportsReasoning, onReasoningChange, provider],
 	);
+
+	// A level carried over from another model would still be sent while the
+	// picker is disabled, and providers such as Ollama reject thinking on a
+	// model without it.
+	useEffect(() => {
+		if (modelSupportsReasoning === false && (thinking || reasoningEffort)) {
+			onReasoningChange({ thinking: undefined, reasoningEffort: undefined });
+		}
+	}, [modelSupportsReasoning, onReasoningChange, reasoningEffort, thinking]);
 
 	const seededReasoningProviderRef = useRef<string | null>(null);
 	useEffect(() => {

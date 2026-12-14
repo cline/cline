@@ -78,7 +78,7 @@ e2e.describe("Checkpoint settings", () => {
 		const openSettings = async () => {
 			await page.getByRole("button", { name: "Settings" }).first().click()
 			await expect(sidebar.getByText("Settings", { exact: true })).toBeVisible()
-			await sidebar.getByRole("tab").nth(1).click()
+			await sidebar.getByTestId("tab-features").click()
 			await expect(sidebar.getByText("Feature Settings", { exact: true })).toBeVisible()
 		}
 		const checkpoints = sidebar.getByText("Checkpoints", { exact: true }).locator("..").getByRole("switch")

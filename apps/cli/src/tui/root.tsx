@@ -1,11 +1,12 @@
 import {
 	getCurrentContextSize,
 	type ManagedHubBuildMismatchEvent,
+	ProviderSettingsManager,
 	summarizeUsageFromMessages,
 	upgradeManagedHub,
 	watchManagedHubBuildMismatch,
 } from "@cline/core";
-import { formatDisplayUserInput } from "@cline/shared";
+import { formatDisplayUserInput, isLocalRuntime } from "@cline/shared";
 import type { KeyEvent } from "@opentui/core";
 import { useRenderer, useTerminalDimensions } from "@opentui/react";
 import type { ChoiceContext } from "@opentui-ui/dialog";
@@ -68,6 +69,7 @@ import { useConfigPanel } from "./hooks/use-config-panel";
 import { useLocalCommandActions } from "./hooks/use-local-command-actions";
 import { useMcpManager } from "./hooks/use-mcp-manager";
 import {
+	activateProvider,
 	type OpenModelSelectorOptions,
 	useModelSelector,
 } from "./hooks/use-model-selector";
@@ -86,6 +88,7 @@ import type { LocalSlashCommandInvocation } from "./utils/skill-command-input";
 import { deriveTerminalTitle } from "./utils/terminal-title";
 import { ChatView } from "./views/chat-view";
 import { HomeView } from "./views/home-view";
+import { LocalModelsDialogContent } from "./views/local-models/view";
 import { type OnboardingResult, OnboardingView } from "./views/onboarding";
 
 function isChatBackedStartupTarget(
@@ -241,6 +244,35 @@ function App(props: TuiProps) {
 		refocusTextarea: () => refocusTextareaRef.current(),
 	});
 
+	const openLocalModels = useCallback(async () => {
+		const providerSettingsManager = new ProviderSettingsManager();
+		await dialog.choice<void>({
+			size: "full",
+			style: { maxHeight: termHeight - 2 },
+			closeOnEscape: false,
+			content: (ctx: ChoiceContext<void>) => (
+				<LocalModelsDialogContent
+					{...ctx}
+					providerSettingsManager={providerSettingsManager}
+					runtime={
+						isLocalRuntime(props.config.providerId)
+							? props.config.providerId
+							: undefined
+					}
+					onUse={({ providerId, modelId }) =>
+						activateProvider(
+							props.config,
+							providerSettingsManager,
+							providerId,
+							handleModelChange,
+							modelId,
+						)
+					}
+				/>
+			),
+		});
+	}, [dialog, termHeight, props.config, handleModelChange]);
+
 	const openMcpManager = useMcpManager({
 		dialog,
 		termHeight,
@@ -304,6 +336,7 @@ function App(props: TuiProps) {
 		onToggleConfigItem,
 		onDeleteConfigItem,
 		openModelSelector,
+		openLocalModels,
 		openMcpManager,
 		openThemePicker,
 		refocusTextarea: () => refocusTextareaRef.current(),

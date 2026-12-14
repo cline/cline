@@ -330,6 +330,21 @@ export function useScrollBehavior(
 	}, [])
 	useEvent("wheel", handleWheel, window, { passive: true }) // passive improves scrolling performance
 
+	// Keyboard scrolling emits no wheel event, so handle its keys in the list too: scrolling up turns
+	// auto-scroll off, and End turns it back on (its scroll lands short of the bottom mid-stream)
+	const handleKeyDown = useCallback((event: Event) => {
+		const { key, target } = event as KeyboardEvent
+		if (!scrollContainerRef.current?.contains(target as Node)) {
+			return
+		}
+		if (["ArrowUp", "PageUp", "Home"].includes(key)) {
+			disableAutoScrollRef.current = true
+		} else if (key === "End") {
+			disableAutoScrollRef.current = false
+		}
+	}, [])
+	useEvent("keydown", handleKeyDown, window, { passive: true })
+
 	return {
 		virtuosoRef,
 		scrollContainerRef,
