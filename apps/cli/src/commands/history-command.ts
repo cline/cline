@@ -48,7 +48,10 @@ export function registerHistoryCommand({
 			const limit = Number.parseInt(opts.limit, 10);
 			const outputMode = resolveHistoryOutputMode(program, historyCmd);
 			if (outputMode === "text" && isInteractiveTTY()) {
-				setStartupTarget("history");
+				setStartupTarget({
+					kind: "history",
+					limit: Number.isFinite(limit) ? limit : undefined,
+				});
 				return;
 			}
 			setExitCode(
