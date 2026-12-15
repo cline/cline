@@ -3,6 +3,7 @@ import type { Config } from "../utils/types";
 import {
 	applyInteractiveModelChange,
 	assertHistorySessionIsDeletable,
+	resolveModelChangeConnectionUpdate,
 	resolveReasoningForModelChange,
 	resumeInteractiveSession,
 } from "./run-interactive";
@@ -60,34 +61,95 @@ describe("resolveReasoningForModelChange", () => {
 	});
 });
 
-describe("applyInteractiveModelChange", () => {
-	it("restarts with the current transcript so a provider switch reloads its complete configuration", async () => {
-		const config = {
-			providerId: "openai-compatible",
-			modelId: "custom-model",
-			apiKey: "new-key",
-			thinking: undefined,
-			reasoningEffort: undefined,
-		} as Config;
-		const getProviderSettings = vi.fn(() => ({
-			provider: "openai-compatible",
-			apiKey: "new-key",
-			baseUrl: "https://example.com/v1",
-			headers: { "X-Custom-Header": "custom-value" },
-			client: "openai-compatible" as const,
-			protocol: "openai-chat" as const,
-			model: "old-model",
-		}));
-		const saveProviderSettings = vi.fn(() => ({
-			version: 1 as const,
-			providers: {},
-			modes: {},
-		}));
-		const ensureReady = vi.fn(async () => {});
-		const restartWithCurrentMessages = vi.fn(async () => {});
-		const updateCurrentSessionConnection = vi.fn(async () => {});
+function modelChangeFixture() {
+	const config = {
+		providerId: "openai-compatible",
+		modelId: "custom-model",
+		apiKey: "new-key",
+		thinking: undefined,
+		reasoningEffort: undefined,
+	} as Config;
+	const existingSettings = {
+		provider: "openai-compatible",
+		apiKey: "new-key",
+		baseUrl: "https://example.com/v1",
+		headers: { "X-Custom-Header": "custom-value" },
+		client: "openai-compatible" as const,
+		protocol: "openai-chat" as const,
+		model: "old-model",
+	};
+	const getProviderSettings = vi.fn(() => existingSettings);
+	const saveProviderSettings = vi.fn(() => ({
+		version: 1 as const,
+		providers: {},
+		modes: {},
+	}));
+	return {
+		config,
+		existingSettings,
+		getProviderSettings,
+		saveProviderSettings,
+	};
+}
 
-		await applyInteractiveModelChange({
+describe("resolveModelChangeConnectionUpdate", () => {
+	it("carries endpoint, headers, and provider-specific settings into the live session update", () => {
+		const { config, existingSettings } = modelChangeFixture();
+
+		const update = resolveModelChangeConnectionUpdate(
+			config,
+			existingSettings,
+			undefined,
+		);
+
+		expect(update).toEqual(
+			expect.objectContaining({
+				providerId: "openai-compatible",
+				modelId: "custom-model",
+				apiKey: "new-key",
+				baseUrl: "https://example.com/v1",
+				headers: { "X-Custom-Header": "custom-value" },
+				providerConfig: expect.objectContaining({
+					providerId: "openai-compatible",
+					modelId: "custom-model",
+					apiKey: "new-key",
+					baseUrl: "https://example.com/v1",
+					headers: { "X-Custom-Header": "custom-value" },
+				}),
+			}),
+		);
+	});
+
+	it("carries the selected thinking level into the connection update", () => {
+		const { config, existingSettings } = modelChangeFixture();
+		config.thinking = true;
+		config.reasoningEffort = "medium";
+
+		const update = resolveModelChangeConnectionUpdate(
+			config,
+			existingSettings,
+			{ enabled: true, effort: "medium" },
+		);
+
+		expect(update).toEqual(
+			expect.objectContaining({
+				thinking: true,
+				reasoningEffort: "medium",
+			}),
+		);
+	});
+});
+
+describe("applyInteractiveModelChange", () => {
+	it("applies the complete connection update and lets the runtime restart when idle", async () => {
+		const { config, getProviderSettings, saveProviderSettings } =
+			modelChangeFixture();
+		const ensureReady = vi.fn(async () => {});
+		const applyModelConnectionChange = vi.fn(async () => ({
+			restartDeferred: false,
+		}));
+
+		const result = await applyInteractiveModelChange({
 			config,
 			providerSettingsManager: {
 				getProviderSettings,
@@ -95,8 +157,7 @@ describe("applyInteractiveModelChange", () => {
 			},
 			sessionRuntime: {
 				ensureReady,
-				restartWithCurrentMessages,
-				updateCurrentSessionConnection,
+				applyModelConnectionChange,
 			},
 		});
 
@@ -110,20 +171,43 @@ describe("applyInteractiveModelChange", () => {
 			model: "custom-model",
 		});
 		expect(ensureReady).toHaveBeenCalledOnce();
-		expect(restartWithCurrentMessages).toHaveBeenCalledOnce();
-		expect(updateCurrentSessionConnection).toHaveBeenCalledWith({
-			providerId: "openai-compatible",
-			modelId: "custom-model",
+		expect(applyModelConnectionChange).toHaveBeenCalledWith(
+			expect.objectContaining({
+				providerId: "openai-compatible",
+				modelId: "custom-model",
+				apiKey: "new-key",
+				baseUrl: "https://example.com/v1",
+				headers: { "X-Custom-Header": "custom-value" },
+				providerConfig: expect.objectContaining({
+					providerId: "openai-compatible",
+					modelId: "custom-model",
+				}),
+			}),
+		);
+		expect(result).toEqual({ restartDeferred: false });
+	});
+
+	it("reports a deferred restart while a turn keeps running", async () => {
+		const { config, getProviderSettings, saveProviderSettings } =
+			modelChangeFixture();
+		const applyModelConnectionChange = vi.fn(async () => ({
+			restartDeferred: true,
+		}));
+
+		const result = await applyInteractiveModelChange({
+			config,
+			providerSettingsManager: {
+				getProviderSettings,
+				saveProviderSettings,
+			},
+			sessionRuntime: {
+				ensureReady: vi.fn(async () => {}),
+				applyModelConnectionChange,
+			},
 		});
-		expect(ensureReady.mock.invocationCallOrder[0]).toBeLessThan(
-			restartWithCurrentMessages.mock.invocationCallOrder[0] ?? 0,
-		);
-		expect(saveProviderSettings.mock.invocationCallOrder[0]).toBeLessThan(
-			restartWithCurrentMessages.mock.invocationCallOrder[0] ?? 0,
-		);
-		expect(restartWithCurrentMessages.mock.invocationCallOrder[0]).toBeLessThan(
-			updateCurrentSessionConnection.mock.invocationCallOrder[0] ?? 0,
-		);
+
+		expect(applyModelConnectionChange).toHaveBeenCalledOnce();
+		expect(result).toEqual({ restartDeferred: true });
 	});
 });
 

@@ -197,6 +197,9 @@ async function makeRuntime(
 		config?: Config;
 		resumeSessionId?: string;
 		resolveToolPolicy?: (toolName: string) => Config["toolPolicies"][string];
+		requestToolApproval?: (
+			request: ToolApprovalRequest,
+		) => Promise<ToolApprovalResult>;
 	} = {},
 ) {
 	createCliCoreMock.mockResolvedValue(manager);
@@ -207,9 +210,11 @@ async function makeRuntime(
 		providerSettingsManager: createProviderSettingsManager(),
 		resumeSessionId: options.resumeSessionId,
 		chatCommandState: createChatCommandState(config),
-		requestToolApproval: async (
-			_request: ToolApprovalRequest,
-		): Promise<ToolApprovalResult> => ({ approved: true }),
+		requestToolApproval:
+			options.requestToolApproval ??
+			(async (_request: ToolApprovalRequest): Promise<ToolApprovalResult> => ({
+				approved: true,
+			})),
 		resolveToolPolicy:
 			options.resolveToolPolicy ?? (() => ({ autoApprove: true })),
 		askQuestionRef: { current: null },
@@ -941,6 +946,127 @@ describe("createInteractiveSessionRuntime", () => {
 		});
 		expect(manager.start).toHaveBeenCalledTimes(1);
 		expect(runtime.getActiveSessionId()).toBe("session-1");
+	});
+
+	it("defers the model-change restart while a tool approval is pending and leaves the approval answerable", async () => {
+		const manager = makeManager();
+		let resolveApproval!: (result: ToolApprovalResult) => void;
+		const approvalResult = new Promise<ToolApprovalResult>((resolve) => {
+			resolveApproval = resolve;
+		});
+		// A stop/detach during the pending approval would cancel it, matching the
+		// hub's session.detach handling.
+		manager.stop.mockImplementation(async () => {
+			resolveApproval({ approved: false, reason: "session_stop" });
+		});
+		manager.get.mockResolvedValue({ status: "pending" });
+		const runtime = await makeRuntime(manager, {
+			requestToolApproval: () => approvalResult,
+		});
+
+		await runtime.ensureReady();
+		const coreInput = createCliCoreMock.mock.calls[0]?.[0] as
+			| {
+					capabilities?: {
+						requestToolApproval?: (
+							request: ToolApprovalRequest,
+						) => Promise<ToolApprovalResult>;
+					};
+			  }
+			| undefined;
+		const pendingApproval = coreInput?.capabilities?.requestToolApproval?.({
+			sessionId: "session-1",
+			agentId: "agent-1",
+			conversationId: "conversation-1",
+			iteration: 1,
+			toolCallId: "call-1",
+			toolName: "write_file",
+			input: { path: "a.txt" },
+			policy: { autoApprove: false },
+		});
+		expect(pendingApproval).toBeDefined();
+
+		let approvalSettled = false;
+		void pendingApproval?.then(() => {
+			approvalSettled = true;
+		});
+		await Promise.resolve();
+		expect(approvalSettled).toBe(false);
+
+		const result = await runtime.applyModelConnectionChange({
+			providerId: "openai",
+			modelId: "new-model",
+		});
+
+		expect(result).toEqual({ restartDeferred: true });
+		expect(manager.updateSessionConnection).toHaveBeenCalledWith("session-1", {
+			providerId: "openai",
+			modelId: "new-model",
+		});
+		expect(manager.stop).not.toHaveBeenCalled();
+		expect(manager.abort).not.toHaveBeenCalled();
+		expect(manager.start).toHaveBeenCalledTimes(1);
+		expect(approvalSettled).toBe(false);
+
+		// The approval still reaches the UI and can be answered normally.
+		resolveApproval({ approved: true });
+		await expect(pendingApproval).resolves.toEqual({ approved: true });
+	});
+
+	it("flushes a deferred model-change restart once the turn is idle", async () => {
+		const manager = makeManager();
+		manager.get.mockResolvedValue({ status: "pending" });
+		const config = createConfig();
+		const runtime = await makeRuntime(manager, { config });
+
+		await runtime.ensureReady();
+		config.providerId = "openai";
+		config.modelId = "new-model";
+		await runtime.applyModelConnectionChange({
+			providerId: "openai",
+			modelId: "new-model",
+		});
+		expect(manager.start).toHaveBeenCalledTimes(1);
+		expect(await runtime.flushPendingModelRestart()).toBe(false);
+		expect(manager.start).toHaveBeenCalledTimes(1);
+
+		manager.get.mockResolvedValue({ status: "idle" });
+		expect(await runtime.flushPendingModelRestart()).toBe(true);
+		expect(manager.stop).toHaveBeenCalledWith("session-1");
+		expect(manager.start).toHaveBeenCalledTimes(2);
+		expect(manager.start).toHaveBeenNthCalledWith(
+			2,
+			expect.objectContaining({
+				config: expect.objectContaining({
+					sessionId: "session-1",
+					providerId: "openai",
+					modelId: "new-model",
+				}),
+			}),
+		);
+	});
+
+	it("keeps the immediate restart path when no turn is active", async () => {
+		const manager = makeManager();
+		manager.get.mockResolvedValue({ status: "idle" });
+		const config = createConfig();
+		const runtime = await makeRuntime(manager, { config });
+
+		await runtime.ensureReady();
+		config.providerId = "openai";
+		config.modelId = "new-model";
+		const result = await runtime.applyModelConnectionChange({
+			providerId: "openai",
+			modelId: "new-model",
+		});
+
+		expect(result).toEqual({ restartDeferred: false });
+		expect(manager.updateSessionConnection).toHaveBeenCalledWith("session-1", {
+			providerId: "openai",
+			modelId: "new-model",
+		});
+		expect(manager.stop).toHaveBeenCalledWith("session-1");
+		expect(manager.start).toHaveBeenCalledTimes(2);
 	});
 
 	it("does not reuse the session id when restarting empty", async () => {
