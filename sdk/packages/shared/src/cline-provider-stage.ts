@@ -75,7 +75,9 @@ export function clineProviderCapabilities(
 /** The day Cline credits and ClinePass end, as users read it. */
 export const CLINE_PROVIDER_END_DATE = "[date]";
 export const CLINE_PROVIDER_ANNOUNCEMENT_URL = "https://cline.bot/blog";
-export const CLINE_PROVIDER_REFUNDS_URL = "https://app.cline.bot/dashboard";
+
+export const CLINE_PROVIDER_REFUNDS_URL =
+	"https://app.cline.bot/refund-request";
 
 /** Shown where the Add / Buy Credits buttons were. */
 export const CLINE_CREDIT_PURCHASES_ENDED = "Credit purchases have ended.";
