@@ -66,8 +66,8 @@
 					{
 						"group": "Getting Started",
 						"pages": [
-							"cline-overview",
 							"joining-replit",
+							"cline-overview",
 							"getting-started/installing-cline",
 							"getting-started/cline-provider",
 							"getting-started/clinepass",
