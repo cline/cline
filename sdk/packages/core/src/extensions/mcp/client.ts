@@ -619,7 +619,9 @@ class StdioMcpClient implements McpServerClient {
 		const resultPromise = new Promise<unknown>((resolve, reject) => {
 			const timeout = setTimeout(() => {
 				this.takePending(id);
-				reject(this.createTimeoutError(method, timeoutMs));
+				const error = this.createTimeoutError(method, timeoutMs);
+				this.notifyCancelled(id, error);
+				reject(error);
 			}, timeoutMs);
 			const onAbort = signal
 				? () => {
@@ -636,6 +638,7 @@ class StdioMcpClient implements McpServerClient {
 										),
 										{ name: "AbortError" },
 									);
+						this.notifyCancelled(id, error);
 						pending.reject(error);
 					}
 				: undefined;
@@ -687,6 +690,18 @@ class StdioMcpClient implements McpServerClient {
 		return this.stdinFailure === undefined
 			? ""
 			: ` The server stopped reading its input before the request was fully delivered (${this.stdinFailure}).`;
+	}
+
+	// Tell the server to stop work the caller gave up on (MCP cancellation).
+	private notifyCancelled(requestId: number, error: Error): void {
+		try {
+			this.notify("notifications/cancelled", {
+				requestId,
+				reason: error.message,
+			});
+		} catch {
+			// The server may already be gone; the request is settled either way.
+		}
 	}
 
 	private notify(method: string, params?: Record<string, unknown>): void {
