@@ -1,18 +1,13 @@
 // @jsxImportSource @opentui/react
-import type { Llms } from "@cline/core";
 import type { ChoiceContext } from "@opentui-ui/dialog";
 import { useDialogKeyboard } from "@opentui-ui/dialog/react";
 import { useMemo, useState } from "react";
 import { useDialogPalette } from "../../hooks/use-theme";
+import { buildModelOptions, type ModelOption } from "./model-options";
 import { ProviderRow } from "./provider-row";
 
-export interface ModelOption {
-	key: string;
-	name: string;
-	maxInputTokens?: number;
-	family?: string;
-	supportsReasoning: boolean;
-}
+export { buildModelOptions };
+export type { ModelOption };
 
 const MAX_VISIBLE = 10;
 
@@ -597,18 +592,3 @@ function ModelRow(props: {
 }
 
 // -- Build model options from catalog --
-
-export function buildModelOptions(
-	knownModels?: Record<string, Llms.ModelInfo>,
-): ModelOption[] {
-	if (!knownModels) return [];
-	return Object.entries(knownModels)
-		.map(([key, info]) => ({
-			key,
-			name: info.name ?? key,
-			maxInputTokens: info.maxInputTokens ?? info.contextWindow,
-			family: info.family,
-			supportsReasoning: info.capabilities?.includes("reasoning") ?? false,
-		}))
-		.sort((a, b) => a.name.localeCompare(b.name));
-}
