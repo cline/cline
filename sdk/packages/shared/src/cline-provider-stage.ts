@@ -94,12 +94,13 @@ export function clineProviderStageTitle(
 	stage: NoticeStage,
 	state?: ClineProviderStage,
 ): string {
-	const custom =
-		state?.stage === stage
-			? state.announcement?.title?.replace(/[.!?]+$/, "")
-			: undefined;
+	const title = state?.stage === stage ? state.announcement?.title : undefined;
+	// Drop end punctuation with a loop: a regex such as /[.!?]+$/ is slow on
+	// long runs of "!" (CodeQL js/polynomial-redos).
+	let end = title?.length ?? 0;
+	while (end > 0 && ".!?".includes(title?.[end - 1] ?? "")) end--;
 	return (
-		custom ||
+		title?.slice(0, end) ||
 		`Cline credits and ClinePass ${stage === "removed" ? "ended" : "end"} on ${CLINE_PROVIDER_END_DATE}`
 	);
 }
