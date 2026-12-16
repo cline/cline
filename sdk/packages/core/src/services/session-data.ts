@@ -2,7 +2,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type * as LlmsProviders from "@cline/llms";
 import type { AgentConfig, AgentEvent, AgentResult } from "@cline/shared";
-import { normalizeUserInput, stripModeNotices } from "@cline/shared";
+import {
+	formatDisplayUserInput,
+	normalizeUserInput,
+	parseUserCommandEnvelope,
+	stripModeNotices,
+} from "@cline/shared";
 import { nanoid } from "nanoid";
 import { stripSkillRoots } from "../extensions/config/skill-root";
 import { readSessionHistoryOriginMetadata } from "../session/history-origin";
@@ -245,8 +250,12 @@ export function deriveTitleFromPrompt(
 	// sanitizes model-bound prompts (prepareTurnInput), where the notice must
 	// survive to reach the model. The same goes for the <skill-root> that a
 	// textually expanded /skill command puts on the prompt's first line.
+	const input = prompt ?? "";
+	const command = parseUserCommandEnvelope(input);
 	const normalized = stripSkillRoots(
-		stripModeNotices(normalizeUserInput(prompt ?? "")),
+		command?.slash.toLowerCase() === "team"
+			? formatDisplayUserInput(input)
+			: stripModeNotices(normalizeUserInput(input)),
 	).trim();
 	if (!normalized) return undefined;
 	return normalizeTitle(normalized.split("\n")[0]?.trim());

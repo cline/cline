@@ -9,9 +9,11 @@ import {
 	type BasicLogger,
 	captureSdkError,
 	createSessionId,
+	formatUserCommandBlock,
 	type ITelemetryService,
 	isLikelyAuthError,
 	normalizeUserInput,
+	parseUserCommandEnvelope,
 } from "@cline/shared";
 import { setHomeDirIfUnset } from "@cline/shared/storage";
 import { isOAuthProvider } from "../../auth/provider-auth-registry";
@@ -2414,8 +2416,11 @@ export class LocalRuntimeHost implements RuntimeHost {
 		);
 		emitMentionTelemetry(session.config.telemetry, enriched);
 
+		const command = parseUserCommandEnvelope(input.prompt);
 		const prompt = formatModePrompt(
-			enriched.prompt,
+			command?.slash.toLowerCase() === "team"
+				? formatUserCommandBlock(enriched.prompt, command.slash)
+				: enriched.prompt,
 			input.mode ?? session.config.mode,
 		);
 		const explicitUserFiles = this.resolveAbsoluteFilePaths(
