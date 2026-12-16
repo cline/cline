@@ -44,7 +44,7 @@ type JsonRpcRequest = {
 
 type JsonRpcMessage = {
 	jsonrpc?: "2.0";
-	id?: number;
+	id?: number | string;
 	method?: string;
 	result?: unknown;
 	error?: {
@@ -555,6 +555,17 @@ class StdioMcpClient implements McpServerClient {
 
 			for (const messageText of messages) {
 				const message = JSON.parse(messageText) as JsonRpcMessage;
+				if (message.method !== undefined) {
+					// A server-to-client request or notification. Request ids are
+					// scoped per direction, so it must never settle a pending request.
+					if (
+						typeof message.id === "number" ||
+						typeof message.id === "string"
+					) {
+						this.respondToServerRequest(message.id, message.method);
+					}
+					continue;
+				}
 				if (typeof message.id !== "number") {
 					continue;
 				}
@@ -574,6 +585,29 @@ class StdioMcpClient implements McpServerClient {
 		} catch (error) {
 			this.handleProtocolFailure(error);
 		}
+	}
+
+	// Same replies as the MCP SDK Protocol: ping gets an empty result, and any
+	// other method is unsupported because this client declares no sampling,
+	// roots or elicitation capability.
+	private respondToServerRequest(id: number | string, method: string): void {
+		const child = this.process;
+		if (!child?.stdin.writable) {
+			return;
+		}
+		const payload =
+			method === "ping"
+				? { jsonrpc: "2.0" as const, id, result: {} }
+				: {
+						jsonrpc: "2.0" as const,
+						id,
+						error: { code: -32601, message: "Method not found" },
+					};
+		child.stdin.write(
+			this.protocolMode === "framed"
+				? encodeFramedMessage(payload)
+				: encodeNewlineMessage(payload),
+		);
 	}
 
 	private handleProtocolFailure(error: unknown): void {

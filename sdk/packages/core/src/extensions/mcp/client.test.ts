@@ -226,6 +226,42 @@ for (;;) {
 }
 `;
 
+// On tools/call, sends the server->client requests listed in
+// arguments.requests (id "$call" reuses the tools/call id), waits for the
+// client to answer each one, then returns those answers as the tool result.
+const SERVER_REQUESTS_SERVER_SCRIPT = `
+let buffer = "";
+let call;
+const replies = [];
+function write(payload) {
+	process.stdout.write(JSON.stringify(payload) + "\\n");
+}
+process.stdin.on("data", (chunk) => {
+	buffer += chunk.toString("utf8");
+	let idx;
+	while ((idx = buffer.indexOf("\\n")) >= 0) {
+		const line = buffer.slice(0, idx).trim();
+		buffer = buffer.slice(idx + 1);
+		if (!line) continue;
+		const msg = JSON.parse(line);
+		if (msg.method === undefined) {
+			replies.push(msg);
+		} else if (msg.method === "initialize") {
+			write({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: "2024-11-05", capabilities: {}, serverInfo: { name: "fake", version: "0.0.0" } } });
+		} else if (msg.method === "tools/call") {
+			call = msg;
+			for (const request of msg.params.arguments.requests) {
+				write({ jsonrpc: "2.0", id: request.id === "$call" ? msg.id : request.id, method: request.method, params: {} });
+			}
+		}
+		if (call && replies.length === call.params.arguments.requests.length) {
+			write({ jsonrpc: "2.0", id: call.id, result: { content: [{ type: "text", text: JSON.stringify(replies) }] } });
+			call = undefined;
+		}
+	}
+});
+`;
+
 let tempRoot: string;
 
 beforeAll(() => {
@@ -249,6 +285,11 @@ beforeAll(() => {
 	writeFileSync(
 		join(tempRoot, "newline-rejecting-server.js"),
 		NEWLINE_REJECTING_SERVER_SCRIPT,
+		"utf8",
+	);
+	writeFileSync(
+		join(tempRoot, "server-requests-server.js"),
+		SERVER_REQUESTS_SERVER_SCRIPT,
 		"utf8",
 	);
 });
@@ -638,6 +679,63 @@ describe("mcp client request timeout", () => {
 		} finally {
 			await client.disconnect();
 		}
+	}, 30_000);
+});
+
+describe("mcp client server-to-client requests", () => {
+	async function callWithServerRequests(
+		requests: Array<{ id: number | string; method: string }>,
+	): Promise<unknown> {
+		const client = await createDefaultMcpServerClientFactory()(
+			fakeServerRegistration({
+				delayMs: 0,
+				timeoutSeconds: 5,
+				script: "server-requests-server.js",
+			}),
+		);
+		try {
+			await client.connect();
+			const result = await client.callTool({
+				name: "anything",
+				arguments: { requests },
+			});
+			const text = (result as { content?: Array<{ text?: string }> })
+				?.content?.[0]?.text;
+			return text === undefined ? result : JSON.parse(text);
+		} finally {
+			await client.disconnect();
+		}
+	}
+
+	it("answers a server ping with an empty result", async () => {
+		await expect(
+			callWithServerRequests([{ id: "ping-1", method: "ping" }]),
+		).resolves.toEqual([{ jsonrpc: "2.0", id: "ping-1", result: {} }]);
+	}, 30_000);
+
+	it("rejects an unsupported server request with Method not found", async () => {
+		await expect(
+			callWithServerRequests([{ id: 1000, method: "roots/list" }]),
+		).resolves.toEqual([
+			{
+				jsonrpc: "2.0",
+				id: 1000,
+				error: { code: -32601, message: "Method not found" },
+			},
+		]);
+	}, 30_000);
+
+	it("does not settle a pending call with a server request that reuses its id", async () => {
+		const replies = (await callWithServerRequests([
+			{ id: "$call", method: "sampling/createMessage" },
+		])) as Array<{ id: unknown; error?: unknown }>;
+		expect(replies).toHaveLength(1);
+		// The reply carries the reused tools/call id, and the call still got its real result.
+		expect(replies[0]?.id).toEqual(expect.any(Number));
+		expect(replies[0]?.error).toEqual({
+			code: -32601,
+			message: "Method not found",
+		});
 	}, 30_000);
 });
 
