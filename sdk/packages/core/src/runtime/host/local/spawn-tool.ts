@@ -5,11 +5,13 @@ import {
 	type ToolExecutors,
 	ToolPresets,
 } from "../../../extensions/tools";
-import type {
-	SubAgentEndContext,
-	SubAgentStartContext,
+import {
+	createSpawnAgentTool,
+	DEFAULT_MAX_SUB_AGENTS_PER_SESSION,
+	type SpawnBudget,
+	type SubAgentEndContext,
+	type SubAgentStartContext,
 } from "../../../extensions/tools/team";
-import { createSpawnAgentTool } from "../../../extensions/tools/team";
 import { buildTelemetryAgentIdentity } from "../../../services/agent-events";
 import { filterDisabledTools } from "../../../services/global-settings";
 import {
@@ -123,12 +125,23 @@ export function createSessionSpawnTool(
 	config: CoreSessionConfig,
 	rootSessionId: string,
 	toolExecutors?: Partial<ToolExecutors>,
+	lineage?: { depth: number; budget: SpawnBudget },
 ): AgentTool {
 	const lifecycle = createSessionSubAgentLifecycleCallbacks(
 		deps,
 		config,
 		rootSessionId,
 	);
+	// One lineage per root session: the depth grows by one per delegation
+	// level, and the budget object is shared by the whole tree, so the
+	// spawn limits in the spawn_agent tool bound the entire session.
+	const spawnLineage = lineage ?? {
+		depth: 0,
+		budget: {
+			limit: DEFAULT_MAX_SUB_AGENTS_PER_SESSION,
+			spawned: 0,
+		},
+	};
 	const createSubAgentTools = () => {
 		const tools: AgentTool[] = config.enableTools
 			? createBuiltinTools({
@@ -140,7 +153,10 @@ export function createSessionSpawnTool(
 			: [];
 		if (config.enableSpawnAgent) {
 			tools.push(
-				createSessionSpawnTool(deps, config, rootSessionId, toolExecutors),
+				createSessionSpawnTool(deps, config, rootSessionId, toolExecutors, {
+					depth: spawnLineage.depth + 1,
+					budget: spawnLineage.budget,
+				}),
 			);
 		}
 		return filterDisabledTools(tools);
@@ -183,6 +199,8 @@ export function createSessionSpawnTool(
 			updateConnectionDefaults: () => {},
 		},
 		createSubAgentTools,
+		spawnDepth: spawnLineage.depth,
+		spawnBudget: spawnLineage.budget,
 		...lifecycle,
 	}) as AgentTool;
 }
