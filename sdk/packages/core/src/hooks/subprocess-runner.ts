@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { StringDecoder } from "node:string_decoder";
 import {
 	augmentNodeCommandForDebug,
 	withResolvedClineBuildEnv,
@@ -201,6 +202,8 @@ export async function runSubprocessEvent(
 	});
 	let stdout = "";
 	let stderr = "";
+	const stdoutDecoder = new StringDecoder("utf8");
+	const stderrDecoder = new StringDecoder("utf8");
 	let timedOut = false;
 	let timeoutId: NodeJS.Timeout | undefined;
 
@@ -209,10 +212,10 @@ export async function runSubprocessEvent(
 		throw new Error("runSubprocessEvent failed to create stdout/stderr pipes");
 	}
 	child.stdout?.on("data", (chunk: Buffer | string) => {
-		stdout += chunk.toString();
+		stdout += typeof chunk === "string" ? chunk : stdoutDecoder.write(chunk);
 	});
 	child.stderr?.on("data", (chunk: Buffer | string) => {
-		stderr += chunk.toString();
+		stderr += typeof chunk === "string" ? chunk : stderrDecoder.write(chunk);
 	});
 
 	// Install all lifecycle listeners before yielding. Fast commands can close
@@ -246,6 +249,8 @@ export async function runSubprocessEvent(
 			}
 			done = true;
 			clearTimers();
+			stdout += stdoutDecoder.end();
+			stderr += stderrDecoder.end();
 			const { parsedJson, parseError } = parseStdout(stdout);
 			resolve({
 				exitCode,
