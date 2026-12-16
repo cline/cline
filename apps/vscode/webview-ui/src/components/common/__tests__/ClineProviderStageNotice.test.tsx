@@ -53,7 +53,7 @@ describe("ClineProviderStageNotice", () => {
 		configure({ planModeApiProvider: "anthropic", actModeApiProvider: "anthropic", [`${mode}ModeApiProvider`]: provider })
 		render(<ClineProviderStageNotice />)
 		expect(screen.getByRole("dialog")).toHaveAccessibleName(announcement.title)
-		expect(screen.getByText(announcement.message)).toBeInTheDocument()
+		expect(screen.getByRole("dialog")).toHaveTextContent(announcement.message)
 		expect(screen.getByRole("link", { name: "Read the announcement" })).toHaveAttribute("href", announcement.supportUrl)
 	})
 
@@ -70,7 +70,8 @@ describe("ClineProviderStageNotice", () => {
 		const announcement = warning ? notice.announcementUrl : "Read the announcement"
 		expect(screen.getByRole("link", { name: announcement })).toHaveAttribute("href", notice.announcementUrl)
 		expect(screen.queryAllByRole("link", { name: "Read the announcement" })).toHaveLength(warning ? 0 : 1)
-		expect(screen.getByRole("link", { name: "Refunds and billing" })).toHaveAttribute("href", notice.refundsUrl)
+		expect(screen.getByRole("dialog")).toHaveTextContent(`See our ClinePass refund policy here: ${notice.refundsUrl}`)
+		expect(screen.getByRole("link", { name: notice.refundsUrl })).toHaveAttribute("href", notice.refundsUrl)
 	})
 
 	it("colours the warning title amber, with no amber border, and leaves the removed stage neutral", () => {
@@ -109,9 +110,11 @@ describe("ClineProviderStageNotice", () => {
 		expect(navigateToSettings).not.toHaveBeenCalled()
 		expect(StateServiceClient.dismissBanner).toHaveBeenCalledWith({ value: "cline-provider-notice-warning" })
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
-		const banner = screen.getByRole("status")
-		expect(banner).toHaveTextContent(clineProviderStageNotice({ stage: "warning" }, "tasks")!.title)
-		expect(screen.getByRole("link", { name: "Read the announcement" })).toBeInTheDocument()
+		// The whole banner is one link to the announcement.
+		expect(screen.getByRole("link", { name: "ClinePass ends on Jan 15, 2027" })).toHaveAttribute(
+			"href",
+			clineProviderStageNotice({ stage: "warning" }, "tasks")!.announcementUrl,
+		)
 		expect(screen.queryByRole("button")).not.toBeInTheDocument()
 	})
 
@@ -121,7 +124,7 @@ describe("ClineProviderStageNotice", () => {
 		])
 		render(<ClineProviderStageNotice />)
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
-		expect(screen.getByRole("status")).toHaveClass("bg-editor-warning-foreground/10")
+		expect(screen.getByRole("link")).toHaveClass("bg-editor-warning-foreground/10")
 	})
 
 	it("shows the popup again when the stage moves from warning to removed", () => {
