@@ -189,7 +189,7 @@ const ErrorRow = memo((props: ErrorRowProps) => {
 					return (
 						<div className="flex flex-col items-start gap-2 rounded-sm bg-quote p-2">
 							<p className="m-0 wrap-anywhere">{message.text}</p>
-							<Button onClick={() => navigateToSettings("api-config")} size="sm" variant="secondary">
+							<Button onClick={() => navigateToSettings("api-config")} size="sm">
 								Open settings
 							</Button>
 						</div>
