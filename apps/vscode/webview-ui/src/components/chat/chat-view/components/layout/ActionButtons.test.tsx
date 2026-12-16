@@ -247,6 +247,29 @@ describe("ActionButtons", () => {
 		expect(executeButtonAction).toHaveBeenCalledWith({ type: "approve", draft })
 	})
 
+	it("runs a command without submitting the current draft", () => {
+		mockTurnState.mockReturnValue({ phase: "awaiting_approval", anchorTs: 1 })
+		const command: ClineMessage = { ts: 1, type: "ask", ask: "command", text: "echo hello" }
+		const status: ClineMessage = { ts: 2, type: "say", say: "mcp_server_request_started" }
+		const executeButtonAction = vi.fn().mockResolvedValue(true)
+		const chatState = makeChatState()
+
+		render(
+			<ActionButtons
+				chatState={chatState}
+				messageHandlers={{ executeButtonAction } as unknown as MessageHandlers}
+				messages={[command, status]}
+				mode="act"
+				task={command}
+			/>,
+		)
+
+		fireEvent.click(screen.getByRole("button", { name: "Run Command" }))
+
+		expect(executeButtonAction).toHaveBeenCalledWith({ type: "approve_command" })
+		expect(chatState.getDraftSnapshot).not.toHaveBeenCalled()
+	})
+
 	it("does not clear a draft when command output advances to the next request", () => {
 		mockTurnState.mockReturnValue({ phase: "streaming" })
 		const commandOutput: ClineMessage = { ts: 1, type: "ask", ask: "command_output", text: "partial output" }
