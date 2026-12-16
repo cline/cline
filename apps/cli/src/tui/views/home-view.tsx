@@ -125,8 +125,9 @@ export function HomeView(props: {
 						}
 						selectable
 					>
-						{banner.title}. Read the announcement:{" "}
-						<a href={banner.url}>{banner.url}</a>
+						{/* Short enough for one line; same day as CLINE_PROVIDER_END_DATE. */}
+						ClinePass {banner.providerStage === "removed" ? "ended" : "ends"} on
+						Jan 15, 2027 → <a href={banner.url}>{banner.url}</a>
 					</text>
 				</box>
 			)}

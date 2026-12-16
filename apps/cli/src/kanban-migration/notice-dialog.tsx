@@ -84,9 +84,13 @@ export function MigrationNoticeContent(
 		const url = notice.url;
 		// The built-in warning names the announcement URL in its text.
 		const inline = !!url && notice.body.includes(url);
+		// Each URL starts its own line, so it is never wrapped mid-link.
+		const lines = (
+			inline ? notice.body.replace(url, `\n${url}`) : notice.body
+		).split("\n");
 		const links = [
-			[notice.openLabel, inline ? undefined : url],
-			["Refunds and billing", notice.refundsUrl],
+			[`${notice.openLabel}:`, inline ? undefined : url],
+			["See our ClinePass refund policy here:", notice.refundsUrl],
 		] as const;
 		return (
 			<box flexDirection="column" paddingX={1} gap={1}>
@@ -97,36 +101,35 @@ export function MigrationNoticeContent(
 					</strong>
 				</text>
 				<box flexDirection="column">
-					{notice.body.split("\n").map((line, i) => {
-						const at = url ? line.indexOf(url) : -1;
+					{lines.map((line, i) => {
+						const linked = inline && line.startsWith(url);
 						return (
 							// biome-ignore lint/suspicious/noArrayIndexKey: lines are static and may repeat (blank lines)
 							<text key={i} selectable>
-								{at < 0 ? line : line.slice(0, at)}
-								{at >= 0 && url && <a href={url}>{url}</a>}
-								{at >= 0 && url ? line.slice(at + url.length) : ""}
+								{linked ? <a href={url}>{url}</a> : line}
+								{linked ? line.slice(url.length) : ""}
 							</text>
 						);
 					})}
 				</box>
-				<box flexDirection="column">
-					{links.map(
-						([label, url]) =>
-							url && (
-								<text key={label} selectable>
-									<span fg={palette.muted}>{label}: </span>
+				{links.map(
+					([label, url]) =>
+						url && (
+							<box key={label} flexDirection="column">
+								<text>{label}</text>
+								<text selectable>
 									<a href={url}>{url}</a>
 								</text>
-							),
-					)}
-				</box>
+							</box>
+						),
+				)}
 				<box flexDirection="row">
 					<box paddingX={1} backgroundColor={stageColor}>
 						<text fg="#000000">Choose another provider</text>
 					</box>
 				</box>
 				<text fg={palette.muted}>
-					Press Enter to choose another provider, any other key to close
+					Enter to choose a provider, any other key to close
 				</text>
 			</box>
 		);
