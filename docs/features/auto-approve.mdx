@@ -78,6 +78,10 @@ YOLO mode is Auto Approve on steroids. Check the box and Cline auto-approves eve
 **Warning: This is dangerous.** YOLO mode disables all safety checks. Cline executes whatever it decides without asking permission.
 </Note>
 
+<Note>
+In the CLI, `--yolo` is a restricted preset rather than "everything": it keeps `read_files`, `run_commands`, `editor`, and `submit_and_exit`, and drops search, web fetch, questions, `spawn_agent`, and team tools. See [CLI modes and auto-approval](/cli/cli-reference#modes-and-auto-approval).
+</Note>
+
 ### What Gets Auto-Approved
 
 When YOLO mode is enabled:
