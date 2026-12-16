@@ -1,6 +1,8 @@
 import type { FeatureFlagPayload } from "@/services/feature-flags/providers/IFeatureFlagsProvider"
 
 export enum FeatureFlag {
+	// Multivariate: variant is the stage (paused | warning | removed), payload is notice copy.
+	CLINE_PROVIDER_STAGE = "ext-cline-provider-stage",
 	WORKTREES = "worktree-exp",
 	// Feature flag for remote banner service
 	REMOTE_BANNERS = "remote-banners",
@@ -21,6 +23,7 @@ export enum FeatureFlag {
 }
 
 export const FeatureFlagDefaultValue: Partial<Record<FeatureFlag, FeatureFlagPayload>> = {
+	[FeatureFlag.CLINE_PROVIDER_STAGE]: false,
 	[FeatureFlag.WORKTREES]: false,
 	[FeatureFlag.REMOTE_BANNERS]: process.env.E2E_TEST === "true" || process.env.IS_DEV === "true",
 	[FeatureFlag.EXTENSION_REMOTE_BANNERS_TTL]: 24 * 60 * 60 * 1000,

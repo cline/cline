@@ -3,11 +3,19 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clineProviderCapabilities as realCapabilities } from "@/lib/cline-provider-stage";
 import { RoutineSchedulesContent } from "./routine-view";
 
-const { invoke, subscribe } = vi.hoisted(() => ({
+const { invoke, subscribe, flags } = vi.hoisted(() => ({
 	invoke: vi.fn(),
 	subscribe: vi.fn(),
+	flags: { stage: undefined as { stage: "warning" | "removed" } | undefined },
+}));
+vi.mock("@/hooks/use-feature-flags", () => ({
+	useFeatureFlags: () => ({
+		clineProviderStage: flags.stage,
+		capabilities: realCapabilities(flags.stage),
+	}),
 }));
 vi.mock("@/lib/desktop-client", () => ({
 	desktopClient: { invoke, subscribe },
@@ -69,6 +77,7 @@ beforeEach(() => {
 			disconnect() {}
 		},
 	});
+	flags.stage = undefined;
 	handlers = new Map();
 	unsubscribers = [];
 	invoke.mockReset().mockResolvedValue(overview());
@@ -266,5 +275,81 @@ describe("schedule execution updates", () => {
 		expect(invoke).toHaveBeenCalledTimes(calls);
 		for (const unsubscribe of unsubscribers)
 			expect(unsubscribe).toHaveBeenCalledOnce();
+	});
+});
+
+describe("Cline provider stage", () => {
+	function providerInput() {
+		const label = Array.from(document.querySelectorAll("label")).find(
+			(element) => element.textContent === "Provider",
+		);
+		return label?.parentElement?.querySelector("input")?.value;
+	}
+
+	async function openNew() {
+		await mount();
+		await act(async () =>
+			Array.from(container.querySelectorAll("button"))
+				.find((button) => button.textContent?.trim() === "New Schedule")
+				?.click(),
+		);
+		await act(async () => vi.advanceTimersByTimeAsync(0));
+	}
+
+	it.each([
+		[undefined, "cline"],
+		[{ stage: "warning" as const }, "cline"],
+		[{ stage: "removed" as const }, ""],
+	])("defaults new routines for stage %o to %s", async (stage, provider) => {
+		flags.stage = stage;
+		await openNew();
+		expect(providerInput()).toBe(provider);
+	});
+
+	it("blocks submit until a provider is chosen in the removed stage", async () => {
+		flags.stage = { stage: "removed" };
+		const listOverview = invoke.getMockImplementation();
+		invoke.mockImplementation(async (command: string, ...args: unknown[]) =>
+			command === "get_process_context"
+				? { workspaceRoot: "/workspace", cwd: "/workspace" }
+				: listOverview?.(command, ...args),
+		);
+		await openNew();
+		const name = document.querySelector<HTMLInputElement>(
+			'input[placeholder="Daily code review"]',
+		);
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(
+				HTMLInputElement.prototype,
+				"value",
+			)?.set?.call(name, "Nightly");
+			name?.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		const calls = invoke.mock.calls.length;
+		await act(async () =>
+			Array.from(document.querySelectorAll("button"))
+				.find((button) => button.textContent?.trim() === "Create Schedule")
+				?.click(),
+		);
+		expect(document.body.textContent).toContain("Choose a provider.");
+		expect(
+			invoke.mock.calls
+				.slice(calls)
+				.some(([command]) => command === "create_routine_schedule"),
+		).toBe(false);
+	});
+
+	it("keeps an existing Cline schedule's provider in the removed stage", async () => {
+		flags.stage = { stage: "removed" };
+		await mount();
+		await act(async () =>
+			container
+				.querySelector<HTMLButtonElement>(
+					'button[aria-label="Edit Daily PR summary"]',
+				)
+				?.click(),
+		);
+		await act(async () => vi.advanceTimersByTimeAsync(0));
+		expect(providerInput()).toBe("cline");
 	});
 });

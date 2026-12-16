@@ -6,7 +6,11 @@ import {
 	upgradeManagedHub,
 	watchManagedHubBuildMismatch,
 } from "@cline/core";
-import { formatDisplayUserInput, isLocalRuntime } from "@cline/shared";
+import {
+	formatDisplayUserInput,
+	isClineProvider,
+	isLocalRuntime,
+} from "@cline/shared";
 import type { KeyEvent } from "@opentui/core";
 import { useRenderer, useTerminalDimensions } from "@opentui/react";
 import type { ChoiceContext } from "@opentui-ui/dialog";
@@ -629,10 +633,14 @@ function App(props: TuiProps) {
 	const notice = props.initialNotice;
 	const onInitialNoticeShown = props.onInitialNoticeShown;
 	const currentProviderId = props.config.providerId;
+	// The provider stage banner replaces its dialog once that was closed.
+	const [stageBanner, setStageBanner] = useState(
+		notice?.providerStage && notice.dismissed ? notice : undefined,
+	);
 	useEffect(() => {
-		if (!notice) return;
+		if (!notice || notice.dismissed) return;
 		if (initialNoticeShownRef.current) return;
-		if (appView !== "home") return;
+		if (appView !== "home" && !(notice.anyView && appView === "chat")) return;
 		if (
 			notice.id === CLINE_PASS_NOTICE_ID &&
 			shouldSuppressClineCliMigrationNoticeForActiveProvider(currentProviderId)
@@ -649,13 +657,26 @@ function App(props: TuiProps) {
 						<MigrationNoticeContent {...ctx} notice={notice} />
 					),
 				})
+				.then(async (configure) => {
+					if (configure && notice.providerStage) {
+						await openModelSelector({ startWithProviderChange: true });
+					}
+				})
 				.finally(() => {
+					if (notice.providerStage) setStageBanner(notice);
 					Promise.resolve(onInitialNoticeShown?.(notice)).catch(() => {});
 					refocusTextareaRef.current();
 				});
 		}, 0);
 		return () => clearTimeout(timeout);
-	}, [appView, currentProviderId, dialog, notice, onInitialNoticeShown]);
+	}, [
+		appView,
+		currentProviderId,
+		dialog,
+		notice,
+		onInitialNoticeShown,
+		openModelSelector,
+	]);
 
 	const [hubBuildMismatch, setHubBuildMismatch] =
 		useState<ManagedHubBuildMismatchEvent | null>(null);
@@ -1180,7 +1201,14 @@ function App(props: TuiProps) {
 	} else if (session.hasSubmitted || appView === "chat") {
 		content = <ChatView {...viewProps} />;
 	} else {
-		content = <HomeView {...viewProps} />;
+		content = (
+			<HomeView
+				{...viewProps}
+				stageNotice={
+					isClineProvider(currentProviderId) ? stageBanner : undefined
+				}
+			/>
+		);
 	}
 
 	return wrapWithBridge(

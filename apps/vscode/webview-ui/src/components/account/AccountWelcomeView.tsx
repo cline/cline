@@ -2,6 +2,7 @@ import { VSCodeButton, VSCodeLink } from "@vscode/webview-ui-toolkit/react"
 import { ClineAuthStatus } from "@/components/account/ClineAuthStatus"
 import { useClineSignIn } from "@/context/ClineAuthContext"
 import { useExtensionState } from "@/context/ExtensionStateContext"
+import { useClineProviderCapabilities } from "@/hooks/useClineProviderCapabilities"
 import ClineLogoVariable from "../../assets/ClineLogoVariable"
 import { ClinePassWelcomeCallout } from "./ClinePassCard"
 
@@ -10,6 +11,7 @@ import { ClinePassWelcomeCallout } from "./ClinePassCard"
 // 		<ClineLogoWhite className="size-16 mb-4" />
 export const AccountWelcomeView = () => {
 	const { environment } = useExtensionState()
+	const { canSignUp } = useClineProviderCapabilities()
 	const { isLoginLoading, authStatusMessage, handleSignIn } = useClineSignIn()
 
 	return (
@@ -17,14 +19,15 @@ export const AccountWelcomeView = () => {
 			<ClineLogoVariable className="size-16 mb-4" environment={environment} />
 
 			<p>
-				Sign up for an account to get access to the latest models, billing dashboard to view usage and credits, and more
-				upcoming features.
+				{canSignUp
+					? "Sign up for an account to get access to the latest models, billing dashboard to view usage and credits, and more upcoming features."
+					: "Sign in to your Cline account to view usage and billing."}
 			</p>
 
 			<ClinePassWelcomeCallout />
 
 			<VSCodeButton className="w-full mb-4" disabled={isLoginLoading} onClick={handleSignIn}>
-				Sign up with Cline
+				{canSignUp ? "Sign up with Cline" : "Sign in to Cline"}
 				{isLoginLoading && (
 					<span className="ml-1 animate-spin">
 						<span className="codicon codicon-refresh" />

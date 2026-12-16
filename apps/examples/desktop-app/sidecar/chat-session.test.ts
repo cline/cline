@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { SessionNotFoundError } from "@cline/core";
 import { resolveClineDir, setClineDir } from "@cline/shared/storage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ClineProviderRemovedError } from "../webview/lib/cline-provider-stage";
 import { materializeUserFiles } from "./attachments";
 import {
 	buildSessionConnectionUpdate,
@@ -44,6 +45,131 @@ import {
 import type { SidecarContext } from "./types";
 
 afterEach(cleanupCloudHandoffGates);
+
+const stageFlags = vi.hoisted(() => ({
+	refresh: vi.fn(
+		async (): Promise<{
+			flags: Record<string, never>;
+			clineProviderStage?: { stage: "paused" | "warning" | "removed" };
+		}> => ({ flags: {} }),
+	),
+}));
+vi.mock("./feature-flags", async (importOriginal) => ({
+	...(await importOriginal<typeof import("./feature-flags")>()),
+	refreshDesktopFeatureFlags: stageFlags.refresh,
+}));
+beforeEach(() => stageFlags.refresh.mockResolvedValue({ flags: {} }));
+const removedStage = () =>
+	stageFlags.refresh.mockResolvedValue({
+		flags: {},
+		clineProviderStage: { stage: "removed" },
+	});
+
+describe("Cline provider removed stage", () => {
+	it.each([
+		"cline",
+		"cline-pass",
+	])("rejects new %s tasks before starting a runtime", async (provider) => {
+		removedStage();
+		const start = vi.fn();
+		const ctx = {
+			...localRuntimeContext({ start }),
+			liveSessions: new Map(),
+		} as unknown as SidecarContext;
+		await expect(
+			handleChatSessionCommand(ctx, { action: "start", config: { provider } }),
+		).rejects.toBeInstanceOf(ClineProviderRemovedError);
+		expect(start).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		"hello",
+		"/compact",
+	])("blocks resumed execution (%s) without changing the session", async (prompt) => {
+		removedStage();
+		const send = vi.fn();
+		const session = {
+			config: { provider: "cline-pass" },
+			messages: [{ role: "user", content: "saved" }],
+		};
+		const before = structuredClone(session);
+		const ctx = {
+			...localRuntimeContext({ send }, { sessionIds: ["saved"] }),
+			liveSessions: new Map([["saved", session]]),
+		} as unknown as SidecarContext;
+		await expect(
+			handleChatSessionCommand(ctx, {
+				action: "send",
+				sessionId: "saved",
+				prompt,
+			}),
+		).rejects.toBeInstanceOf(ClineProviderRemovedError);
+		expect(send).not.toHaveBeenCalled();
+		expect(session).toEqual(before);
+	});
+
+	it("checks before tearing down a running session for a provider switch", async () => {
+		removedStage();
+		const stop = vi.fn();
+		const start = vi.fn();
+		const session = {
+			config: { provider: "anthropic" },
+			messages: [],
+			busy: false,
+		};
+		const ctx = {
+			...localRuntimeContext({ stop, start }, { sessionIds: ["saved"] }),
+			liveSessions: new Map([["saved", session]]),
+			restoringWorkspacePaths: new Set(),
+		} as unknown as SidecarContext;
+		await expect(
+			handleChatSessionCommand(ctx, {
+				action: "send",
+				sessionId: "saved",
+				prompt: "hi",
+				config: { provider: "cline" },
+			}),
+		).rejects.toBeInstanceOf(ClineProviderRemovedError);
+		expect(stop).not.toHaveBeenCalled();
+		expect(start).not.toHaveBeenCalled();
+		expect(session.config.provider).toBe("anthropic");
+	});
+
+	it("checks the saved provider when a session is not attached", async () => {
+		removedStage();
+		const get = vi.fn(async () => ({ provider: "cline" }));
+		const ctx = {
+			...localRuntimeContext({ get }, { sessionIds: ["saved"] }),
+			liveSessions: new Map(),
+		} as unknown as SidecarContext;
+		await expect(
+			handleChatSessionCommand(ctx, {
+				action: "send",
+				sessionId: "saved",
+				prompt: "resume",
+			}),
+		).rejects.toBeInstanceOf(ClineProviderRemovedError);
+		expect(get).toHaveBeenCalledWith("saved");
+	});
+
+	it("blocks checkpoint restore with a Cline provider", async () => {
+		removedStage();
+		const restore = vi.fn();
+		const ctx = {
+			...localRuntimeContext({ restore }, { sessionIds: ["saved"] }),
+			liveSessions: new Map(),
+		} as unknown as SidecarContext;
+		await expect(
+			handleChatSessionCommand(ctx, {
+				action: "restore_checkpoint",
+				sessionId: "saved",
+				checkpointRunCount: 1,
+				config: { provider: "cline", cwd: "/workspace" },
+			}),
+		).rejects.toBeInstanceOf(ClineProviderRemovedError);
+		expect(restore).not.toHaveBeenCalled();
+	});
+});
 
 const { createContextCompactionPrepareTurnMock } = vi.hoisted(() => ({
 	createContextCompactionPrepareTurnMock: vi.fn(),
@@ -170,6 +296,22 @@ describe("starting SSH sessions", () => {
 		expect(start.mock.calls[0]?.[0]).not.toHaveProperty("initialMessages");
 		expect(ctx.liveSessions.get(sessionId)?.messages).toEqual([]);
 		expect(ctx.sessionEnvironmentIds.get(sessionId)).toBe(environmentId);
+	});
+
+	it.each([
+		["warning", "cline"],
+		["removed", "anthropic"],
+	] as const)("allows the %s stage with %s", async (stage, provider) => {
+		stageFlags.refresh.mockResolvedValue({
+			flags: {},
+			clineProviderStage: { stage },
+		});
+		const { ctx, config, start } = setup();
+		await handleChatSessionCommand(ctx, {
+			action: "start",
+			config: { ...config, provider },
+		});
+		expect(start).toHaveBeenCalledOnce();
 	});
 
 	it("preserves existing remote history when starting a session", async () => {

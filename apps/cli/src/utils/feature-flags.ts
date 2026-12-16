@@ -3,6 +3,7 @@ import {
 	type BasicLogger,
 	type FeatureFlagsContext,
 	FeatureFlagsService,
+	type IFeatureFlagsProvider,
 	type ITelemetryService,
 	NoOpFeatureFlagsProvider,
 	registerDisposable,
@@ -13,6 +14,9 @@ import {
 	PostHogFeatureFlagsProvider,
 } from "@cline/core/services/feature-flags/posthog";
 import { resolveClineDataDir } from "@cline/shared/storage";
+
+// Multivariate: the variant is the Cline provider stage (see cline-provider-stage.ts).
+export const CLINE_PROVIDER_STAGE_FLAG = "cli-cline-provider-stage";
 
 let cliFeatureFlagsContext: FeatureFlagsContext = { clientName: "cline-cli" };
 let cliFeatureFlagsService: FeatureFlagsService | undefined;
@@ -38,6 +42,32 @@ export function getCliFeatureFlagsContext(): FeatureFlagsContext {
 	return { ...cliFeatureFlagsContext };
 }
 
+/**
+ * PostHog reports a failed fetch as an empty result. Throwing instead makes
+ * FeatureFlagsService keep the last good flags rather than caching nothing.
+ */
+export function withCliFeatureFlags(
+	provider: IFeatureFlagsProvider,
+): IFeatureFlagsProvider {
+	return {
+		get enabled() {
+			return provider.enabled;
+		},
+		getSettings: () => provider.getSettings(),
+		getAllFlagsAndPayloads: async (options) => {
+			const result = await provider.getAllFlagsAndPayloads({
+				...options,
+				flagKeys: [...(options.flagKeys ?? []), CLINE_PROVIDER_STAGE_FLAG],
+			});
+			if (provider.enabled && !Object.keys(result?.featureFlags ?? {}).length) {
+				throw new Error("Feature flag fetch returned no flags");
+			}
+			return result;
+		},
+		dispose: () => provider.dispose(),
+	};
+}
+
 export function getCliFeatureFlagsService(options?: {
 	logger?: BasicLogger;
 	telemetry?: ITelemetryService;
@@ -57,7 +87,7 @@ export function getCliFeatureFlagsService(options?: {
 				: new NoOpFeatureFlagsProvider();
 
 		cliFeatureFlagsService = new FeatureFlagsService({
-			provider,
+			provider: withCliFeatureFlags(provider),
 			telemetry: options?.telemetry,
 			logger: options?.logger,
 			context: getCliFeatureFlagsContext(),

@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { resolveMigrationNoticeKeyAction } from "./notice-dialog";
+import {
+	resolveMigrationNoticeKeyAction,
+	resolveProviderNoticeKeyAction,
+} from "./notice-dialog";
 
 vi.mock("@opentui-ui/dialog/react", () => ({
 	useDialogKeyboard: () => undefined,
@@ -33,5 +36,23 @@ describe("resolveMigrationNoticeKeyAction", () => {
 		);
 		// A bare modifier press (empty name) is ignored, not a dismiss.
 		expect(resolveMigrationNoticeKeyAction({ name: "" })).toBe("ignore");
+	});
+});
+
+describe("resolveProviderNoticeKeyAction", () => {
+	it("chooses another provider on Enter", () => {
+		expect(resolveProviderNoticeKeyAction({ name: "return" })).toBe(
+			"configure",
+		);
+	});
+
+	it("closes on Escape or any other key, and ignores modifier-held keys", () => {
+		expect(resolveProviderNoticeKeyAction({ name: "escape" })).toBe(
+			"dismiss",
+		);
+		expect(resolveProviderNoticeKeyAction({ name: "q" })).toBe("dismiss");
+		expect(resolveProviderNoticeKeyAction({ name: "c", ctrl: true })).toBe(
+			"ignore",
+		);
 	});
 });

@@ -23,6 +23,13 @@ import {
 import { FeatureFlag as SharedFeatureFlag } from "@cline/shared";
 import { resolveClineDataDir } from "@cline/shared/storage";
 
+import {
+	CLINE_PROVIDER_STAGE_FLAG,
+	type ClineProviderStage,
+	clineProviderCapabilities,
+	resolveClineProviderStage,
+} from "../webview/lib/cline-provider-stage";
+
 const FEATURE_FLAG_CODE_CLOUD_AGENTS = SharedFeatureFlag.CODE_CLOUD_AGENTS;
 
 const DESKTOP_FEATURE_FLAGS_CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
@@ -149,7 +156,27 @@ export function getDesktopFeatureFlagsService(options?: {
 				: new NoOpFeatureFlagsProvider();
 
 		desktopFeatureFlagsService = new FeatureFlagsService({
-			provider,
+			provider: {
+				enabled: provider.enabled,
+				getSettings: () => provider.getSettings(),
+				getAllFlagsAndPayloads: async (options) => {
+					const result = await provider.getAllFlagsAndPayloads({
+						...options,
+						// Desktop-only flag, so it is not in the shared registry.
+						flagKeys: [...(options.flagKeys ?? []), CLINE_PROVIDER_STAGE_FLAG],
+					});
+					// PostHog reports fetch failures as `{}` or empty flag maps; throwing
+					// keeps the last good cache instead of caching an empty result.
+					if (
+						provider.enabled &&
+						!Object.keys(result?.featureFlags ?? {}).length
+					) {
+						throw new Error("Feature flag fetch returned no flags");
+					}
+					return result;
+				},
+				dispose: () => provider.dispose(),
+			},
 			telemetry: options?.telemetry,
 			logger: options?.logger,
 			context: getDesktopFeatureFlagsContext(),
@@ -218,6 +245,7 @@ export function setDesktopFeatureFlagsAccountContext(
 
 export type FeatureFlagsSnapshot = {
 	flags: Record<string, FeatureFlagPayload>;
+	clineProviderStage?: ClineProviderStage;
 };
 
 export function buildFeatureFlagsSnapshot(
@@ -227,7 +255,15 @@ export function buildFeatureFlagsSnapshot(
 	for (const flag of FEATURE_FLAGS) {
 		flags[flag] = service.getFlagPayload(flag) ?? false;
 	}
-	return { flags };
+	const cached = service.getCacheSnapshot().flagsPayload;
+	return {
+		flags,
+		// Read the variant, not getFlagPayload, which prefers the payload.
+		clineProviderStage: resolveClineProviderStage(
+			cached?.featureFlags?.[CLINE_PROVIDER_STAGE_FLAG],
+			cached?.featureFlagPayloads?.[CLINE_PROVIDER_STAGE_FLAG],
+		),
+	};
 }
 
 /**
@@ -286,9 +322,13 @@ export function isCloudAgentsEnabled(options?: {
 	logger?: BasicLogger;
 	telemetry?: ITelemetryService;
 }): boolean {
+	const service = getDesktopFeatureFlagsService(options);
+	// The stage overrides the env too.
+	const { clineProviderStage } = buildFeatureFlagsSnapshot(service);
+	if (!clineProviderCapabilities(clineProviderStage).canStartCloud) {
+		return false;
+	}
 	const override = readCloudAgentsEnvOverride();
 	if (override !== undefined) return override;
-	return getDesktopFeatureFlagsService(options).getBooleanFlagEnabled(
-		FEATURE_FLAG_CODE_CLOUD_AGENTS,
-	);
+	return service.getBooleanFlagEnabled(FEATURE_FLAG_CODE_CLOUD_AGENTS);
 }

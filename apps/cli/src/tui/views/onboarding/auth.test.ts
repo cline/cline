@@ -7,6 +7,7 @@ const hoisted = vi.hoisted(() => ({
 	saveLocalProviderOAuthCredentials: vi.fn(),
 	identifyFeatureFlagsAccount: vi.fn(async () => {}),
 	openMock: vi.fn(() => Promise.resolve()),
+	isClineProviderRemoved: vi.fn(() => false),
 }));
 
 vi.mock("@cline/core", () => ({
@@ -22,6 +23,10 @@ vi.mock("@cline/shared", () => ({
 }));
 
 vi.mock("../../../utils/open", () => ({ default: hoisted.openMock }));
+
+vi.mock("../../../utils/cline-provider-stage", () => ({
+	isClineProviderRemoved: hoisted.isClineProviderRemoved,
+}));
 
 vi.mock("../../../utils/feature-flags", () => ({
 	identifyFeatureFlagsAccount: hoisted.identifyFeatureFlagsAccount,
@@ -164,6 +169,36 @@ describe("onboarding auth telemetry forwarding", () => {
 			"https://verify?user_code=uc",
 			{ wait: false },
 		);
+	});
+
+	it("saves a Cline sign-in without making a removed provider active", async () => {
+		hoisted.isClineProviderRemoved.mockReturnValueOnce(true);
+		hoisted.startClineDeviceAuth.mockResolvedValueOnce({
+			deviceCode: "dc",
+			userCode: "uc",
+			verificationUri: "https://verify",
+			expiresInSeconds: 600,
+			pollIntervalSeconds: 5,
+		});
+		hoisted.completeClineDeviceAuth.mockResolvedValueOnce({ accountId: "a" });
+
+		runDeviceCodeAuthFlow({
+			providerId: "cline",
+			providerSettingsManager: makeManager(),
+			isAborted: () => false,
+			setUserCode: vi.fn(),
+			setVerifyUrl: vi.fn(),
+			setStatus: vi.fn(),
+			setError: vi.fn(),
+			onComplete: vi.fn(),
+		});
+		await vi.waitFor(() =>
+			expect(hoisted.saveLocalProviderOAuthCredentials).toHaveBeenCalled(),
+		);
+
+		expect(hoisted.saveLocalProviderOAuthCredentials.mock.calls[0][4]).toEqual({
+			setLastUsed: false,
+		});
 	});
 
 	it("falls back to displaying the device auth URL when browser open fails", async () => {

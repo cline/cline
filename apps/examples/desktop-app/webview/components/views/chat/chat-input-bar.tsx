@@ -45,8 +45,10 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { useWorkspace } from "@/contexts/workspace-context";
 import type { PromptInQueue } from "@/hooks/chat-session/types";
+import { useFeatureFlags } from "@/hooks/use-feature-flags";
 import { toast } from "@/hooks/use-toast";
 import type { ChatSessionConfig, ChatSessionStatus } from "@/lib/chat-schema";
+import { isClineManagedProvider } from "@/lib/cline-provider-stage";
 import { imageFilesFromClipboard } from "@/lib/clipboard-images";
 import { cloudRepositoryLabel } from "@/lib/cloud-repositories";
 import {
@@ -1943,16 +1945,33 @@ const ModelSelector = memo(function ModelSelector({
 				// Keep the current list when the refresh fails.
 			});
 	}, [applyProviderModels, includeCloudModels, normalizedProvider]);
+	const clineRemoved = !useFeatureFlags().capabilities.canUseClineProvider;
 	const visibleProviderModels = useMemo(() => {
 		const next: Record<string, string[]> = {};
 		for (const providerId of enabledProviderIds) {
 			if (allowedProviderIds && !allowedProviderIds.includes(providerId)) {
 				continue;
 			}
+			if (
+				clineRemoved &&
+				!includeCloudModels &&
+				isClineManagedProvider(providerId) &&
+				// Keep a saved Cline choice so its send fails visibly instead of switching.
+				providerId !== normalizedProvider
+			) {
+				continue;
+			}
 			next[providerId] = providerModels[providerId] ?? [];
 		}
 		return next;
-	}, [allowedProviderIds, enabledProviderIds, providerModels]);
+	}, [
+		allowedProviderIds,
+		clineRemoved,
+		enabledProviderIds,
+		includeCloudModels,
+		normalizedProvider,
+		providerModels,
+	]);
 	const providers = useMemo(
 		() => Object.keys(visibleProviderModels),
 		[visibleProviderModels],

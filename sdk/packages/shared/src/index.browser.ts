@@ -1,5 +1,18 @@
 export * from "./agent";
 export * from "./agents";
+export {
+	CLINE_CREDIT_PURCHASES_ENDED,
+	CLINE_PASS_CLOSED,
+	CLINE_PROVIDER_ANNOUNCEMENT_URL,
+	CLINE_PROVIDER_END_DATE,
+	CLINE_PROVIDER_REFUNDS_URL,
+	type ClineProviderStage,
+	type ClineProviderStageNotice,
+	clineProviderCapabilities,
+	clineProviderStageNotice,
+	clineProviderStageTitle,
+	resolveClineProviderStage,
+} from "./cline-provider-stage";
 export type {
 	ConnectorAuthorizationDecision,
 	ConnectorAuthorizationRequest,

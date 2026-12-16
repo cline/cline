@@ -9,6 +9,8 @@ import {
 import { dirname, join } from "node:path";
 import {
 	isClineAccountFeatureEnabled,
+	isClineConnectorsEnabled,
+	isClineConnectorsRemoved,
 	resolveComposioConnectionStatePath,
 } from "@cline/core";
 import { type BasicLogger, FeatureFlag } from "@cline/shared";
@@ -360,6 +362,17 @@ async function isConnectorsAvailable(
 		scope.catalogCache = null;
 		return false;
 	}
+	if (!(await isClineConnectorsEnabled())) {
+		scope.configuredCache = null;
+		scope.catalogCache = null;
+		// Removed Cline provider stage: uninstall everything, as if the user
+		// clicked Uninstall on each connector. Revocation cannot be undone, so
+		// it needs an explicit "removed", never just unavailable flags.
+		if (await isClineConnectorsRemoved()) {
+			await uninstallAllConnectors(scope, options?.ctx);
+		}
+		return false;
+	}
 	if (getClineAccountId() !== scope.accountId) return false;
 	if (
 		!options?.forceRefresh &&
@@ -412,6 +425,29 @@ function clearConnectorStateForSignedOut(scope: AccountScope): void {
 		abandonPendingConnections(scope, s);
 		s.toolkits = {};
 	});
+}
+
+/**
+ * Uninstalls every saved connector through the same path as the Uninstall
+ * button: abandon in-flight attempts, revoke each account remotely, then drop
+ * it locally. A failed revocation keeps that connector so the next status
+ * check retries it.
+ */
+async function uninstallAllConnectors(
+	scope: AccountScope,
+	ctx?: ClineAuthTelemetryContext,
+): Promise<void> {
+	updateComposioState(scope, (s) => abandonPendingConnections(scope, s, ctx));
+	for (const toolkit of Object.keys(readComposioState(scope).toolkits ?? {})) {
+		// disconnectComposioToolkit resolves the current account itself, so stop
+		// if the user switched accounts while an earlier revocation was awaiting.
+		if (getClineAccountId() !== scope.accountId) return;
+		await disconnectComposioToolkit(toolkit, ctx?.logger).catch((error) =>
+			ctx?.logger?.log?.(
+				`composio uninstall ${toolkit} failed: ${formatConnectorsError(error)}`,
+			),
+		);
+	}
 }
 
 // ── Status ───────────────────────────────────────────────────────────────

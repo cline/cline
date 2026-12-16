@@ -73,8 +73,20 @@ export class FeatureFlagsService {
 		this.context = { ...context };
 		if (identityChanged) {
 			this.pendingPoll = undefined;
-			this.cache.clear();
-			this.cacheInfo = { updateTime: 0, userId: context.userId ?? null };
+			// Signing in keeps the anonymous flags until the account's own flags
+			// arrive, as hydrateFromPersistentCache does; otherwise every flag
+			// reads as its default in between. A switch between two known
+			// identities (or signing out) drops them.
+			const provisional =
+				this.cacheInfo.userId === null && context.userId
+					? this.cacheInfo.flagsPayload
+					: undefined;
+			if (!provisional) this.cache.clear();
+			this.cacheInfo = {
+				updateTime: 0,
+				userId: context.userId ?? null,
+				...(provisional ? { flagsPayload: provisional } : {}),
+			};
 		}
 	}
 
@@ -121,7 +133,16 @@ export class FeatureFlagsService {
 		}
 
 		const previousCacheInfo = this.cacheInfo;
-		this.cacheInfo = { updateTime: timeNow, userId: resolvedUserId || null };
+		const userId = resolvedUserId || null;
+		// Keep serving the last known flags for this identity while the refresh
+		// is in flight, so a stale cache does not read as "all defaults".
+		this.cacheInfo = {
+			updateTime: timeNow,
+			userId,
+			...(previousCacheInfo.userId === userId && previousCacheInfo.flagsPayload
+				? { flagsPayload: previousCacheInfo.flagsPayload }
+				: {}),
+		};
 
 		try {
 			const values = await this.provider.getAllFlagsAndPayloads({
@@ -143,9 +164,10 @@ export class FeatureFlagsService {
 				return;
 			}
 
-			this.cacheInfo = previousCacheInfo.updateTime
-				? previousCacheInfo
-				: { updateTime: 0, userId: null };
+			this.cacheInfo =
+				previousCacheInfo.updateTime || previousCacheInfo.flagsPayload
+					? previousCacheInfo
+					: { updateTime: 0, userId: null };
 			this.logger?.error?.("Error polling SDK feature flags", { error });
 			throw error;
 		}

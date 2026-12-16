@@ -16,6 +16,7 @@ import {
 } from "react";
 import { AgentHeader } from "@/components/agent-header";
 import { AgentSidebar } from "@/components/agent-sidebar";
+import { ClineProviderStageNotice } from "@/components/cline-provider-stage-notice";
 import { HubStartupScreen } from "@/components/hub-startup-screen";
 import { HubUpdateRequiredDialog } from "@/components/hub-update-required-dialog";
 import { QuitHoldHandler } from "@/components/quit-hold-handler";
@@ -72,6 +73,7 @@ import {
 } from "@/hooks/chat-session/constants";
 import { checkForUpdateAndNotify, useAppUpdate } from "@/hooks/use-app-update";
 import { useChatSession } from "@/hooks/use-chat-session";
+import { useFeatureFlags } from "@/hooks/use-feature-flags";
 import { useHubStartup } from "@/hooks/use-hub-startup";
 import { PromptDraftCache, usePromptDraft } from "@/hooks/use-prompt-draft";
 import { useRemoteEnvironmentBootstrap } from "@/hooks/use-remote-environment-bootstrap";
@@ -469,6 +471,8 @@ function App() {
 	// the effect below reads the persisted state right after mount.
 	const [showOnboarding, setShowOnboarding] = useState(false);
 	const [whatsNew, setWhatsNew] = useState<WhatsNewRelease | null>(null);
+	// Skip the connectors spotlight once connectors are turned off.
+	const connectorsRemoved = !useFeatureFlags().capabilities.canUseConnectors;
 	const [commandBarOpen, setCommandBarOpen] = useState(false);
 	const [exportDiagnosticsOpen, setExportDiagnosticsOpen] = useState(false);
 	// The terminal panel is app-level so it stays open across session
@@ -1308,6 +1312,9 @@ function App() {
 									>
 										<ChatThreadPane
 											key={`${activeThread.id}:${activeThread.environmentId}`}
+											stageNoticeVisible={
+												view !== "settings" && !showOnboarding
+											}
 											handoffUiState={handoffUiState}
 											onHandoffUiAction={dispatchHandoffUi}
 											environmentId={activeThread.environmentId}
@@ -1436,7 +1443,7 @@ function App() {
 				/>
 			) : null}
 			<QuitHoldHandler bindings={keybindings} />
-			{whatsNew ? (
+			{whatsNew && !("spotlight" in whatsNew && connectorsRemoved) ? (
 				<WhatsNewDialog
 					onOpenChange={(open) => {
 						if (!open) {
@@ -1505,6 +1512,7 @@ function ChatThreadPane({
 	onOpenSessionById,
 	onOpenSetup,
 	onOpenModelSettings,
+	stageNoticeVisible,
 	onOpenLocalModels,
 	onOpenAccountSettings,
 	onPickRemoteWorkspaceDirectory,
@@ -1550,6 +1558,7 @@ function ChatThreadPane({
 	onSelectEnvironment: (environmentId: string) => Promise<void>;
 	onOpenSetup?: () => void;
 	onOpenModelSettings?: () => void;
+	stageNoticeVisible: boolean;
 	onOpenLocalModels?: () => void;
 	onOpenAccountSettings?: () => void;
 	parentSession?: { sessionId: string; title?: string };
@@ -3375,6 +3384,11 @@ function ChatThreadPane({
 
 	return (
 		<WorkspaceProvider value={workspaceContextValue}>
+			<ClineProviderStageNotice
+				provider={config.provider}
+				visible={stageNoticeVisible && !isCloudSession}
+				onConfigure={() => onOpenModelSettings?.()}
+			/>
 			{/* Requires `dragDropEnabled: false` on the Tauri window so the native shell does not swallow OS file drags. */}
 			<AttachmentDropZone
 				className={

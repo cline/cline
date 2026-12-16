@@ -264,6 +264,11 @@ Module.prototype.require = function (id) {
 		}
 	}
 
+	// Pure code with only an `import` condition: load the built file by path.
+	if (id === "@cline/shared/browser") {
+		return originalRequire.call(this, path.join(baseUrl, "node_modules/@cline/shared/dist/index.browser.js"))
+	}
+
 	if (id === "@cline/shared/storage") {
 		return {
 			resolveGlobalSettingsPath: () => path.join(baseUrl, ".vscode-test", "shared-global-settings.json"),

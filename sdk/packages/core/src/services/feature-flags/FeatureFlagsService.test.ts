@@ -175,6 +175,64 @@ describe("FeatureFlagsService", () => {
 		expect(service.getFlagPayload(TEST_PAYLOAD_FLAG)).toBeUndefined();
 	});
 
+	it("keeps serving the last flags while a stale refresh is in flight", async () => {
+		let resolve!: (value: FeatureFlagsAndPayloads) => void;
+		const provider = createProvider();
+		vi.mocked(provider.getAllFlagsAndPayloads).mockReturnValueOnce(
+			new Promise((done) => {
+				resolve = done;
+			}),
+		);
+		const service = new FeatureFlagsService({ provider, cacheTtlMs: 1000 });
+		service.hydrateCache({
+			userId: "user-1",
+			updateTime: Date.now() - 60_000,
+			flagsPayload: { featureFlags: { [TEST_BOOLEAN_FLAG]: true } },
+		});
+		service.setContext({ userId: "user-1" });
+
+		const refresh = service.poll();
+		expect(service.getCacheSnapshot().flagsPayload?.featureFlags).toEqual({
+			[TEST_BOOLEAN_FLAG]: true,
+		});
+		resolve({ featureFlags: { [TEST_BOOLEAN_FLAG]: false } });
+		await refresh;
+		expect(service.getBooleanFlagEnabled(TEST_BOOLEAN_FLAG)).toBe(false);
+	});
+
+	it("keeps anonymous flags after signing in until the account's flags arrive", async () => {
+		let resolve!: (value: FeatureFlagsAndPayloads) => void;
+		const provider = createProvider();
+		const service = new FeatureFlagsService({ provider });
+		await service.poll();
+		vi.mocked(provider.getAllFlagsAndPayloads).mockReturnValueOnce(
+			new Promise((done) => {
+				resolve = done;
+			}),
+		);
+
+		service.setContext({ userId: "user-1" });
+		const refresh = service.poll();
+		expect(service.getBooleanFlagEnabled(TEST_BOOLEAN_FLAG)).toBe(true);
+		expect(service.getCacheSnapshot().flagsPayload).toBeDefined();
+		resolve({ featureFlags: { [TEST_BOOLEAN_FLAG]: false } });
+		await refresh;
+		expect(service.getBooleanFlagEnabled(TEST_BOOLEAN_FLAG)).toBe(false);
+	});
+
+	it("keeps anonymous flags after signing in when the account's poll fails", async () => {
+		const provider = createProvider();
+		const service = new FeatureFlagsService({ provider });
+		await service.poll();
+		vi.mocked(provider.getAllFlagsAndPayloads).mockRejectedValueOnce(
+			new Error("offline"),
+		);
+
+		service.setContext({ userId: "user-1" });
+		await expect(service.poll()).rejects.toThrow("offline");
+		expect(service.getCacheSnapshot().flagsPayload).toBeDefined();
+	});
+
 	it("returns false or undefined before polling", () => {
 		const service = new FeatureFlagsService({ provider: createProvider() });
 
