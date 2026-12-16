@@ -209,8 +209,8 @@ const HistoryView = ({ onDone }: HistoryViewProps) => {
 			return
 		}
 
-		hasRequestedTotalTasksSizeRef.current = true
 		const timeout = window.setTimeout(() => {
+			hasRequestedTotalTasksSizeRef.current = true
 			void fetchTotalTasksSize()
 		}, 750)
 		return () => window.clearTimeout(timeout)
