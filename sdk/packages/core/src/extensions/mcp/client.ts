@@ -253,6 +253,10 @@ class StdioMcpClient implements McpServerClient {
 			: DEFAULT_MCP_CONNECT_TIMEOUT_MS;
 	}
 
+	isConnected(): boolean {
+		return this.connected;
+	}
+
 	async connect(): Promise<void> {
 		if (this.connected) {
 			return;

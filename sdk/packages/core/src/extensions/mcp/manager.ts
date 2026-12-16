@@ -241,12 +241,29 @@ export class InMemoryMcpManager implements McpManager {
 				`MCP server "${state.registration.name}" is disabled and cannot be connected.`,
 			);
 		}
-		if (state.status === "connected" && state.client) {
+		// A client whose connection is gone (a stdio server that exited) reports it, so the next
+		// call reconnects instead of failing until the session restarts.
+		if (
+			state.status === "connected" &&
+			state.client &&
+			state.client.isConnected?.() !== false
+		) {
 			return;
+		}
+		// Finish cleanup of a client whose connection is gone before spawning a replacement.
+		// handleProtocolFailure clears the connection flag but the child process may still be
+		// alive (ignoring SIGTERM), and spawnProcess would overwrite processClose without
+		// waiting for the earlier process.
+		// If the old child does not close, disconnect() throws and no second child is spawned.
+		if (state.client?.isConnected?.() === false) {
+			await state.client.disconnect();
 		}
 		state.status = "connecting";
 		state.updatedAt = nowMs();
-		let client = state.client;
+		// Create a fresh client when reconnecting after a lost connection; reusing the stale
+		// client would call connect() on an already-disconnected instance.
+		let client: McpServerClient | undefined =
+			state.client?.isConnected?.() === false ? undefined : state.client;
 		try {
 			client ??= await this.clientFactory(state.registration);
 			// Ownership transfers before connect: a failed initialize must still
