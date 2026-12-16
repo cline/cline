@@ -177,6 +177,15 @@ async function mergeKnownModels(
 			...userKnownModels,
 		});
 	}
+	if (
+		hasPublicProviderModelFetcher(providerId) &&
+		Object.keys(publicModels).length > 0
+	) {
+		return Llms.sortModelsByReleaseDate({
+			...publicModels,
+			...userKnownModels,
+		});
+	}
 	if (providerId === "openai-codex") {
 		return Llms.sortModelsByReleaseDate({
 			...defaultKnownModels,
@@ -420,10 +429,28 @@ function parseOptionalNumber(
 		return Number.isFinite(value) ? value : undefined;
 	}
 	if (typeof value === "string") {
-		const parsed = Number(value);
+		const trimmed = value.trim();
+		if (trimmed.length === 0) {
+			return undefined;
+		}
+		const parsed = Number(trimmed);
 		return Number.isFinite(parsed) ? parsed : undefined;
 	}
 	return undefined;
+}
+
+function parsePositiveNumber(
+	value: number | string | undefined,
+): number | undefined {
+	const parsed = parseOptionalNumber(value);
+	return parsed !== undefined && parsed > 0 ? parsed : undefined;
+}
+
+function parseNonNegativeNumber(
+	value: number | string | undefined,
+): number | undefined {
+	const parsed = parseOptionalNumber(value);
+	return parsed !== undefined && parsed >= 0 ? parsed : undefined;
 }
 
 async function fetchHicapPrivateModels(
@@ -653,6 +680,173 @@ async function fetchLiteLlmPrivateModels(
 	);
 }
 
+interface FluenceModelPricing {
+	input?: number | string;
+	output?: number | string;
+	cache_read?: number | string;
+	cache_write?: number | string;
+}
+
+interface FluenceProtocolLimits {
+	context_length?: number | string;
+	max_output_tokens?: number | string;
+}
+
+interface FluenceModelResponse {
+	id?: string;
+	name?: string;
+	description?: string;
+	context_length?: number | string;
+	max_output_tokens?: number | string;
+	protocol_limits?: Record<string, FluenceProtocolLimits | undefined>;
+	pricing?: FluenceModelPricing;
+	protocol_pricing?: Record<
+		string,
+		{ pricing?: FluenceModelPricing } | undefined
+	>;
+	protocols?: string[];
+	tools?: boolean;
+	reasoning?: boolean;
+	structured_output?: boolean;
+	modalities?: {
+		input?: string[];
+		output?: string[];
+	};
+	input_modalities?: string[];
+	architecture?: {
+		input_modalities?: string[];
+		output_modalities?: string[];
+	};
+}
+
+const DEFAULT_FLUENCE_BASE_URL = "https://api.fluence.cloud/v1";
+
+async function fetchFluencePublicModels(
+	config: ProviderConfig,
+): Promise<Record<string, ModelInfo>> {
+	const baseUrl = normalizeBaseUrl(config.baseUrl) || DEFAULT_FLUENCE_BASE_URL;
+	const endpoint = `${baseUrl.replace(/\/+$/, "")}/models`;
+	const headers = new Headers({
+		accept: "application/json",
+	});
+	const token = resolveAuthToken(config);
+	if (token) {
+		headers.set("Authorization", `Bearer ${token}`);
+	}
+	for (const [name, value] of Object.entries(config.headers ?? {})) {
+		headers.set(name, value);
+	}
+
+	const response = await fetchWithTimeout(endpoint, {
+		method: "GET",
+		headers,
+	});
+	if (!response.ok) {
+		throw new Error(`Fluence model refresh failed: HTTP ${response.status}`);
+	}
+
+	const payload = (await response.json()) as { data?: FluenceModelResponse[] };
+	const entries = payload?.data ?? [];
+	const models: Record<string, ModelInfo> = {};
+	for (const model of entries) {
+		const id = model.id?.trim();
+		if (!id) {
+			continue;
+		}
+		if (
+			Array.isArray(model.protocols) &&
+			!model.protocols.includes("chat/completions")
+		) {
+			continue;
+		}
+
+		const chatLimits = model.protocol_limits?.["chat/completions"];
+		const contextWindow =
+			parsePositiveNumber(chatLimits?.context_length) ??
+			parsePositiveNumber(model.context_length);
+		const maxTokens =
+			parsePositiveNumber(chatLimits?.max_output_tokens) ??
+			parsePositiveNumber(model.max_output_tokens);
+
+		const chatPricing =
+			model.protocol_pricing?.["chat/completions"]?.pricing ?? model.pricing;
+		const inputPrice = parseNonNegativeNumber(chatPricing?.input);
+		const outputPrice = parseNonNegativeNumber(chatPricing?.output);
+		const cacheReadPrice = parseNonNegativeNumber(chatPricing?.cache_read);
+		const cacheWritePrice = parseNonNegativeNumber(chatPricing?.cache_write);
+		const pricing =
+			inputPrice !== undefined ||
+			outputPrice !== undefined ||
+			cacheReadPrice !== undefined ||
+			cacheWritePrice !== undefined
+				? {
+						...(inputPrice !== undefined ? { input: inputPrice } : {}),
+						...(outputPrice !== undefined ? { output: outputPrice } : {}),
+						...(cacheReadPrice !== undefined
+							? { cacheRead: cacheReadPrice }
+							: {}),
+						...(cacheWritePrice !== undefined
+							? { cacheWrite: cacheWritePrice }
+							: {}),
+					}
+				: undefined;
+
+		const supportsPromptCache =
+			cacheReadPrice !== undefined || cacheWritePrice !== undefined;
+		const rawInputModalities =
+			model.modalities?.input ??
+			model.input_modalities ??
+			model.architecture?.input_modalities;
+		const supportsImages = Array.isArray(rawInputModalities)
+			? rawInputModalities.includes("image")
+			: true;
+
+		const capabilities: NonNullable<ModelInfo["capabilities"]> = ["streaming"];
+		includeCapability(capabilities, "tools", model.tools !== false);
+		includeCapability(capabilities, "images", supportsImages);
+		includeCapability(capabilities, "prompt-cache", supportsPromptCache);
+		includeCapability(capabilities, "reasoning", model.reasoning === true);
+		includeCapability(
+			capabilities,
+			"structured_output",
+			model.structured_output === true,
+		);
+
+		const description = model.description?.trim();
+		models[id] = {
+			id,
+			name: model.name?.trim() || id,
+			...(description ? { description } : {}),
+			...(contextWindow !== undefined
+				? { contextWindow, maxInputTokens: contextWindow }
+				: {}),
+			...(maxTokens !== undefined ? { maxTokens } : {}),
+			capabilities,
+			...(pricing ? { pricing } : {}),
+			status: "active",
+		};
+	}
+	return models;
+}
+
+type PublicProviderModelFetcher = (
+	config: ProviderConfig,
+) => Promise<Record<string, ModelInfo>>;
+
+const PUBLIC_PROVIDER_MODEL_FETCHERS: Partial<
+	Record<string, PublicProviderModelFetcher>
+> = {
+	fluence: fetchFluencePublicModels,
+};
+
+/**
+ * Whether a provider supplies its own live public model catalog endpoint
+ * (keyless or optionally authenticated) with rich metadata.
+ */
+export function hasPublicProviderModelFetcher(providerId: string): boolean {
+	return Object.hasOwn(PUBLIC_PROVIDER_MODEL_FETCHERS, providerId);
+}
+
 type PrivateProviderModelFetcher = (
 	config: ProviderConfig,
 	token: string,
@@ -700,18 +894,28 @@ async function getPublicProviderModels(
 	modelCatalog: ModelCatalogConfig | undefined,
 	config: ProviderConfig,
 ): Promise<Record<string, ModelInfo>> {
+	const customFetcher = Object.hasOwn(
+		PUBLIC_PROVIDER_MODEL_FETCHERS,
+		providerId,
+	)
+		? PUBLIC_PROVIDER_MODEL_FETCHERS[providerId]
+		: undefined;
 	const collection = Llms.MODEL_COLLECTIONS_BY_PROVIDER_ID[providerId];
-	const sourceUrl = resolveModelsSourceUrl(
-		config.baseUrl,
-		collection?.provider.baseUrl,
-		collection?.provider.modelsSourceUrl,
-	);
-	if (!sourceUrl) {
+	const sourceUrl = customFetcher
+		? undefined
+		: resolveModelsSourceUrl(
+				config.baseUrl,
+				collection?.provider.baseUrl,
+				collection?.provider.modelsSourceUrl,
+			);
+	if (!customFetcher && !sourceUrl) {
 		return {};
 	}
 	const cacheTtlMs =
 		modelCatalog?.cacheTtlMs ?? DEFAULT_PRIVATE_MODELS_CACHE_TTL_MS;
-	const cacheKey = `${resolvePublicCacheKey(providerId, config)}:${sourceUrl}`;
+	const cacheKey = customFetcher
+		? resolvePublicCacheKey(providerId, config)
+		: `${resolvePublicCacheKey(providerId, config)}:${sourceUrl}`;
 	const now = Date.now();
 
 	const cached = PUBLIC_MODELS_CACHE.get(cacheKey);
@@ -724,18 +928,23 @@ async function getPublicProviderModels(
 		return inFlight;
 	}
 
-	const request = fetchModelIdsFromSource(sourceUrl, providerId, {
-		baseUrl: config.baseUrl ?? collection?.provider.baseUrl,
-		apiKey: resolveAuthToken(config),
-		headers: config.headers,
-	})
-		.then((modelIds) => {
-			const data = Object.fromEntries(
-				modelIds.map((id) => [
-					id,
-					buildModelFromPrivateSource(id, { name: id }),
-				]),
-			);
+	const request = (
+		customFetcher
+			? customFetcher(config)
+			: fetchModelIdsFromSource(sourceUrl!, providerId, {
+					baseUrl: config.baseUrl ?? collection?.provider.baseUrl,
+					apiKey: resolveAuthToken(config),
+					headers: config.headers,
+				}).then((modelIds) =>
+					Object.fromEntries(
+						modelIds.map((id) => [
+							id,
+							buildModelFromPrivateSource(id, { name: id }),
+						]),
+					),
+				)
+	)
+		.then((data) => {
 			PUBLIC_MODELS_CACHE.set(cacheKey, {
 				data,
 				expiresAt: now + cacheTtlMs,
@@ -950,9 +1159,11 @@ export async function resolveProviderConfig(
 	}
 
 	try {
-		const liveCatalog = modelCatalog?.loadLatestOnInit
-			? await getLiveModelsCatalog(modelCatalog)
-			: undefined;
+		const hasPublicFetcher = hasPublicProviderModelFetcher(providerId);
+		const liveCatalog =
+			modelCatalog?.loadLatestOnInit && !hasPublicFetcher
+				? await getLiveModelsCatalog(modelCatalog)
+				: undefined;
 		const liveModels = liveCatalog
 			? resolveCatalogModels(providerId, liveCatalog)
 			: {};
@@ -960,16 +1171,17 @@ export async function resolveProviderConfig(
 			config && shouldLoadPrivateModels(providerId, modelCatalog, config)
 				? await getPrivateProviderModels(providerId, modelCatalog, config)
 				: {};
-		// Live model sources (optionally authenticated) run whenever `modelsSourceUrl` is
-		// registered for the provider — even if the caller didn't pass a
-		// `config`. Falls back to the spec's default base URL so a fresh install
-		// still hits the default local model endpoint. Unless the caller opted
-		// into `failOnError`, failures are swallowed below so an unreachable
-		// server just leaves the picker on the bundled catalog.
-		const hasPublicModelSource = Boolean(
-			Llms.MODEL_COLLECTIONS_BY_PROVIDER_ID[providerId]?.provider
-				.modelsSourceUrl,
-		);
+		// Live model sources (optionally authenticated) run whenever `modelsSourceUrl`
+		// or a public model fetcher is registered for the provider — even if the caller
+		// didn't pass a `config`. Falls back to the spec's default base URL so a fresh
+		// install still hits the default endpoint. Unless the caller opted into
+		// `failOnError`, failures are swallowed below so an unreachable server just
+		// leaves the picker on the bundled catalog.
+		const hasPublicModelSource =
+			Boolean(
+				Llms.MODEL_COLLECTIONS_BY_PROVIDER_ID[providerId]?.provider
+					.modelsSourceUrl,
+			) || hasPublicFetcher;
 		const publicConfig: ProviderConfig | undefined = hasPublicModelSource
 			? (config ?? {
 					providerId: providerId as ProviderConfig["providerId"],

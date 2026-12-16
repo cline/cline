@@ -1022,6 +1022,7 @@ describe("sdk-gateway", () => {
 			"anthropic",
 			"cline",
 			"cline-pass",
+			"fluence",
 			"minimax",
 			"oca",
 			"openrouter",

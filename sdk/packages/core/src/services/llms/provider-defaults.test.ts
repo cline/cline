@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	clearLiveModelsCatalogCache,
 	clearPrivateModelsCatalogCache,
+	clearPublicModelsCatalogCache,
 	getLiveModelsCatalog,
+	hasPublicProviderModelFetcher,
 	isPrivateModelCatalogProvider,
 	resolveProviderConfig,
 } from "./provider-defaults";
@@ -11,6 +13,7 @@ import {
 afterEach(() => {
 	clearLiveModelsCatalogCache();
 	clearPrivateModelsCatalogCache();
+	clearPublicModelsCatalogCache();
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 });
@@ -645,6 +648,174 @@ describe("resolveProviderConfig", () => {
 			{ method: "GET", signal: expect.any(AbortSignal) },
 		);
 		expect(Object.keys(resolved?.knownModels ?? {})).toEqual(["local-llama"]);
+	});
+
+	it("loads Fluence models keyless from https://api.fluence.cloud/v1/models and maps protocol limits, pricing, and capabilities", async () => {
+		expect(hasPublicProviderModelFetcher("fluence")).toBe(true);
+		const fetchMock = vi.fn(async () => {
+			return new Response(
+				JSON.stringify({
+					object: "list",
+					data: [
+						{
+							id: "anthropic/claude-sonnet-4.6",
+							name: "Anthropic: Claude Sonnet 4.6",
+							context_length: 200_000,
+							max_output_tokens: 16_384,
+							protocol_limits: {
+								"chat/completions": {
+									context_length: 1_000_000,
+									max_output_tokens: 64_000,
+								},
+							},
+							pricing: {
+								input: "3.000000000",
+								output: "15.000000000",
+								cache_read: "0.300000000",
+								cache_write: "3.750000000",
+							},
+							protocol_pricing: {
+								"chat/completions": {
+									pricing: {
+										input: "2.500000000",
+										output: "12.500000000",
+										cache_read: "0.250000000",
+										cache_write: "3.125000000",
+									},
+								},
+							},
+							protocols: ["chat/completions", "messages"],
+							tools: true,
+							reasoning: true,
+							structured_output: true,
+						},
+						{
+							id: "text-only/model",
+							name: "Text Only Model",
+							context_length: 131_072,
+							max_output_tokens: 8192,
+							pricing: {
+								input: "0.5",
+								output: "1.0",
+							},
+							protocols: ["chat/completions"],
+							tools: false,
+							reasoning: false,
+							input_modalities: ["text"],
+						},
+						{
+							id: "non-chat/systemone-only",
+							name: "SystemOne Only",
+							context_length: 64_000,
+							max_output_tokens: 4096,
+							protocols: ["systemone"],
+						},
+					],
+				}),
+				{
+					status: 200,
+					headers: { "content-type": "application/json" },
+				},
+			);
+		});
+		vi.stubGlobal("fetch", fetchMock);
+
+		const resolved = await resolveProviderConfig("fluence", {
+			loadLatestOnInit: true,
+			failOnError: true,
+			cacheTtlMs: 0,
+		});
+
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		const [calledUrl, init] = fetchMock.mock.calls[0] as unknown as [
+			string,
+			RequestInit,
+		];
+		expect(calledUrl).toBe("https://api.fluence.cloud/v1/models");
+		expect(new Headers(init.headers).get("authorization")).toBeNull();
+		expect(resolved?.knownModels?.["non-chat/systemone-only"]).toBeUndefined();
+		expect(resolved?.knownModels?.["anthropic/claude-sonnet-4.6"]).toEqual(
+			expect.objectContaining({
+				id: "anthropic/claude-sonnet-4.6",
+				name: "Anthropic: Claude Sonnet 4.6",
+				contextWindow: 1_000_000,
+				maxInputTokens: 1_000_000,
+				maxTokens: 64_000,
+				pricing: {
+					input: 2.5,
+					output: 12.5,
+					cacheRead: 0.25,
+					cacheWrite: 3.125,
+				},
+				capabilities: expect.arrayContaining([
+					"streaming",
+					"tools",
+					"images",
+					"prompt-cache",
+					"reasoning",
+					"structured_output",
+				]),
+				status: "active",
+			}),
+		);
+		expect(resolved?.knownModels?.["text-only/model"]).toEqual(
+			expect.objectContaining({
+				id: "text-only/model",
+				name: "Text Only Model",
+				contextWindow: 131_072,
+				maxInputTokens: 131_072,
+				maxTokens: 8192,
+				pricing: { input: 0.5, output: 1 },
+				capabilities: ["streaming"],
+				status: "active",
+			}),
+		);
+	});
+
+	it("sends Authorization header and honors custom baseUrl when refreshing Fluence models with an API key", async () => {
+		const fetchMock = vi.fn(async () =>
+			Response.json({
+				data: [
+					{
+						id: "openai/gpt-5",
+						name: "OpenAI: GPT-5",
+						context_length: 400_000,
+						max_output_tokens: 128_000,
+						pricing: { input: "1.25", output: "10.0", cache_read: "0.125" },
+						protocols: ["chat/completions"],
+						tools: true,
+						reasoning: true,
+					},
+				],
+			}),
+		);
+		vi.stubGlobal("fetch", fetchMock);
+
+		const resolved = await resolveProviderConfig(
+			"fluence",
+			{ failOnError: true, cacheTtlMs: 0 },
+			{
+				providerId: "fluence",
+				modelId: "openai/gpt-5",
+				apiKey: "fl-secret-key",
+				baseUrl: "https://proxy.fluence.example/v1/",
+			},
+		);
+
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		const [calledUrl, init] = fetchMock.mock.calls[0] as unknown as [
+			string,
+			RequestInit,
+		];
+		expect(calledUrl).toBe("https://proxy.fluence.example/v1/models");
+		expect(new Headers(init.headers).get("authorization")).toBe(
+			"Bearer fl-secret-key",
+		);
+		expect(resolved?.knownModels?.["openai/gpt-5"]).toMatchObject({
+			contextWindow: 400_000,
+			maxTokens: 128_000,
+			pricing: { input: 1.25, output: 10, cacheRead: 0.125 },
+		});
 	});
 
 	it("loads Poolside models from the authenticated models endpoint", async () => {

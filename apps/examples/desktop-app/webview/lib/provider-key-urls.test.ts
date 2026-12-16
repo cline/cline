@@ -21,6 +21,9 @@ describe("getProviderApiKeyUrl", () => {
 		expect(getProviderApiKeyUrl({ id: "OpenRouter" })).toBe(
 			"https://openrouter.ai/settings/keys",
 		);
+		expect(getProviderApiKeyUrl({ id: "fluence" })).toBe(
+			"https://inference.fluence.cloud/app/keys",
+		);
 	});
 
 	it("returns null for unknown providers", () => {

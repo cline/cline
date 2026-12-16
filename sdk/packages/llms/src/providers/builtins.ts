@@ -746,8 +746,7 @@ const cline = createClineLikeSpec({
 	// A new user has no credits yet, so the offline default is the first free
 	// model. Core's resolveClineDefaultModelId prefers the live feed's first free.
 	defaultModelId:
-		GENERATED_CLINE_RECOMMENDED_MODELS.free?.[0]?.id ??
-		CLINE_DEFAULT_MODEL_ID,
+		GENERATED_CLINE_RECOMMENDED_MODELS.free?.[0]?.id ?? CLINE_DEFAULT_MODEL_ID,
 	defaults: {
 		options: {
 			onResponseError: async (response: Response) => {
@@ -1088,6 +1087,18 @@ const OPENAI_COMPATIBLE_SPEC_OVERRIDES: BuiltinSpecOverride[] = [
 			...OPENROUTER_STICKY_SESSION_METADATA,
 			imageTransport: "openrouter",
 		},
+	},
+	{
+		id: "fluence",
+		name: "Fluence",
+		description: "OpenAI-compatible multi-model inference gateway",
+		family: "openai-compatible",
+		capabilities: ["reasoning", "prompt-cache", "tools"],
+		defaultModelId: CLINE_DEFAULT_MODEL_ID,
+		apiKeyEnv: ["FLUENCE_API_KEY"],
+		docsUrl: "https://inference.fluence.cloud/app/keys",
+		defaults: { baseUrl: "https://api.fluence.cloud/v1" },
+		metadata: ANTHROPIC_AND_QWEN_CACHE_ROUTING_METADATA,
 	},
 	{
 		id: "ollama",

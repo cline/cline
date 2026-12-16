@@ -62,7 +62,10 @@ export {
 	parseRuleConfigFromMarkdown,
 	parseSkillConfigFromMarkdown,
 } from "../../../../sdk/packages/core/src/extensions/config/user-instruction-config-loader"
-export { isPrivateModelCatalogProvider } from "../../../../sdk/packages/core/src/services/llms/provider-defaults"
+export {
+	hasPublicProviderModelFetcher,
+	isPrivateModelCatalogProvider,
+} from "../../../../sdk/packages/core/src/services/llms/provider-defaults"
 // Real implementation re-exported from the sdk source (same pattern as the
 // apply-patch executors below) so store writes are reflected in the live
 // @cline/llms registry exactly as in production. Tests that touch it must

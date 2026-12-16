@@ -13,6 +13,7 @@ import {
 import {
 	clearLiveModelsCatalogCache,
 	clearPrivateModelsCatalogCache,
+	clearPublicModelsCatalogCache,
 } from "../llms/provider-defaults";
 import { ProviderSettingsManager } from "../storage/provider-settings-manager";
 import * as LocalProviderRegistry from "./local-provider-registry";
@@ -69,6 +70,7 @@ function makeTempManager(): {
 afterEach(() => {
 	clearLiveModelsCatalogCache();
 	clearPrivateModelsCatalogCache();
+	clearPublicModelsCatalogCache();
 	resetClineRecommendedModelsCacheForTests();
 	LlmsModels.resetRegistry();
 	vi.restoreAllMocks();
@@ -96,6 +98,41 @@ describe("live provider model loading", () => {
 		);
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(fetchMock).toHaveBeenCalledWith(endpoint, expect.any(Object));
+	});
+
+	it("loads Fluence models directly from Fluence's public endpoint without calling models.dev", async () => {
+		const fetchMock = vi.fn(async () =>
+			Response.json({
+				data: [
+					{
+						id: "anthropic/claude-sonnet-4.6",
+						name: "Anthropic: Claude Sonnet 4.6",
+						context_length: 1_000_000,
+						max_output_tokens: 64_000,
+						pricing: {
+							input: "2.5",
+							output: "12.5",
+							cache_read: "0.25",
+							cache_write: "3.125",
+						},
+						protocols: ["chat/completions"],
+						tools: true,
+						reasoning: true,
+					},
+				],
+			}),
+		);
+		vi.stubGlobal("fetch", fetchMock);
+
+		const result = await getLocalProviderModels("fluence");
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(fetchMock).toHaveBeenCalledWith(
+			"https://api.fluence.cloud/v1/models",
+			expect.any(Object),
+		);
+		expect(result.models.map((m) => m.id)).toEqual([
+			"anthropic/claude-sonnet-4.6",
+		]);
 	});
 
 	it.each([
@@ -3093,9 +3130,9 @@ describe("listLocalProviders", () => {
 		);
 
 		expect(openai?.modelList?.length).toBeGreaterThan(0);
-		expect(
-			openai?.modelList?.some((model) => model.id === "gpt-5.5"),
-		).toBe(true);
+		expect(openai?.modelList?.some((model) => model.id === "gpt-5.5")).toBe(
+			true,
+		);
 	});
 
 	it("exposes provider-specific config fields for Vertex", async () => {

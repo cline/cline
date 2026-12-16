@@ -239,3 +239,117 @@ describe("OpenAI-compatible reasoning disable wire contract", () => {
 		expect(body.reasoning_effort).toBe("high");
 	});
 });
+
+describe("Fluence OpenAI-compatible wire contract", () => {
+	it("targets https://api.fluence.cloud/v1/chat/completions with streaming usage, reasoning effort, and cached token reporting", async () => {
+		let requestedUrl = "";
+		let requestBody: Record<string, unknown> | undefined;
+		const sseBody = [
+			`data: ${JSON.stringify({
+				id: "chatcmpl-fluence-1",
+				object: "chat.completion.chunk",
+				model: "openai/gpt-5",
+				choices: [
+					{
+						index: 0,
+						delta: { role: "assistant", reasoning_content: "Thinking..." },
+						finish_reason: null,
+					},
+				],
+			})}\n\n`,
+			`data: ${JSON.stringify({
+				id: "chatcmpl-fluence-1",
+				object: "chat.completion.chunk",
+				model: "openai/gpt-5",
+				choices: [
+					{
+						index: 0,
+						delta: { content: "Done." },
+						finish_reason: "stop",
+					},
+				],
+			})}\n\n`,
+			`data: ${JSON.stringify({
+				id: "chatcmpl-fluence-1",
+				object: "chat.completion.chunk",
+				model: "openai/gpt-5",
+				choices: [],
+				usage: {
+					prompt_tokens: 1000,
+					completion_tokens: 50,
+					total_tokens: 1050,
+					prompt_tokens_details: {
+						cached_tokens: 400,
+					},
+				},
+			})}\n\n`,
+			"data: [DONE]\n\n",
+		].join("");
+
+		const fetchStub = (async (input, init) => {
+			requestedUrl = input instanceof Request ? input.url : input.toString();
+			requestBody = JSON.parse((init?.body as string) ?? "{}");
+			return new Response(sseBody, {
+				status: 200,
+				headers: { "content-type": "text/event-stream" },
+			});
+		}) as typeof fetch;
+
+		const gateway = createGateway({
+			providerConfigs: [
+				{
+					providerId: "fluence",
+					apiKey: "fl-test-key",
+					fetch: fetchStub,
+					models: [
+						{
+							id: "openai/gpt-5",
+							name: "OpenAI: GPT-5",
+							capabilities: ["streaming", "tools", "reasoning", "prompt-cache"],
+						},
+					],
+				},
+			],
+		});
+
+		const events: Array<{ type: string; [key: string]: unknown }> = [];
+		for await (const event of await gateway.stream({
+			providerId: "fluence",
+			modelId: "openai/gpt-5",
+			reasoning: { effort: "high" },
+			maxTokens: 128,
+			messages: [
+				{
+					id: "m1",
+					role: "user",
+					content: [{ type: "text", text: "hi" }],
+					createdAt: 0,
+				},
+			],
+		})) {
+			events.push(event as unknown as { type: string; [key: string]: unknown });
+		}
+
+		expect(requestedUrl).toBe("https://api.fluence.cloud/v1/chat/completions");
+		expect(requestBody?.stream).toBe(true);
+		expect(requestBody?.stream_options).toEqual({ include_usage: true });
+		expect(requestBody?.reasoning_effort).toBe("high");
+		expect(events).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					type: "reasoning-delta",
+					text: "Thinking...",
+				}),
+				expect.objectContaining({ type: "text-delta", text: "Done." }),
+				expect.objectContaining({
+					type: "usage",
+					usage: expect.objectContaining({
+						inputTokens: 1000,
+						outputTokens: 50,
+						cacheReadTokens: 400,
+					}),
+				}),
+			]),
+		);
+	});
+});
