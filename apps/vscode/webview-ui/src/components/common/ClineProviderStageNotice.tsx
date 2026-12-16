@@ -1,6 +1,6 @@
 import { clineProviderStageNotice } from "@shared/cline-provider-stage"
 import { isClineManagedProvider } from "@shared/utils/cline"
-import { InfoIcon, TriangleAlertIcon } from "lucide-react"
+import { ArrowRightIcon, InfoIcon, TriangleAlertIcon } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -29,28 +29,26 @@ const ClineProviderStageNotice = () => {
 	const warning = notice.stage === "warning"
 	const Icon = warning ? TriangleAlertIcon : InfoIcon
 	const tone = warning ? "text-editor-warning-foreground" : "text-foreground"
-	const announcementLink = (
-		<a className="shrink-0" href={notice.announcementUrl} rel="noreferrer" target="_blank">
-			Read the announcement
-		</a>
-	)
 
 	if (isBannerDismissedForSession(dismissalId) || dismissedBanners?.some(({ bannerId }) => bannerId === dismissalId)) {
 		return (
-			<div
+			<a
 				className={cn(
-					"flex items-center gap-2 border-b px-3 py-1 text-xs",
+					"flex items-center gap-2 border-b px-3 py-1 text-xs hover:opacity-80",
+					tone,
 					warning
 						? "border-editor-warning-foreground/40 bg-editor-warning-foreground/10"
 						: "border-border-panel bg-quote",
 				)}
-				role="status">
-				<Icon className={cn("size-3 shrink-0", tone)} />
-				<span className={cn("min-w-0 flex-1 truncate", tone)} title={notice.title}>
-					{notice.title}
-				</span>
-				{announcementLink}
-			</div>
+				href={notice.announcementUrl}
+				rel="noreferrer"
+				target="_blank"
+				title={notice.title}>
+				<Icon className="size-3 shrink-0" />
+				{/* Shorter than the title so a narrow sidebar does not truncate it; same day as CLINE_PROVIDER_END_DATE. */}
+				<span className="min-w-0 flex-1 truncate">ClinePass {warning ? "ends" : "ended"} on Jan 15, 2027</span>
+				<ArrowRightIcon className="size-3 shrink-0" />
+			</a>
 		)
 	}
 
@@ -64,14 +62,20 @@ const ClineProviderStageNotice = () => {
 
 	return (
 		<Dialog onOpenChange={(open) => !open && dismiss()} open>
-			<DialogContent className="max-h-[90vh] overflow-y-auto">
+			<DialogContent className="max-h-[90vh] gap-3 overflow-y-auto p-4">
 				<div className="flex items-start gap-2 pr-6">
-					<Icon className={cn("mt-0.5 size-4 shrink-0", tone)} />
-					<DialogTitle className={cn("leading-snug", tone)}>{notice.title}</DialogTitle>
+					<Icon className={cn("mt-0.5 size-3.5 shrink-0", tone)} />
+					<DialogTitle className={cn("text-base leading-snug", tone)}>{notice.title}</DialogTitle>
 				</div>
 				<DialogDescription className="whitespace-pre-line">
 					{linkAt < 0 ? (
-						notice.message
+						<>
+							{notice.message}
+							{"\n\n"}
+							<a href={notice.announcementUrl} rel="noreferrer" target="_blank">
+								Read the announcement
+							</a>
+						</>
 					) : (
 						<>
 							{notice.message.slice(0, linkAt)}
@@ -81,13 +85,11 @@ const ClineProviderStageNotice = () => {
 							{notice.message.slice(linkAt + notice.announcementUrl.length)}
 						</>
 					)}
-				</DialogDescription>
-				<div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-					{linkAt < 0 && announcementLink}
+					{"\n\n"}See our ClinePass refund policy here:{" "}
 					<a href={notice.refundsUrl} rel="noreferrer" target="_blank">
-						Refunds and billing
+						{notice.refundsUrl}
 					</a>
-				</div>
+				</DialogDescription>
 				<div className="flex flex-wrap gap-2">
 					<Button
 						onClick={() => {
