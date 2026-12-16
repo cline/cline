@@ -11,6 +11,7 @@ Use this page for providers that follow the same setup pattern.
 - [Providers](#providers)
   - [ai&](#ai)
   - [AIHubMix](#aihubmix)
+  - [APIPool](#apipool)
   - [AskSage](#asksage)
   - [Avian](#avian)
   - [Baseten](#baseten)
@@ -71,6 +72,19 @@ AIHubMix is an OpenAI-compatible model aggregator that gives you one API surface
 1. Create/sign in to your AIHubMix account.
 2. Generate an API key from the dashboard.
 3. In Cline, choose **AIHubMix** and paste the key.
+
+### APIPool
+APIPool is a pay-as-you-go API gateway that serves OpenAI, Claude, Gemini, DeepSeek, Qwen, Kimi and GLM models with one balance, over an OpenAI-compatible endpoint and the Anthropic Messages API.
+
+**Website:** [https://app.apipool.dev](https://app.apipool.dev)
+
+#### Basic Setup
+
+1. Create an API key on [app.apipool.dev](https://app.apipool.dev) and add credit. Each key belongs to one group, and the group decides which models and APIs the key can call.
+2. For OpenAI, Gemini, DeepSeek, Qwen, Kimi and GLM models, choose **OpenAI Compatible** from the API Provider dropdown, set the base URL to `https://app.apipool.dev/v1`, paste your key, and enter a model ID (e.g., `gpt-5.4`).
+3. For Claude models, choose **Anthropic**, check **Use custom base URL**, enter `https://app.apipool.dev/v1`, and paste a key from a group that serves Claude over the Messages API.
+
+See [APIPool's Cline setup guide](https://app.apipool.dev/docs/agents/cline-roo-code) for which key group to use and common errors, and the [pricing page](https://app.apipool.dev/pricing) for current model prices.
 
 ### AskSage
 AskSage is focused on enterprise and government AI access with compliance-oriented controls.
