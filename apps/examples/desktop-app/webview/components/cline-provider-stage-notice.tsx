@@ -114,14 +114,14 @@ export function ClineProviderStageNotice({
 			<DialogContent>
 				<DialogTitle
 					className={cn(
-						"flex items-center gap-2 leading-snug",
+						"flex items-start gap-2 pr-2 text-balance text-base leading-snug",
 						warning && "text-warning-text",
 					)}
 				>
 					<CircleAlert
 						aria-hidden
 						className={cn(
-							"size-5 shrink-0",
+							"mt-0.5 size-4 shrink-0",
 							!warning && "text-muted-foreground",
 						)}
 					/>
@@ -129,7 +129,13 @@ export function ClineProviderStageNotice({
 				</DialogTitle>
 				<DialogDescription className="whitespace-pre-line">
 					{linkAt < 0 ? (
-						notice.message
+						<>
+							{notice.message}
+							{"\n\n"}
+							<NoticeLink href={notice.announcementUrl}>
+								Read the announcement
+							</NoticeLink>
+						</>
 					) : (
 						<>
 							{notice.message.slice(0, linkAt)}
@@ -139,15 +145,9 @@ export function ClineProviderStageNotice({
 							{notice.message.slice(linkAt + notice.announcementUrl.length)}
 						</>
 					)}
+					{"\n\n"}See our ClinePass refund policy here:{" "}
+					<NoticeLink href={notice.refundsUrl}>{notice.refundsUrl}</NoticeLink>
 				</DialogDescription>
-				<div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-foreground">
-					{linkAt < 0 && (
-						<NoticeLink href={notice.announcementUrl}>
-							Read the announcement
-						</NoticeLink>
-					)}
-					<NoticeLink href={notice.refundsUrl}>Refunds and billing</NoticeLink>
-				</div>
 				<div className="flex justify-end gap-2">
 					<Button
 						onClick={() => {

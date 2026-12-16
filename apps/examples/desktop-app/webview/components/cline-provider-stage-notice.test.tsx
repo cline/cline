@@ -102,7 +102,10 @@ describe("ClineProviderStageNotice", () => {
 		// The warning text links the announcement inline, so no separate link.
 		expect(link("Read the announcement")).toBeFalsy();
 		await act(async () => link(CLINE_PROVIDER_ANNOUNCEMENT_URL)?.click());
-		await act(async () => link("Refunds and billing")?.click());
+		expect(dialog()?.textContent).toContain(
+			`See our ClinePass refund policy here: ${CLINE_PROVIDER_REFUNDS_URL}`,
+		);
+		await act(async () => link(CLINE_PROVIDER_REFUNDS_URL)?.click());
 		expect(openExternalUrl.mock.calls).toEqual([
 			[CLINE_PROVIDER_ANNOUNCEMENT_URL],
 			[CLINE_PROVIDER_REFUNDS_URL],
