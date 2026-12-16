@@ -73,7 +73,7 @@ describe("ClinePass offer once purchases stop", () => {
 describe("Cline provider stage errors", () => {
 	it("shows the removed block as guidance, without the failure prefix", () => {
 		expect(CLINE_PROVIDER_REMOVED_MESSAGE).toBe(
-			"Cline credits and ClinePass ended on [date]. Choose another provider to continue. Your conversations and settings are not affected.",
+			"Cline credits and ClinePass ended on January 15, 2027. Choose another provider to continue. Your conversations and settings are not affected.",
 		);
 		for (const detail of [
 			CLINE_PROVIDER_REMOVED_MESSAGE,

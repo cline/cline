@@ -71,10 +71,9 @@ export function clineProviderCapabilities(
 	};
 }
 
-// TODO(wind-down): replace these placeholders once the timeline and the pages are final.
 /** The day Cline credits and ClinePass end, as users read it. */
-export const CLINE_PROVIDER_END_DATE = "[date]";
-export const CLINE_PROVIDER_ANNOUNCEMENT_URL = "https://cline.bot/blog";
+export const CLINE_PROVIDER_END_DATE = "January 15, 2027";
+export const CLINE_PROVIDER_ANNOUNCEMENT_URL = "https://cline.bot/announcement";
 
 export const CLINE_PROVIDER_REFUNDS_URL =
 	"https://app.cline.bot/refund-request";
