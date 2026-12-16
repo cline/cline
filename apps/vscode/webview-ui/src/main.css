@@ -237,6 +237,10 @@ vscode-dropdown::part(listbox) {
 	.settings-target-highlight {
 		animation: settings-target-highlight-reduced-motion 1.2s step-end forwards;
 	}
+
+	.animate-shimmer {
+		animation: none;
+	}
 }
 
 /* Fix tooltip arrow lag - disable animations on tooltips */
