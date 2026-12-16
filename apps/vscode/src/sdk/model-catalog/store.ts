@@ -1,4 +1,5 @@
 import {
+	hasPublicProviderModelFetcher,
 	isPrivateModelCatalogProvider,
 	type ProviderTokenSource,
 	readModelsFileSync,
@@ -414,6 +415,10 @@ function readBaseModelInfoForProvider(providerId: ProviderId, modelId: string): 
 		}
 	}
 
+	if (hasPublicProviderModelFetcher(sdkProviderId)) {
+		return undefined
+	}
+
 	const collectionModelInfo = MODEL_COLLECTIONS_BY_PROVIDER_ID[sdkProviderId]?.models[modelId]
 	if (isModelInfo(collectionModelInfo)) {
 		return collectionModelInfo
@@ -460,14 +465,17 @@ function resolveSelection(selection: ModelSelection, baseModelInfoHint?: BaseMod
 		? { modelInfo: stateModelInfoHint, source: "state" }
 		: undefined
 
-	// Private catalogs belong to the customer's configured endpoint. Their
-	// persisted snapshot therefore remains authoritative after the live cache
-	// is gone, including when that endpoint reuses an id from the static SDK
-	// catalog. Public providers retain static-catalog-over-snapshot semantics so
-	// SDK catalog updates can refresh an existing selection.
-	const authoritativeStateCandidate = isPrivateModelCatalogProvider(providerKey(selection.providerId))
-		? stateCandidate
-		: undefined
+	// Private and live-endpoint catalogs belong to the provider's remote
+	// endpoint rather than a bundled static catalog. Their persisted snapshot
+	// therefore remains authoritative after the live cache is gone, including
+	// when that endpoint reuses an id from the static SDK catalog. Static
+	// providers retain static-catalog-over-snapshot semantics so SDK catalog
+	// updates can refresh an existing selection.
+	const authoritativeStateCandidate =
+		isPrivateModelCatalogProvider(providerKey(selection.providerId)) ||
+		hasPublicProviderModelFetcher(toSdkProviderId(selection.providerId))
+			? stateCandidate
+			: undefined
 	const base =
 		liveCatalogCandidate ??
 		authoritativeStateCandidate ??

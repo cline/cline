@@ -1201,6 +1201,42 @@ describe("runCli lightweight command dispatch", () => {
 		expect(runtimeMocks.runInteractive).not.toHaveBeenCalled();
 	});
 
+	it("prefers Fluence's default model over rolling aliases in one-shot runs", async () => {
+		forcePromptModeInput();
+		llmMocks.resolveProviderConfig.mockResolvedValue({
+			modelId: "anthropic/claude-sonnet-5.5",
+			knownModels: {
+				"~anthropic/claude-fable-latest": {
+					id: "~anthropic/claude-fable-latest",
+					name: "Anthropic: Claude Fable Latest",
+				},
+				"anthropic/claude-sonnet-5.5": {
+					id: "anthropic/claude-sonnet-5.5",
+					name: "Anthropic: Claude Sonnet 5.5",
+				},
+			},
+		});
+		process.argv = [
+			"bun",
+			"src/index.ts",
+			"--provider",
+			"fluence",
+			"say hello",
+		];
+
+		const { runCli } = await import("./main");
+
+		await expect(runCli()).resolves.toBeUndefined();
+		expect(runtimeMocks.runAgent).toHaveBeenCalledWith(
+			"say hello",
+			expect.objectContaining({
+				providerId: "fluence",
+				modelId: "anthropic/claude-sonnet-5.5",
+			}),
+			expect.anything(),
+		);
+	});
+
 	it("treats dash-prefixed positional text after -- as a prompt", async () => {
 		forcePromptModeInput();
 		process.argv = [

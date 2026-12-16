@@ -108,6 +108,11 @@ const PROVIDER_IDS_MAP: ReadonlyArray<{
 		generatedProviderId: "openrouter",
 	},
 	{
+		modelsDevKey: "fluence",
+		generatedProviderId: "fluence",
+		runtimeProviderId: "fluence",
+	},
+	{
 		modelsDevKey: "vercel",
 		generatedProviderId: "vercel-ai-gateway",
 		runtimeProviderId: "dify",

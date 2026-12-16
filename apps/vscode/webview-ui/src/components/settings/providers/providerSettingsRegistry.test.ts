@@ -63,6 +63,7 @@ describe("providerSettingsRegistry", () => {
 			["chutes", "Chutes", "https://chutes.ai/app/api"],
 			["doubao", "Doubao", "https://console.volcengine.com/home"],
 			["fireworks", "Fireworks", "https://app.fireworks.ai/settings/users/api-keys"],
+			["fluence", "Fluence", "https://inference.fluence.cloud/app/keys"],
 			["groq", "Groq", "https://console.groq.com/keys"],
 			[
 				"huawei-cloud-maas",
@@ -215,6 +216,12 @@ describe("providerSettingsRegistry", () => {
 			providerId: "aiand",
 			providerName: "ai&",
 			signupUrl: "https://console.aiand.com/",
+		})
+		expect(getFallbackGenericProviderSettings("fluence")).toEqual({
+			allowsCustomIds: false,
+			providerId: "fluence",
+			providerName: "Fluence",
+			signupUrl: "https://inference.fluence.cloud/app/keys",
 		})
 		expect(getFallbackGenericProviderSettings("openai")).toBeUndefined()
 	})

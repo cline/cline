@@ -14,6 +14,7 @@ import {
 	type ClineCoreStartInput,
 	type CoreSessionConfig,
 	getProviderAuthHandler,
+	hasPublicProviderModelFetcher,
 	type ProviderSettings,
 	readCompactionStrategyGlobally,
 	resolveClineDefaultModelId,
@@ -1099,6 +1100,18 @@ export async function buildSessionConfig(input: SessionConfigInput): Promise<Cor
 		// the webview/display path.
 		getProviderSettingsManager(resolveDataDir())
 		knownModels = await getModelsForProvider(sdkProviderId)
+		if (hasPublicProviderModelFetcher(sdkProviderId) && knownModels) {
+			// Live public-catalog providers only carry a synthetic default-model
+			// stub in the static @cline/llms registry. Strip unmodified stubs so
+			// they never block live committed metadata or live @cline/core fetches.
+			const staticDefaultModels = MODEL_COLLECTIONS_BY_PROVIDER_ID[sdkProviderId]?.models ?? {}
+			knownModels = Object.fromEntries(
+				Object.entries(knownModels).filter(([id, info]) => {
+					const staticStub = staticDefaultModels[id]
+					return !staticStub || JSON.stringify(info) !== JSON.stringify(staticStub)
+				}),
+			)
+		}
 		// Only inject host-resolved metadata that carries real information
 		// (catalog/state base or user overrides). Pure fallback fabrications
 		// must not reach the runtime; the SDK's own resolution handles those.

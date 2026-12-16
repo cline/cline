@@ -456,6 +456,25 @@ describe("built-in provider metadata", () => {
 		expect(defaultModel?.pricing).toBeDefined();
 	});
 
+	it("registers Fluence as a built-in OpenAI-compatible multi-model provider", async () => {
+		const provider = await getProvider("fluence");
+
+		expect(provider).toMatchObject({
+			id: "fluence",
+			name: "Fluence",
+			protocol: "openai-chat",
+			baseUrl: "https://api.fluence.cloud/v1",
+			docsUrl: "https://inference.fluence.cloud/app/keys",
+			env: ["FLUENCE_API_KEY"],
+			capabilities: expect.arrayContaining([
+				"reasoning",
+				"prompt-cache",
+				"tools",
+			]),
+		});
+		expect(provider?.defaultModelId).toBeTruthy();
+	});
+
 	it("derives ChatGPT subscription models from the generated OpenAI catalog", async () => {
 		const chatGptModels = await getModelsForProvider("openai-codex");
 		const openAiModels = await getModelsForProvider("openai-native");

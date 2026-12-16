@@ -32,6 +32,7 @@ import {
 } from "../../services/llms/cline-recommended-models";
 import {
 	getLiveModelsCatalog,
+	hasPublicProviderModelFetcher,
 	isPrivateModelCatalogProvider,
 	resolveProviderConfig,
 } from "../../services/llms/provider-defaults";
@@ -188,7 +189,9 @@ async function resolveProviderModelMap(
 	// Endpoint-owned lists do not use the shared catalog.
 	const provider = await LlmsModels.getProvider(providerId);
 	const shouldLoadLiveCatalog =
-		!isPrivateModelCatalogProvider(providerId) && !provider?.modelsSourceUrl;
+		!isPrivateModelCatalogProvider(providerId) &&
+		!hasPublicProviderModelFetcher(providerId) &&
+		!provider?.modelsSourceUrl;
 	const isClinePass = providerId === CLINE_PASS_PROVIDER_ID;
 
 	const resolved = await resolveProviderConfig(
@@ -203,6 +206,7 @@ async function resolveProviderModelMap(
 			// reach the caller instead of silently yielding an empty list.
 			failOnError:
 				isPrivateModelCatalogProvider(providerId) ||
+				hasPublicProviderModelFetcher(providerId) ||
 				Boolean(provider?.modelsSourceUrl),
 		},
 		config,
@@ -213,6 +217,16 @@ async function resolveProviderModelMap(
 	}
 	if (isClinePass && resolved?.knownModels) {
 		return resolved.knownModels;
+	}
+	if (
+		hasPublicProviderModelFetcher(providerId) &&
+		resolved?.knownModels &&
+		Object.keys(resolved.knownModels).length > 0
+	) {
+		return {
+			...resolved.knownModels,
+			...registeredModelOverrides,
+		};
 	}
 
 	return resolved?.knownModels

@@ -1017,6 +1017,7 @@ describe("buildSessionConfig", () => {
 	it("resolves SDK-backed provider API keys from provider-specific settings", async () => {
 		const providers = [
 			{ providerId: "poolside", modelId: "poolside/laguna-m.1" },
+			{ providerId: "fluence", modelId: "anthropic/claude-sonnet-5.5" },
 			{ providerId: "v0", modelId: "v0-1.5-md" },
 			{ providerId: "xiaomi", modelId: "mimo-v2.5" },
 			{ providerId: "zai-coding-plan", modelId: "glm-5.2" },
@@ -1048,6 +1049,66 @@ describe("buildSessionConfig", () => {
 				apiKey: `${providerId}-key`,
 			})
 		}
+	})
+
+	it("injects live committed Fluence metadata instead of the 128k static fallback stub", async () => {
+		const fluenceId = parseProviderId("fluence")
+		const store = createProviderConfigStore()
+		mocks.providerSettingsManager.getProviderSettings.mockImplementation((requestedProviderId?: string) => {
+			if (requestedProviderId !== "fluence") {
+				return undefined
+			}
+			return {
+				provider: "fluence",
+				apiKey: "fluence-live-key",
+				model: "anthropic/claude-sonnet-5.5",
+			} as any
+		})
+		mocks.stateManager.getApiConfiguration.mockReturnValue({
+			actModeApiProvider: "fluence",
+			actModeApiModelId: "anthropic/claude-sonnet-5.5",
+		} as any)
+
+		// Uncommitted Fluence session omits the synthetic 128k fallback stub so @cline/core resolves live metadata.
+		const uncommittedConfig = await buildSessionConfig({ cwd: "/tmp/workspace" })
+		expect(uncommittedConfig.providerConfig?.knownModels?.["anthropic/claude-sonnet-5.5"]).toBeUndefined()
+
+		// Committed live Fluence selection injects full 1M context, 128k output, reasoning, prompt-cache, and pricing.
+		store.commitSelection(
+			fluenceId,
+			"act",
+			{ providerId: fluenceId, modelId: "anthropic/claude-sonnet-5.5" },
+			{
+				name: "Anthropic: Claude Sonnet 5.5",
+				contextWindow: 1_000_000,
+				maxInputTokens: 1_000_000,
+				maxTokens: 128_000,
+				supportsImages: true,
+				supportsPromptCache: true,
+				supportsReasoning: true,
+				inputPrice: 0.9,
+				outputPrice: 4.5,
+				cacheReadsPrice: 0.09,
+				cacheWritesPrice: 1.125,
+				capabilities: ["streaming", "tools", "images", "prompt-cache", "reasoning"],
+			},
+		)
+
+		const committedConfig = await buildSessionConfig({ cwd: "/tmp/workspace" })
+		expect(committedConfig.providerConfig?.knownModels?.["anthropic/claude-sonnet-5.5"]).toEqual(
+			expect.objectContaining({
+				id: "anthropic/claude-sonnet-5.5",
+				contextWindow: 1_000_000,
+				maxTokens: 128_000,
+				pricing: {
+					input: 0.9,
+					output: 4.5,
+					cacheRead: 0.09,
+					cacheWrite: 1.125,
+				},
+				capabilities: expect.arrayContaining(["streaming", "tools", "images", "prompt-cache", "reasoning"]),
+			}),
+		)
 	})
 
 	it("does not treat OpenAI Codex as OpenAI Native API-key auth", async () => {
