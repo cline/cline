@@ -505,6 +505,12 @@ export function resolveHooksConfigSearchPaths(
 			join(workspacePath, CLINE_CONFIG_DIR, HOOKS_CONFIG_DIRECTORY_NAME),
 		);
 	}
+	// CLI `--hooks-dir` copies into CLINE_HOOKS_DIR; honor it as an additional
+	// search root so hooks outside the default paths are discoverable (#14766).
+	const explicitHooksDir = process.env.CLINE_HOOKS_DIR?.trim();
+	if (explicitHooksDir) {
+		hooks.push(resolve(explicitHooksDir));
+	}
 	return dedupePaths(hooks);
 }
 
