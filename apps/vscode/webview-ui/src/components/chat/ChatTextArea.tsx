@@ -13,6 +13,7 @@ import DynamicTextArea from "react-textarea-autosize"
 import styled from "styled-components"
 import ContextMenu from "@/components/chat/ContextMenu"
 import { CHAT_CONSTANTS } from "@/components/chat/chat-view/constants"
+import { isAcceptedImageType, isImageMimeType, modelLacksImageSupport } from "@/components/chat/chat-view/utils/imageAttachments"
 import SlashCommandMenu from "@/components/chat/SlashCommandMenu"
 import Thumbnails from "@/components/common/Thumbnails"
 import { getModeSpecificFields } from "@/components/settings/utils/providerUtils"
@@ -266,6 +267,7 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 		const unsupportedFileTimerRef = useRef<NodeJS.Timeout | null>(null)
 		const [showDimensionError, setShowDimensionError] = useState(false)
 		const dimensionErrorTimerRef = useRef<NodeJS.Timeout | null>(null)
+		const [imageDragNotice, setImageDragNotice] = useState<string | null>(null)
 
 		const [fileSearchResults, setFileSearchResults] = useState<SearchResult[]>([])
 		const [searchLoading, setSearchLoading] = useState(false)
@@ -273,7 +275,7 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 		const { selectedProvider, selectedModelId, selectedModelInfo } = useNormalizedApiConfiguration(mode)
 		// Images are attached regardless; when the selected model has no image input the thumbnails get a warning
 		// badge and a notice offers to switch models. Unknown capability data fails open, like core does.
-		const modelSupportsImages = selectedModelInfo.supportsImages !== false
+		const modelSupportsImages = !modelLacksImageSupport(selectedModelInfo.supportsImages)
 		const unsupportedImagesAttached = selectedImages.length > 0 && !modelSupportsImages
 
 		// Fetch git commits when Git is selected or when typing a hash
@@ -893,11 +895,7 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 					return
 				}
 
-				const acceptedTypes = ["png", "jpeg", "webp"] // supported by anthropic and openrouter (jpg is just a file extension but the image will be recognized as jpeg)
-				const imageItems = Array.from(items).filter((item) => {
-					const [type, subtype] = item.type.split("/")
-					return type === "image" && acceptedTypes.includes(subtype)
-				})
+				const imageItems = Array.from(items).filter((item) => isAcceptedImageType(item.type))
 				if (!shouldDisableFilesAndImages && imageItems.length > 0) {
 					e.preventDefault()
 					const imagePromises = imageItems.map((item) => {
@@ -1221,22 +1219,27 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 		const handleDragEnter = (e: React.DragEvent) => {
 			e.preventDefault()
 			setIsDraggingOver(true)
+			setImageDragNotice(null)
 
-			// Check if files are being dragged
-			if (e.dataTransfer.types.includes("Files")) {
-				// Check if any of the files are not images
-				const items = Array.from(e.dataTransfer.items)
-				const hasNonImageFile = items.some((item) => {
-					if (item.kind === "file") {
-						const type = item.type.split("/")[0]
-						return type !== "image"
-					}
-					return false
-				})
-
-				if (hasNonImageFile) {
-					showUnsupportedFileErrorMessage()
-				}
+			if (!e.dataTransfer.types.includes("Files")) {
+				return
+			}
+			const items = Array.from(e.dataTransfer.items)
+			const hasNonImageFile = items.some((item) => item.kind === "file" && !isImageMimeType(item.type))
+			if (hasNonImageFile) {
+				showUnsupportedFileErrorMessage()
+				return
+			}
+			const hasRejectedImage = items.some(
+				(item) => item.kind === "file" && isImageMimeType(item.type) && !isAcceptedImageType(item.type),
+			)
+			if (hasRejectedImage) {
+				setImageDragNotice("Only PNG, JPEG and WebP images can be attached")
+				return
+			}
+			const hasImage = items.some((item) => item.kind === "file" && isImageMimeType(item.type))
+			if (hasImage && modelLacksImageSupport(selectedModelInfo.supportsImages)) {
+				setImageDragNotice("The current model doesn't support images")
 			}
 		}
 		/**
@@ -1259,6 +1262,7 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 			const dropZone = e.currentTarget as HTMLElement
 			if (!dropZone.contains(e.relatedTarget as Node)) {
 				setIsDraggingOver(false)
+				setImageDragNotice(null)
 				// Don't clear the error message here, let it time out naturally
 			}
 		}
@@ -1287,6 +1291,7 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 		const onDrop = async (e: React.DragEvent) => {
 			e.preventDefault()
 			setIsDraggingOver(false) // Reset state on drop
+			setImageDragNotice(null)
 
 			// Clear any error message when something is actually dropped
 			setShowUnsupportedFileError(false)
@@ -1350,11 +1355,11 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 			// --- 3. Image Drop Handling ---
 			// Only proceed if it wasn't a VSCode resource or plain text drop
 			const files = Array.from(e.dataTransfer.files)
-			const acceptedTypes = ["png", "jpeg", "webp"]
-			const imageFiles = files.filter((file) => {
-				const [type, subtype] = file.type.split("/")
-				return type === "image" && acceptedTypes.includes(subtype)
-			})
+			const rejectedImages = files.filter((file) => isImageMimeType(file.type) && !isAcceptedImageType(file.type))
+			if (rejectedImages.length > 0) {
+				setImageDragNotice("Only PNG, JPEG and WebP images can be attached")
+			}
+			const imageFiles = files.filter((file) => isAcceptedImageType(file.type))
 
 			if (shouldDisableFilesAndImages || imageFiles.length === 0) {
 				return
@@ -1452,6 +1457,11 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 							<span className="text-error font-bold text-xs">Files other than images are currently disabled</span>
 						</div>
 					)}
+					{imageDragNotice && (
+						<div className="absolute inset-2.5 bg-[rgba(var(--vscode-errorForeground-rgb),0.1)] border-2 border-error rounded-xs flex items-center justify-center z-10 pointer-events-none">
+							<span className="text-error font-bold text-xs">{imageDragNotice}</span>
+						</div>
+					)}
 					{showSlashCommandsMenu && (
 						<div ref={slashCommandsMenuContainerRef}>
 							<SlashCommandMenu
@@ -1534,7 +1544,7 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 						onPaste={handlePaste}
 						onScroll={() => updateHighlights()}
 						onSelect={updateCursorPosition}
-						placeholder={showUnsupportedFileError || showDimensionError ? "" : placeholderText}
+						placeholder={showUnsupportedFileError || imageDragNotice || showDimensionError ? "" : placeholderText}
 						ref={(el) => {
 							if (typeof ref === "function") {
 								ref(el)
@@ -1573,12 +1583,12 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 							flex: 1,
 							zIndex: 1,
 							outline:
-								isDraggingOver && !showUnsupportedFileError // Only show drag outline if not showing error
+								isDraggingOver && !showUnsupportedFileError && !imageDragNotice // Only show drag outline if not showing error
 									? "2px dashed var(--vscode-focusBorder)"
 									: isTextAreaFocused
 										? `1px solid ${mode === "plan" ? PLAN_MODE_COLOR : "var(--vscode-focusBorder)"}`
 										: "none",
-							outlineOffset: isDraggingOver && !showUnsupportedFileError ? "1px" : "0px", // Add offset for drag-over outline
+							outlineOffset: isDraggingOver && !showUnsupportedFileError && !imageDragNotice ? "1px" : "0px", // Add offset for drag-over outline
 						}}
 						value={inputValue}
 					/>
