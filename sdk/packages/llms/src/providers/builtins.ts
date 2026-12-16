@@ -891,6 +891,15 @@ const OPENAI_COMPATIBLE_SPEC_OVERRIDES: BuiltinSpecOverride[] = [
 		defaults: { baseUrl: "https://api.inference.crusoecloud.com/v1" },
 	},
 	{
+		id: "sinogate",
+		name: "SinoGate",
+		description: "OpenAI-compatible API gateway for Chinese foundation models (DeepSeek, Qwen, GLM, Kimi, MiniMax)",
+		family: "openai-compatible",
+		defaultModelId: "deepseek-v4-1-flash-261017",
+		apiKeyEnv: ["SINOGATE_API_KEY"],
+		defaults: { baseUrl: "https://api.sinogate.ai/v1" },
+	},
+	{
 		id: "litellm",
 		name: "LiteLLM",
 		description: "Self-hosted LLM proxy",
