@@ -28,6 +28,7 @@ interface SessionContextValue {
 	appendEntry: (entry: ChatEntry) => void;
 	updateLastEntry: (updater: (prev: ChatEntry) => ChatEntry) => void;
 	updateEntry: (updater: (entry: ChatEntry) => ChatEntry) => void;
+	updateEntries: (updater: (prev: ChatEntry[]) => ChatEntry[]) => void;
 	closeInlineStream: () => void;
 	activeInlineStreamRef: React.MutableRefObject<InlineStream>;
 
@@ -175,6 +176,18 @@ export function SessionProvider(props: {
 		[],
 	);
 
+	const updateEntries = useCallback(
+		(updater: (prev: ChatEntry[]) => ChatEntry[]) => {
+			setEntries((prev) => {
+				const next = updater(prev);
+				return next.length <= MAX_BUFFERED_LINES
+					? next
+					: next.slice(next.length - MAX_BUFFERED_LINES);
+			});
+		},
+		[],
+	);
+
 	const closeInlineStream = useCallback(() => {
 		activeInlineStreamRef.current = undefined;
 		setEntries((prev) => {
@@ -263,6 +276,7 @@ export function SessionProvider(props: {
 		appendEntry,
 		updateLastEntry,
 		updateEntry,
+		updateEntries,
 		closeInlineStream,
 		activeInlineStreamRef,
 		setIsRunning,

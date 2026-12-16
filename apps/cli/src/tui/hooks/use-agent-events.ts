@@ -15,11 +15,13 @@ import {
 } from "../../utils/helpers";
 import type { ChatEntry, InlineStream, TuiProps } from "../types";
 import { parseCompactionNoticeMetadata } from "../utils/compaction-status";
+import { mergeLateReasoning } from "../utils/merge-late-reasoning";
 
 interface AgentEventDeps {
 	appendEntry: (entry: ChatEntry) => void;
 	updateLastEntry: (updater: (prev: ChatEntry) => ChatEntry) => void;
 	updateEntry: (updater: (entry: ChatEntry) => ChatEntry) => void;
+	updateEntries: (updater: (prev: ChatEntry[]) => ChatEntry[]) => void;
 	closeInlineStream: () => void;
 	activeInlineStreamRef: React.MutableRefObject<InlineStream>;
 	setIsRunning: (v: boolean) => void;
@@ -36,10 +38,12 @@ interface AgentEventDeps {
 
 export function useAgentEventHandlers(deps: AgentEventDeps) {
 	const openCompactionEntryRef = useRef(false);
+	const textHasReasoningRowRef = useRef(false);
 	const {
 		appendEntry,
 		updateLastEntry,
 		updateEntry,
+		updateEntries,
 		closeInlineStream,
 		activeInlineStreamRef,
 		setIsRunning,
@@ -141,6 +145,8 @@ export function useAgentEventHandlers(deps: AgentEventDeps) {
 					switch (event.contentType) {
 						case "text": {
 							if (activeInlineStreamRef.current !== "text") {
+								textHasReasoningRowRef.current =
+									activeInlineStreamRef.current === "reasoning";
 								closeInlineStream();
 								activeInlineStreamRef.current = "text";
 								appendEntry({
@@ -162,7 +168,13 @@ export function useAgentEventHandlers(deps: AgentEventDeps) {
 								event.redacted && !event.reasoning
 									? "[redacted]"
 									: (event.reasoning ?? "");
-							if (activeInlineStreamRef.current !== "reasoning") {
+							if (activeInlineStreamRef.current === "text") {
+								const hasReasoningRow = textHasReasoningRowRef.current;
+								textHasReasoningRowRef.current = true;
+								updateEntries((prev) =>
+									mergeLateReasoning(prev, chunk, hasReasoningRow),
+								);
+							} else if (activeInlineStreamRef.current !== "reasoning") {
 								closeInlineStream();
 								activeInlineStreamRef.current = "reasoning";
 								appendEntry({
@@ -317,6 +329,7 @@ export function useAgentEventHandlers(deps: AgentEventDeps) {
 			appendEntry,
 			updateLastEntry,
 			updateEntry,
+			updateEntries,
 			closeInlineStream,
 			activeInlineStreamRef,
 			setIsRunning,
