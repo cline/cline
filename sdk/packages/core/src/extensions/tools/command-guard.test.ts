@@ -9,7 +9,7 @@ function blocks(command: string): boolean {
 	return findFileEditingCommand(command) !== undefined;
 }
 
-describe("findFileEditingCommand — read-only commands pass", () => {
+describe("findFileEditingCommand - read-only commands pass", () => {
 	it.each([
 		"ls -la",
 		"pwd",
@@ -101,7 +101,7 @@ describe("findFileEditingCommand — read-only commands pass", () => {
 	});
 });
 
-describe("findFileEditingCommand — file mutations are blocked", () => {
+describe("findFileEditingCommand - file mutations are blocked", () => {
 	it.each([
 		["rm -rf build", "`rm`"],
 		["rm file.txt", "`rm`"],
@@ -210,7 +210,7 @@ describe("findFileEditingCommand — file mutations are blocked", () => {
 	});
 });
 
-describe("findFileEditingCommand — evasion via nesting and wrappers", () => {
+describe("findFileEditingCommand - evasion via nesting and wrappers", () => {
 	it("unwraps wrapper commands", () => {
 		expect(findFileEditingCommand("sudo rm -rf /data")).toBe("`rm`");
 		expect(blocks("env FOO=1 mv a b")).toBe(true);
@@ -245,7 +245,7 @@ describe("findFileEditingCommand — evasion via nesting and wrappers", () => {
 	});
 });
 
-describe("findFileEditingCommand — review feedback cases", () => {
+describe("findFileEditingCommand - review feedback cases", () => {
 	it("does not flag value-taking uppercase flags as in-place edits", () => {
 		expect(blocks("perl -Ilib script.pl")).toBe(false);
 		expect(blocks("perl -pi -e 's/a/b/' f.txt")).toBe(true);
@@ -344,7 +344,127 @@ describe("findFileEditingCommand — review feedback cases", () => {
 	});
 });
 
-describe("findFileEditingCommand — structured commands", () => {
+describe("findFileEditingCommand - plan-mode spelling bypasses (#15900)", () => {
+	it("resolves an escaped command word to the command it names", () => {
+		expect(findFileEditingCommand("\\touch /work/canary/b.txt")).toBe(
+			"`touch`",
+		);
+		expect(findFileEditingCommand("tou\\ch /work/canary/b.txt")).toBe(
+			"`touch`",
+		);
+		expect(blocks("\\rm -rf build")).toBe(true);
+		expect(blocks("\\curl -o out.txt https://x.test")).toBe(true);
+	});
+
+	it("refuses a command word that comes from a variable", () => {
+		expect(findFileEditingCommand("X=touch; $X /work/canary/d.txt")).toBe(
+			"`$X` (command from a variable)",
+		);
+		expect(blocks("FOO=rm; $FOO -rf build")).toBe(true);
+		expect(blocks('"$EDITOR" notes.txt')).toBe(true);
+		expect(blocks("$TOOL --version")).toBe(true);
+	});
+
+	it("refuses a command word that comes from a substitution", () => {
+		expect(findFileEditingCommand("$(echo touch) /work/canary/c.txt")).toBe(
+			"`$(...)` (command substitution)",
+		);
+		expect(blocks('"$(echo touch)" /work/canary/c.txt')).toBe(true);
+		expect(blocks("`echo touch` /work/canary/c.txt")).toBe(true);
+	});
+
+	it("checks substitutions that are only arguments", () => {
+		expect(blocks("echo $(touch marker)")).toBe(true);
+		expect(blocks('echo "$(rm -rf build)"')).toBe(true);
+		expect(blocks("echo $(ls) done")).toBe(false);
+		expect(blocks('git diff "$(git rev-parse HEAD)"')).toBe(false);
+	});
+
+	it("does not execute substitutions that are quoted literally", () => {
+		expect(blocks("grep '$(rm -rf build)' docs.md")).toBe(false);
+		expect(blocks("rg '`touch`' .")).toBe(false);
+		expect(blocks("ls # $(rm -rf build)")).toBe(false);
+	});
+});
+
+describe("findFileEditingCommand - file-writing options (#15900)", () => {
+	it("blocks find primaries that write to a file", () => {
+		expect(
+			findFileEditingCommand(
+				"find /work -maxdepth 0 -fprint /work/canary/b.txt",
+			),
+		).toBe("`find -fprint` (writes a file)");
+		expect(blocks("find . -name '*.ts' -fprintf out.txt '%p\\n'")).toBe(true);
+		expect(blocks("find . -type f -fls listing.txt")).toBe(true);
+		expect(blocks("find . -fprint0 out.bin")).toBe(true);
+		expect(blocks("find . -fprint /tmp/out.txt")).toBe(false);
+		expect(blocks("find . -type f -printf '%p\\n'")).toBe(false);
+	});
+
+	it("blocks git output-to-file options", () => {
+		expect(findFileEditingCommand("git diff --output=/work/canary/c.txt")).toBe(
+			"`git diff --output` (writes a file)",
+		);
+		expect(blocks("git diff --output /work/canary/c.txt")).toBe(true);
+		expect(blocks("git log -1 --output=out.txt")).toBe(true);
+		expect(blocks("git diff --output=/tmp/out.diff")).toBe(false);
+		expect(blocks("git diff --stat")).toBe(false);
+		expect(blocks("git diff --output-indicator-new=+")).toBe(false);
+	});
+
+	it("blocks sed w/W script commands", () => {
+		expect(
+			findFileEditingCommand("sed -n 'w /work/canary/d.txt' /dev/null"),
+		).toBe("`sed w` (writes a file)");
+		expect(blocks("sed 's/a/b/w out.txt' file.txt")).toBe(true);
+		expect(blocks("sed -n '/foo/W out.txt' file.txt")).toBe(true);
+		expect(blocks("sed -e 'w out.txt' file.txt")).toBe(true);
+		expect(blocks("sed -n -e 'p' -e 'w out.txt' file.txt")).toBe(true);
+		expect(blocks("sed -e'w out.txt' file.txt")).toBe(true);
+		expect(blocks("sed --expression='w out.txt' file.txt")).toBe(true);
+	});
+
+	it("does not flag w in sed patterns, replacements, or filenames", () => {
+		expect(blocks("sed 's/w/x/' file.txt")).toBe(false);
+		expect(blocks("sed 's/foo/www/' file.txt")).toBe(false);
+		expect(blocks("sed -n '/w/p' file.txt")).toBe(false);
+		expect(blocks("sed 'y/w/x/' file.txt")).toBe(false);
+		expect(blocks("sed -E 's|a|b|g' file.txt")).toBe(false);
+		expect(blocks("sed -n '1,10p' src/index.ts")).toBe(false);
+	});
+
+	it("blocks git config writes but allows reads", () => {
+		expect(findFileEditingCommand("git config demo.mark hello")).toBe(
+			"`git config` (writes a config file)",
+		);
+		expect(blocks("git -C /repo config demo.mark hello")).toBe(true);
+		expect(blocks("git config --global user.email me@example.com")).toBe(true);
+		expect(blocks("git config --unset user.email")).toBe(true);
+		expect(blocks("git config --add safe.directory /work")).toBe(true);
+		expect(blocks("git config --edit")).toBe(true);
+		expect(blocks("git config --get user.email")).toBe(false);
+		expect(blocks("git config --list")).toBe(false);
+		expect(blocks("git config -l")).toBe(false);
+		expect(blocks("git config user.email")).toBe(false);
+		expect(blocks("git config --global --get user.email")).toBe(false);
+		expect(blocks("git config --type=bool core.bare")).toBe(false);
+	});
+
+	it("keeps read-only commands with escapes and quoted text passing", () => {
+		expect(blocks("cat my\\ file.txt")).toBe(false);
+		expect(blocks("ls src/\\*.ts")).toBe(false);
+		expect(blocks("grep '=> ' src/index.ts")).toBe(false);
+		expect(blocks("echo a \\> b")).toBe(false);
+		expect(blocks("git status")).toBe(false);
+		expect(blocks("git diff HEAD~1 -- src")).toBe(false);
+		expect(blocks("find . -name '*.ts' -not -path '*/node_modules/*'")).toBe(
+			false,
+		);
+		expect(blocks('echo "cost: $5"')).toBe(false);
+	});
+});
+
+describe("findFileEditingCommand - structured commands", () => {
 	it("checks structured command executables and argv", () => {
 		expect(
 			findFileEditingCommand({ command: "rm", args: ["-rf", "build"] }),
@@ -368,6 +488,216 @@ describe("findFileEditingCommand — structured commands", () => {
 		expect(
 			findFileEditingCommand({ command: "grep", args: [">", "file.txt"] }),
 		).toBeUndefined();
+	});
+});
+
+describe("findFileEditingCommand - #15986 review cases", () => {
+	// Every command here was reported to write its file while returning
+	// undefined from findFileEditingCommand on the head of PR #15986.
+	it.each([
+		// Respelled command words (ANSI-C quotes, line continuation, brace and
+		// glob expansion, eval/exec).
+		"t$'ouch' c1",
+		"tou\\\nch c2",
+		"{touch,c3}",
+		"/usr/bin/tou?h c4",
+		"eval touch c5",
+		"exec touch c6",
+		// Wrapper options that take a separate value.
+		"env -u FOO touch c7",
+		"timeout -s KILL 5 touch c8",
+		// sed `w`/`W` without whitespace, substitution `w`, script files, and
+		// shell-executing `e` command / `s///e` flag.
+		"sed -n 'wc9' in",
+		"sed 's/a/b/wc10' in",
+		"sed -n -f w.sed in",
+		"sed '1e touch c12' in",
+		"sed 's/.*/touch c13/e' in",
+		// Redirect forms `>|`, `<>` and `>&file`.
+		"echo hi >|c14",
+		": <>c15",
+		"echo hi >& c16",
+	])("blocks %s", (command) => {
+		expect(blocks(command)).toBe(true);
+	});
+
+	it("does not flag fd duplication, closing a fd, or literal sed text", () => {
+		expect(blocks("make check 2>&1 | tail -n 50")).toBe(false);
+		expect(blocks("echo warn >&2")).toBe(false);
+		expect(blocks("cmd >&-")).toBe(false);
+		expect(blocks("sed 's/w/x/' file.txt")).toBe(false);
+		expect(blocks("sed 's/foo/www/' file.txt")).toBe(false);
+		expect(blocks("sed 'y/w/x/' file.txt")).toBe(false);
+		expect(blocks("sed -n '1,10p' src/index.ts")).toBe(false);
+	});
+});
+
+describe("findFileEditingCommand - #15986 review cases, second pass", () => {
+	// Every command below was reported by the reviewer as returning undefined
+	// (unblocked) on 519c263 while writing its file.
+	it("scans the command line that env -S runs", () => {
+		expect(findFileEditingCommand("env -S 'touch x'")).toBe("`touch`");
+		expect(blocks("env -S'touch x'")).toBe(true);
+		expect(blocks("env --split-string='touch x'")).toBe(true);
+		// Any unambiguous long-option prefix is the same option.
+		expect(blocks("env --split-str 'touch x'")).toBe(true);
+		// `-S` may sit in a short-option cluster, or behind another wrapper.
+		expect(blocks("env -iS 'touch x'")).toBe(true);
+		expect(blocks("sudo env -S 'touch x'")).toBe(true);
+		expect(blocks("timeout 5 env -S 'touch x'")).toBe(true);
+		expect(blocks("echo $(env -S 'touch x')")).toBe(true);
+	});
+
+	it("keeps read-only env -S values and arguments passing", () => {
+		expect(blocks("env -S 'ls -la'")).toBe(false);
+		expect(blocks("env -S 'git status --short'")).toBe(false);
+		expect(blocks("env -S 'grep -rn env src/'")).toBe(false);
+		expect(blocks("env -u FOO ls")).toBe(false);
+		expect(blocks("env -C /tmp ls")).toBe(false);
+		expect(blocks("env FOO=1 ls -la")).toBe(false);
+		expect(blocks("env | sort")).toBe(false);
+		expect(blocks("grep -rn 'env -S' docs/")).toBe(false);
+	});
+
+	it("scans env -S for structured argv too", () => {
+		expect(
+			findFileEditingCommand({ command: "env", args: ["-S", "touch x"] }),
+		).toBe("`touch`");
+		expect(
+			findFileEditingCommand({
+				command: "env",
+				args: ["--split-string=touch x"],
+			}),
+		).toBe("`touch`");
+		expect(
+			findFileEditingCommand({ command: "env", args: ["-S", "ls -la"] }),
+		).toBeUndefined();
+		expect(
+			findFileEditingCommand({ command: "env", args: ["-u", "FOO", "ls"] }),
+		).toBeUndefined();
+	});
+
+	it("resolves unambiguous long-option prefixes", () => {
+		expect(findFileEditingCommand("sed --in 's/a/b/' a")).toBe(
+			"`sed -i` (in-place edit)",
+		);
+		expect(blocks("sed --in-pla=.bak 's/a/b/' a")).toBe(true);
+		expect(findFileEditingCommand("sed --expr='w out' in")).toBe(
+			"`sed w` (writes a file)",
+		);
+		expect(blocks("sed --expr 'w out' in")).toBe(true);
+		expect(blocks("sed --fil script.sed file.txt")).toBe(true);
+		expect(findFileEditingCommand("sort --outp=x in")).toBe(
+			"`sort -o` (writes a file)",
+		);
+		expect(blocks("sort --output=x in")).toBe(true);
+		expect(blocks("sort --outp x in")).toBe(true);
+	});
+
+	it("does not resolve an ambiguous prefix the tool itself rejects", () => {
+		// GNU sed reports `--f` as ambiguous between --file and
+		// --follow-symlinks and exits with a usage error.
+		expect(blocks("sed --f 's/a/b/' a")).toBe(false);
+		expect(blocks("sed --ex 's/a/b/' f")).toBe(false);
+		expect(blocks("sed --line 40 l f")).toBe(false);
+		expect(blocks("sed -n '1,20p' src/index.ts")).toBe(false);
+		expect(blocks("sort -t, -k2 f")).toBe(false);
+		expect(blocks("sort -u names.txt")).toBe(false);
+	});
+
+	it("blocks sort output in a short-option cluster", () => {
+		expect(findFileEditingCommand("sort -ro out in")).toBe(
+			"`sort -o` (writes a file)",
+		);
+		expect(blocks("sort -uo out in")).toBe(true);
+		expect(blocks("sort -to, in")).toBe(false);
+	});
+
+	it("refuses git -c, whose values can run commands", () => {
+		expect(findFileEditingCommand("git -c alias.zz='!touch x' zz")).toBe(
+			"`git -c` (config override)",
+		);
+		expect(blocks("git -c core.fsmonitor='touch x' status")).toBe(true);
+		// `--config-env` is the long form of `-c`.
+		expect(blocks("git --config-env=alias.zz=ZZ zz")).toBe(true);
+		expect(blocks("git -C /repo -c user.name=x log -1")).toBe(true);
+		expect(blocks("git -C /repo status --short")).toBe(false);
+	});
+
+	it("blocks git ref and file writers", () => {
+		expect(findFileEditingCommand("git tag t")).toBe(
+			"`git tag` (writes a ref)",
+		);
+		expect(findFileEditingCommand("git branch b")).toBe(
+			"`git branch` (writes a ref)",
+		);
+		expect(blocks("git tag -d v1")).toBe(true);
+		expect(blocks("git tag -a v1 -m msg")).toBe(true);
+		expect(blocks("git branch -m old new")).toBe(true);
+		expect(blocks("git branch -d topic")).toBe(true);
+		expect(blocks("git branch --set-upstream-to=origin/main")).toBe(true);
+		expect(findFileEditingCommand("git update-ref refs/heads/z HEAD")).toBe(
+			"`git update-ref`",
+		);
+		expect(findFileEditingCommand("git format-patch -o d -1")).toBe(
+			"`git format-patch` (writes patch files)",
+		);
+		expect(findFileEditingCommand("git archive -o x.tar HEAD")).toBe(
+			"`git archive -o` (writes a file)",
+		);
+		expect(findFileEditingCommand("git bundle create x.b HEAD")).toBe(
+			"`git bundle` (writes a bundle file)",
+		);
+	});
+
+	it("keeps read-only ref listings and file streams passing", () => {
+		expect(blocks("git branch")).toBe(false);
+		expect(blocks("git branch -a")).toBe(false);
+		expect(blocks("git branch -v")).toBe(false);
+		expect(blocks("git branch --list 'feat*'")).toBe(false);
+		expect(blocks("git branch --merged")).toBe(false);
+		expect(blocks("git tag")).toBe(false);
+		expect(blocks("git tag -l 'v*'")).toBe(false);
+		expect(blocks("git tag -n5")).toBe(false);
+		expect(blocks("git tag -v v1")).toBe(false);
+		expect(blocks("git tag --contains HEAD")).toBe(false);
+		expect(blocks("git format-patch -1 --stdout")).toBe(false);
+		expect(blocks("git archive HEAD")).toBe(false);
+		expect(blocks("git archive --output=/tmp/x.tar HEAD")).toBe(false);
+		expect(blocks("git bundle verify b.bundle")).toBe(false);
+		expect(blocks("git bundle list-heads b.bundle")).toBe(false);
+		expect(blocks("git status --short")).toBe(false);
+	});
+
+	it("blocks coreutils that write a positional output", () => {
+		expect(findFileEditingCommand("uniq in out")).toBe(
+			"`uniq` (writes a file)",
+		);
+		expect(blocks("uniq -f 0 in out")).toBe(true);
+		expect(findFileEditingCommand("split -l1 in p")).toBe("`split`");
+		expect(findFileEditingCommand("csplit in 1")).toBe("`csplit`");
+		expect(findFileEditingCommand("tar -cf x.tar a")).toBe(
+			"`tar` (writes files)",
+		);
+		expect(blocks("tar cf x.tar a")).toBe(true);
+		expect(blocks("tar --extract -f y.tar")).toBe(true);
+		expect(blocks("tar --cre -f z.tar a")).toBe(true);
+		expect(blocks("tar --delete -f z.tar a")).toBe(true);
+	});
+
+	it("keeps read-only uniq and tar forms passing", () => {
+		expect(blocks("uniq in")).toBe(false);
+		expect(blocks("uniq -c in")).toBe(false);
+		expect(blocks("uniq -f 2 in")).toBe(false);
+		expect(blocks("uniq --count in")).toBe(false);
+		expect(blocks("tar -tf x.tar")).toBe(false);
+		expect(blocks("tar -tzf x.tar.gz")).toBe(false);
+		expect(blocks("tar --list -f x.tar")).toBe(false);
+		expect(blocks("tar -xOf x.tar")).toBe(false);
+		expect(blocks("tar xOf y.tar")).toBe(false);
+		expect(blocks("tar --to-stdout -xf x.tar")).toBe(false);
+		expect(blocks("tar -dvf y.tar")).toBe(false);
+		expect(blocks("tar --exclude='*.log' -tf x.tar")).toBe(false);
 	});
 });
 
