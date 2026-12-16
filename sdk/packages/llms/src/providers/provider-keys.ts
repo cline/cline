@@ -131,6 +131,11 @@ const PROVIDER_IDS_MAP: ReadonlyArray<{
 		generatedProviderId: "aihubmix",
 		runtimeProviderId: "aihubmix",
 	},
+	{
+		modelsDevKey: "xiuai",
+		generatedProviderId: "xiuai",
+		runtimeProviderId: "xiuai",
+	},
 	{ modelsDevKey: "hicap", runtimeProviderId: "hicap" },
 	{ modelsDevKey: "nous-research", runtimeProviderId: "nousResearch" },
 	{ modelsDevKey: "huawei-cloud-maas", runtimeProviderId: "huawei-cloud-maas" },
