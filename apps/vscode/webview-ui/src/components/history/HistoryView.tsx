@@ -4,6 +4,7 @@ import { VSCodeTextField } from "@vscode/webview-ui-toolkit/react"
 import Fuse, { FuseResult } from "fuse.js"
 import { FunnelIcon } from "lucide-react"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useLatest } from "react-use"
 import { GroupedVirtuoso } from "react-virtuoso"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select"
@@ -142,6 +143,9 @@ const HistoryView = ({ onDone }: HistoryViewProps) => {
 		loadTaskHistory(0)
 	}, [loadTaskHistory, showFavoritesOnly, showCurrentWorkspaceOnly, showCloudOnly])
 
+	// Filters can change while the favorite update is in flight.
+	const refreshFilteredHistory = useLatest(showFavoritesOnly || showCurrentWorkspaceOnly ? loadTaskHistory : undefined)
+
 	const toggleFavorite = useCallback(
 		async (taskId: string, currentValue: boolean) => {
 			const nextValue = !currentValue
@@ -161,10 +165,7 @@ const HistoryView = ({ onDone }: HistoryViewProps) => {
 					currentTasks.map((task) => (task.id === taskId ? { ...task, isFavorited: nextValue } : task)),
 				)
 
-				// Refresh if either filter is active to ensure proper combined filtering
-				if (showFavoritesOnly || showCurrentWorkspaceOnly) {
-					await loadTaskHistory(0)
-				}
+				await refreshFilteredHistory.current?.(0)
 			} catch (err) {
 				console.error(`[FAVORITE_TOGGLE_UI] Error for task ${taskId}:`, err)
 				// Revert optimistic update
@@ -184,7 +185,7 @@ const HistoryView = ({ onDone }: HistoryViewProps) => {
 				}, 1000)
 			}
 		},
-		[showFavoritesOnly, showCurrentWorkspaceOnly, loadTaskHistory],
+		[refreshFilteredHistory],
 	)
 
 	const { totalTasksSize, setTotalTasksSize } = extensionStateContext
