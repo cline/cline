@@ -1,3 +1,11 @@
+/**
+ * Read a cron number. Plain `Number()` turns an empty list item (`1,`) into 0
+ * and accepts forms such as `1.0`, `0x1e` or `1e1`; cron only takes digits.
+ */
+function parseCronNumber(raw: string): number {
+	return /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
+}
+
 function parseCronField(
 	token: string,
 	min: number,
@@ -14,7 +22,7 @@ function parseCronField(
 				return index + min;
 			}
 		}
-		const value = Number(raw);
+		const value = parseCronNumber(raw);
 		if (!Number.isInteger(value) || value < min || value > max) {
 			throw new Error(`Invalid cron value "${raw}" for range [${min}-${max}]`);
 		}
@@ -32,7 +40,7 @@ function parseCronField(
 		const stepSeparator = part.indexOf("/");
 		if (stepSeparator !== -1) {
 			const rangePart = part.slice(0, stepSeparator);
-			const step = Number(part.slice(stepSeparator + 1));
+			const step = parseCronNumber(part.slice(stepSeparator + 1));
 			if (!Number.isInteger(step) || step < 1) {
 				throw new Error(`Invalid step "${part.slice(stepSeparator + 1)}"`);
 			}
