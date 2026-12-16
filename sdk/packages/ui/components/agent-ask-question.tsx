@@ -22,6 +22,8 @@ export interface AgentAskQuestionProps {
 	items: readonly AgentAskQuestionItem[];
 	onAnswer: (id: string, answer: string) => void;
 	onAnswers?: (id: string, answers: readonly string[]) => void;
+	/** Fired while the user is editing an answer, before they submit it. */
+	onCompose?: (id: string) => void;
 	pendingAnswers?: Readonly<
 		Record<string, string | readonly string[] | undefined>
 	>;
@@ -57,6 +59,7 @@ export function AgentAskQuestion({
 	items,
 	onAnswer,
 	onAnswers,
+	onCompose,
 	pendingAnswers = {},
 }: AgentAskQuestionProps) {
 	const [selections, setSelections] = useState<
@@ -99,6 +102,7 @@ export function AgentAskQuestion({
 						onAnswer(item.id, option);
 						return;
 					}
+					onCompose?.(item.id);
 					setSelections((current) => {
 						const currentSelection = current[item.id] ?? [];
 						const nextSelection = currentSelection.includes(option)
@@ -237,6 +241,7 @@ export function AgentAskQuestion({
 												...current,
 												[item.id]: value,
 											}));
+											onCompose?.(item.id);
 										}}
 										onKeyDown={(event) => {
 											if (event.key === "Enter" && !event.shiftKey) {

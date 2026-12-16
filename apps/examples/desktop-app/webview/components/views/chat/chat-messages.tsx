@@ -79,6 +79,8 @@ type ChatMessagesProps = {
 		requestId: string,
 		answer: string,
 	) => void | Promise<void>;
+	/** Called while the user is still typing or selecting an answer. */
+	onAskQuestionActivity?: (requestId: string) => void;
 	onRestoreCheckpoint?: (runCount: number) => void | Promise<void>;
 	onEditMessage?: (
 		messageId: string,
@@ -131,6 +133,7 @@ function ChatMessagesImpl({
 	onApproveToolApproval,
 	onRejectToolApproval,
 	onAnswerAskQuestion,
+	onAskQuestionActivity,
 	onRestoreCheckpoint,
 	onEditMessage,
 	onForkSession,
@@ -817,6 +820,7 @@ function ChatMessagesImpl({
 											errors={askQuestionErrors}
 											items={askQuestionItems}
 											onAnswer={handleAskQuestionAnswer}
+											onCompose={onAskQuestionActivity}
 											pendingAnswers={askQuestionActions}
 										/>
 									</MessageScrollerItem>

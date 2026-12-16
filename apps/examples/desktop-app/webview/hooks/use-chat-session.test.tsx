@@ -4976,6 +4976,17 @@ describe("useChatSession", () => {
 		});
 	});
 
+	it("tells the sidecar when an ask question answer is being composed", async () => {
+		await act(async () => {
+			current.noteAskQuestionActivity("question-1");
+		});
+
+		expect(invokeMock).toHaveBeenCalledWith("note_ask_question_activity", {
+			environmentId: "local",
+			requestId: "question-1",
+		});
+	});
+
 	it("resets to the remembered provider/model after viewing a historical session", async () => {
 		window.localStorage.setItem(
 			MODEL_SELECTION_STORAGE_KEY,

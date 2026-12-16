@@ -1242,6 +1242,117 @@ describe("Code sidecar runtime capabilities", () => {
 		).toBe(false);
 	});
 
+	it("restarts the ask question timeout while the user is composing", async () => {
+		vi.useFakeTimers();
+		try {
+			const {
+				ASK_QUESTION_TIMEOUT_MS,
+				createSidecarContext,
+				requestSidecarAskQuestion,
+			} = await import("./context");
+			const { handleCommand } = await import("./commands");
+			expect(ASK_QUESTION_TIMEOUT_MS).toBe(5 * 60_000);
+
+			const ctx = createSidecarContext("/workspace/project");
+			ctx.wsClients.add({ send: vi.fn() });
+			const toolContext = {
+				sessionId: "session-1",
+				agentId: "agent-1",
+				conversationId: "conversation-1",
+				iteration: 1,
+			};
+			const settled = <T>(promise: Promise<T>) => {
+				let done = false;
+				const result = promise.then(
+					(value) => {
+						done = true;
+						return { status: "resolved" as const, value };
+					},
+					(error: unknown) => {
+						done = true;
+						return { status: "rejected" as const, error };
+					},
+				);
+				return {
+					result,
+					isSettled: () => done,
+				};
+			};
+
+			const idle = settled(
+				requestSidecarAskQuestion(ctx, "Idle?", ["A", "B"], toolContext),
+			);
+			await vi.advanceTimersByTimeAsync(ASK_QUESTION_TIMEOUT_MS - 1);
+			expect(idle.isSettled()).toBe(false);
+			expect(ctx.pendingQuestions.size).toBe(1);
+			await vi.advanceTimersByTimeAsync(1);
+			const idleOutcome = await idle.result;
+			expect(idleOutcome.status).toBe("rejected");
+			if (idleOutcome.status === "rejected") {
+				expect(idleOutcome.error).toBeInstanceOf(Error);
+				expect((idleOutcome.error as Error).message).toContain(
+					`timed out after ${ASK_QUESTION_TIMEOUT_MS}ms`,
+				);
+			}
+			expect(readEvents(ctx)).toContainEqual(
+				expect.objectContaining({
+					event: expect.objectContaining({
+						name: "ask_question_cancelled",
+						payload: expect.objectContaining({ reason: "timeout" }),
+					}),
+				}),
+			);
+
+			const active = settled(
+				requestSidecarAskQuestion(ctx, "Active?", ["A", "B"], toolContext),
+			);
+			await vi.advanceTimersByTimeAsync(ASK_QUESTION_TIMEOUT_MS - 1_000);
+			const requestId = [...ctx.pendingQuestions.keys()][0] ?? "";
+			expect(requestId).not.toBe("");
+			expect(
+				await handleCommand(ctx, "note_ask_question_activity", {
+					environmentId: "local",
+					requestId,
+				}),
+			).toBe(true);
+			await vi.advanceTimersByTimeAsync(ASK_QUESTION_TIMEOUT_MS - 1);
+			expect(active.isSettled()).toBe(false);
+			expect(ctx.pendingQuestions.has(requestId)).toBe(true);
+			expect(
+				readEvents(ctx).filter(
+					(item) =>
+						item.event.name === "ask_question_cancelled" &&
+						item.event.payload.requestId === requestId,
+				),
+			).toEqual([]);
+
+			expect(
+				await handleCommand(ctx, "respond_ask_question", {
+					requestId,
+					answer: "A",
+				}),
+			).toBe(true);
+			await expect(active.result).resolves.toEqual({
+				status: "resolved",
+				value: "A",
+			});
+			await vi.advanceTimersByTimeAsync(ASK_QUESTION_TIMEOUT_MS);
+			expect(ctx.pendingQuestions.size).toBe(0);
+			expect(active.isSettled()).toBe(true);
+
+			expect(
+				await handleCommand(ctx, "note_ask_question_activity", {
+					requestId: "missing",
+				}),
+			).toBe(false);
+			await expect(
+				handleCommand(ctx, "note_ask_question_activity", {}),
+			).rejects.toThrow("requestId is required");
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("resolves approval through websocket state", async () => {
 		const { createSidecarContext, initializeSessionManager } = await import(
 			"./context"
