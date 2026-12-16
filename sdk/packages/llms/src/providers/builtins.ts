@@ -891,6 +891,16 @@ const OPENAI_COMPATIBLE_SPEC_OVERRIDES: BuiltinSpecOverride[] = [
 		defaults: { baseUrl: "https://api.inference.crusoecloud.com/v1" },
 	},
 	{
+		id: "aniron",
+		name: "Aniron",
+		description:
+			"OpenAI-compatible AI gateway for frontier and open-weight models",
+		family: "openai-compatible",
+		defaultModelId: "aniron/llama-3.3-70b", // live in https://portal-api.aniron.ai/v1/catalog (2026-12-16)
+		apiKeyEnv: ["ANIRON_API_KEY"],
+		defaults: { baseUrl: "https://api.aniron.ai/v1" },
+	},
+	{
 		id: "litellm",
 		name: "LiteLLM",
 		description: "Self-hosted LLM proxy",
