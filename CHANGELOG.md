@@ -1,5 +1,11 @@
 # Changelog
 
+## [4.1.30]
+
+### Fixed
+
+- Tidied the notice about Cline credits and ClinePass ending. The popup has a smaller title and even spacing, and the refund policy link is now a sentence in the body. The banner is one clickable strip that links to the announcement.
+
 ## [4.1.29]
 
 ### Added
