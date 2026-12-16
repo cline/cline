@@ -23,6 +23,7 @@ mock.module("@/services/lg-cns-integration/webhook-hooks", webhookHooksMock)
 mock.module("@services/lg-cns-integration/webhook-hooks", webhookHooksMock)
 
 import { ErrorService } from "../error"
+import { clearAuthCallbackStates, createAuthCallbackState } from "./auth-callback-state"
 import { SharedUriHandler } from "./SharedUriHandler"
 
 describe("SharedUriHandler", () => {
@@ -31,8 +32,12 @@ describe("SharedUriHandler", () => {
 	let handleAuthCallbackStub: sinon.SinonStub
 	let handleTaskCreationStub: sinon.SinonStub
 
+	// Returns a callback URI with a fresh, pending state for the given params.
+	const authUri = (params: string): string => `vscode://cline.cline/auth?${params}&state=${createAuthCallbackState()}`
+
 	beforeEach(async () => {
 		sandbox = sinon.createSandbox()
+		clearAuthCallbackStates()
 
 		// Mock Logger methods to avoid HostProvider dependency
 		sandbox.stub(Logger, "info").returns()
@@ -95,25 +100,63 @@ describe("SharedUriHandler", () => {
 		})
 
 		describe("Auth callback handling", () => {
-			it("should successfully handle auth callback with idToken", async () => {
-				const result = await SharedUriHandler.handleUri("vscode://cline.cline/auth?idToken=jwt123&provider=google")
+			it("should successfully handle auth callback with a valid state and idToken", async () => {
+				const result = await SharedUriHandler.handleUri(authUri("idToken=jwt123&provider=google"))
 
 				expect(result).to.be.true
 				sinon.assert.calledOnceWithExactly(handleAuthCallbackStub, "jwt123", "google")
 			})
 
-			it("should successfully handle auth callback without provider", async () => {
-				const result = await SharedUriHandler.handleUri("vscode://cline.cline/auth?idToken=jwt123")
+			it("should successfully handle auth callback without provider when state is valid", async () => {
+				const result = await SharedUriHandler.handleUri(authUri("idToken=jwt123"))
 
 				expect(result).to.be.true
 				sinon.assert.calledOnceWithExactly(handleAuthCallbackStub, "jwt123", null)
 			})
 
-			it("should return false when idToken is missing", async () => {
-				const result = await SharedUriHandler.handleUri("vscode://cline.cline/auth?provider=google")
+			it("should accept refreshToken and code tokens with a valid state", async () => {
+				await SharedUriHandler.handleUri(authUri("refreshToken=refresh1&provider=google"))
+				await SharedUriHandler.handleUri(authUri("code=code1&provider=google"))
+
+				expect(handleAuthCallbackStub.callCount).to.equal(2)
+				expect(handleAuthCallbackStub.firstCall.args).to.deep.equal(["refresh1", "google"])
+				expect(handleAuthCallbackStub.secondCall.args).to.deep.equal(["code1", "google"])
+			})
+
+			it("should return false and not call the controller when token is missing", async () => {
+				const result = await SharedUriHandler.handleUri(authUri("provider=google"))
 
 				expect(result).to.be.false
 				expect(handleAuthCallbackStub.called).to.be.false
+			})
+
+			it("should reject a callback with no state", async () => {
+				const result = await SharedUriHandler.handleUri("vscode://cline.cline/auth?idToken=jwt123&provider=google")
+
+				expect(result).to.be.false
+				expect(handleAuthCallbackStub.called).to.be.false
+			})
+
+			it("should reject a callback with a mismatched state", async () => {
+				// Register one pending login, then deliver a callback with an unrelated state.
+				createAuthCallbackState()
+				const result = await SharedUriHandler.handleUri(
+					"vscode://cline.cline/auth?idToken=jwt123&provider=google&state=attacker-state",
+				)
+
+				expect(result).to.be.false
+				expect(handleAuthCallbackStub.called).to.be.false
+			})
+
+			it("should reject a replayed state", async () => {
+				const uri = authUri("idToken=jwt123&provider=google")
+
+				const first = await SharedUriHandler.handleUri(uri)
+				const replay = await SharedUriHandler.handleUri(uri)
+
+				expect(first).to.be.true
+				expect(replay).to.be.false
+				sinon.assert.calledOnceWithExactly(handleAuthCallbackStub, "jwt123", "google")
 			})
 		})
 
@@ -200,18 +243,14 @@ describe("SharedUriHandler", () => {
 
 		describe("Query parameter parsing", () => {
 			it("should correctly parse multiple query parameters", async () => {
-				const result = await SharedUriHandler.handleUri(
-					"vscode://cline.cline/auth?idToken=jwt123&provider=github&extra=param",
-				)
+				const result = await SharedUriHandler.handleUri(authUri("idToken=jwt123&provider=github&extra=param"))
 
 				expect(result).to.be.true
 				sinon.assert.calledOnceWithExactly(handleAuthCallbackStub, "jwt123", "github")
 			})
 
 			it("should handle URL-encoded parameters", async () => {
-				const result = await SharedUriHandler.handleUri(
-					"vscode://cline.cline/auth?idToken=jwt%20with%20spaces&provider=google",
-				)
+				const result = await SharedUriHandler.handleUri(authUri("idToken=jwt%20with%20spaces&provider=google"))
 
 				expect(result).to.be.true
 				// URLSearchParams should decode %20 to spaces
@@ -236,7 +275,10 @@ describe("SharedUriHandler", () => {
 			})
 
 			it("should handle HTTPS scheme URIs", async () => {
-				const result = await SharedUriHandler.handleUri("https://example.com/auth?idToken=jwt123&provider=github")
+				const state = createAuthCallbackState()
+				const result = await SharedUriHandler.handleUri(
+					`https://example.com/auth?idToken=jwt123&provider=github&state=${state}`,
+				)
 
 				expect(result).to.be.true
 				sinon.assert.calledOnceWithExactly(handleAuthCallbackStub, "jwt123", "github")
