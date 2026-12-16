@@ -239,7 +239,17 @@ export function AgentAskQuestion({
 											}));
 										}}
 										onKeyDown={(event) => {
-											if (event.key === "Enter" && !event.shiftKey) {
+											// The Enter that confirms an IME conversion must only
+										// commit the composed text, not submit the answer.
+										// WebKit fires compositionend before that keydown, so
+										// isComposing is already false there and only
+										// keyCode 229 marks it.
+										if (
+											event.key === "Enter" &&
+											!event.shiftKey &&
+											!event.nativeEvent.isComposing &&
+											event.keyCode !== 229
+										) {
 												event.preventDefault();
 												submit();
 											}

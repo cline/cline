@@ -109,6 +109,67 @@ describe("AgentAskQuestion", () => {
 		);
 	});
 
+	it("does not submit a custom answer on the Enter that confirms an IME conversion", async () => {
+		const onAnswer = vi.fn();
+		await act(async () =>
+			root.render(
+				<AgentAskQuestion
+					items={[
+						{
+							id: "request-1",
+							options: ["Continue", "Stop"],
+							question: "Continue this task?",
+						},
+					]}
+					onAnswer={onAnswer}
+				/>,
+			),
+		);
+
+		const input = container.querySelector<HTMLInputElement>(
+			".cline-ui-agent-ask-question__custom",
+		);
+		await act(async () => {
+			if (!input) return;
+			const setValue = Object.getOwnPropertyDescriptor(
+				HTMLInputElement.prototype,
+				"value",
+			)?.set;
+			setValue?.call(input, "はい");
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+
+		// Chromium/WebView2: the committing keydown still reports composing.
+		await act(async () =>
+			input?.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					bubbles: true,
+					isComposing: true,
+					key: "Enter",
+				}),
+			),
+		);
+		expect(onAnswer).not.toHaveBeenCalled();
+
+		// WebKit/WKWebView: compositionend fires first, so only keyCode 229
+		// marks the committing keydown.
+		const webkitEnter = new KeyboardEvent("keydown", {
+			bubbles: true,
+			key: "Enter",
+		});
+		Object.defineProperty(webkitEnter, "keyCode", { value: 229 });
+		await act(async () => input?.dispatchEvent(webkitEnter));
+		expect(onAnswer).not.toHaveBeenCalled();
+
+		// A plain Enter after composition still submits.
+		await act(async () =>
+			input?.dispatchEvent(
+				new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }),
+			),
+		);
+		expect(onAnswer).toHaveBeenCalledWith("request-1", "はい");
+	});
+
 	it("hides the custom answer field for multiple-choice items", async () => {
 		await act(async () =>
 			root.render(
