@@ -49,6 +49,26 @@ describe("createInteractiveApprovalController", () => {
 		).resolves.toEqual({ approved: true });
 	});
 
+	it("asks the TUI approver when a request requires approval despite config auto-approve", async () => {
+		const controller = createInteractiveApprovalController(makeConfig(true));
+		controller.tuiToolApprover.current = async () => ({
+			approved: false,
+			reason: "plugin requires approval",
+		});
+
+		await expect(
+			controller.requestToolApproval(makeRequest({ autoApprove: false })),
+		).resolves.toEqual({ approved: false, reason: "plugin requires approval" });
+	});
+
+	it("denies approval-required requests under config auto-approve when no TUI approver is available", async () => {
+		const controller = createInteractiveApprovalController(makeConfig(true));
+
+		await expect(
+			controller.requestToolApproval(makeRequest({ autoApprove: false })),
+		).resolves.toMatchObject({ approved: false });
+	});
+
 	it("uses the TUI approver when global auto-approve is disabled", async () => {
 		const controller = createInteractiveApprovalController(makeConfig(false));
 		controller.tuiToolApprover.current = async () => ({

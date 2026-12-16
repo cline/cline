@@ -22,6 +22,12 @@ export function createInteractiveApprovalController(config: Config) {
 		current: config.toolPolicies["*"]?.autoApprove !== false,
 	};
 	const baselineToolPolicies = cloneToolPolicies(config.toolPolicies);
+	// Only an explicit in-session toggle overrides a request that itself
+	// requires approval (e.g. a plugin hook returning
+	// `{ policy: { autoApprove: false } }`). Auto-approve inherited from
+	// config must not silently swallow that per-request requirement: the
+	// headless path prompts for it, so the TUI must too.
+	let explicitAutoApproveOverride = false;
 	const refs: InteractiveRuntimeRefs = {
 		tuiToolApprover: { current: null },
 		tuiAskQuestion: { current: null },
@@ -29,6 +35,7 @@ export function createInteractiveApprovalController(config: Config) {
 
 	const setInteractiveAutoApprove = (enabled: boolean) => {
 		autoApproveAllRef.current = enabled;
+		explicitAutoApproveOverride = enabled;
 		applyInteractiveAutoApproveOverride({
 			targetPolicies: config.toolPolicies,
 			baselinePolicies: baselineToolPolicies,
@@ -39,7 +46,10 @@ export function createInteractiveApprovalController(config: Config) {
 	const requestToolApproval = async (
 		request: ToolApprovalRequest,
 	): Promise<ToolApprovalResult> => {
-		if (autoApproveAllRef.current) {
+		if (
+			autoApproveAllRef.current &&
+			(explicitAutoApproveOverride || request.policy?.autoApprove !== false)
+		) {
 			return { approved: true };
 		}
 		if (request.policy?.autoApprove === true) {
