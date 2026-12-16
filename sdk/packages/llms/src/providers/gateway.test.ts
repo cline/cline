@@ -5121,7 +5121,7 @@ describe("sdk-gateway", () => {
 		expect(call).not.toHaveProperty("maxOutputTokens");
 	});
 
-	it("passes Codex instructions through provider options and removes the system message from messages", async () => {
+	it("sends the Codex system prompt as a developer message, not top-level instructions", async () => {
 		streamTextSpy.mockReturnValue({
 			fullStream: makeStreamParts([
 				{ type: "finish", usage: { inputTokens: 1, outputTokens: 1 } },
@@ -5152,10 +5152,11 @@ describe("sdk-gateway", () => {
 						content: [{ type: "text", text: "Hello" }],
 					},
 				],
+				system: "You are helpful.",
 				providerOptions: expect.objectContaining({
 					openai: expect.objectContaining({
-						instructions: "You are helpful.",
 						store: false,
+						systemMessageMode: "developer",
 					}),
 					"openai-codex": expect.objectContaining({
 						store: false,
@@ -5174,6 +5175,9 @@ describe("sdk-gateway", () => {
 			  }
 			| undefined;
 		expect(call).not.toHaveProperty("maxOutputTokens");
+		// GPT-6.2+ bills top-level `instructions` at the uncached rate on every
+		// request; the system prompt must reach `input` to be prompt-cached.
+		expect(call?.providerOptions?.openai).not.toHaveProperty("instructions");
 		expect(call?.providerOptions?.openai).not.toHaveProperty("truncation");
 		expect(call?.providerOptions?.["openai-codex"]).not.toHaveProperty(
 			"truncation",

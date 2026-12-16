@@ -931,14 +931,6 @@ function buildRecoverableToolErrorMetadata(input: {
 	});
 }
 
-function resolveAiSdkSystemPrompt(
-	request: GatewayStreamRequest,
-): string | undefined {
-	return request.providerId === "openai-codex"
-		? undefined
-		: request.systemPrompt;
-}
-
 function mapFinishReason(value: unknown): AgentModelFinishReason {
 	// Consume the AI SDK unified reason; raw provider values belong in diagnostics.
 	switch (value) {
@@ -2291,7 +2283,7 @@ function createAiSdkProvider(
 				);
 				const modelTools = toAiSdkModelToolSet(modelToolAdapters);
 				const tools = mergeAiSdkTools(runtimeTools, modelTools);
-				const systemPrompt = resolveAiSdkSystemPrompt(request);
+				const systemPrompt = request.systemPrompt;
 				const useSystemOption =
 					typeof systemPrompt === "string" && systemPrompt.trim().length > 0;
 				const messagesSystemPrompt = useSystemOption ? undefined : systemPrompt;
