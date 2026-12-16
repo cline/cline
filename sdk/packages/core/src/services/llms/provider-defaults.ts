@@ -141,6 +141,20 @@ async function loadGeneratedProviderModels(): Promise<
 	return Llms.getGeneratedProviderModels();
 }
 
+function filterUnmodifiedDefaultModels(
+	userKnownModels: Record<string, ModelInfo>,
+	defaultKnownModels: Record<string, ModelInfo>,
+): Record<string, ModelInfo> {
+	return Object.fromEntries(
+		Object.entries(userKnownModels).filter(([id, info]) => {
+			const defaultStub = defaultKnownModels[id];
+			return (
+				!defaultStub || JSON.stringify(info) !== JSON.stringify(defaultStub)
+			);
+		}),
+	);
+}
+
 async function mergeKnownModels(
 	providerId: string,
 	defaultKnownModels: Record<string, ModelInfo> = {},
@@ -183,7 +197,7 @@ async function mergeKnownModels(
 	) {
 		return Llms.sortModelsByReleaseDate({
 			...publicModels,
-			...userKnownModels,
+			...filterUnmodifiedDefaultModels(userKnownModels, defaultKnownModels),
 		});
 	}
 	if (providerId === "openai-codex") {
@@ -696,6 +710,7 @@ interface FluenceModelResponse {
 	id?: string;
 	name?: string;
 	description?: string;
+	created?: number | string;
 	context_length?: number | string;
 	max_output_tokens?: number | string;
 	protocol_limits?: Record<string, FluenceProtocolLimits | undefined>;
@@ -720,6 +735,24 @@ interface FluenceModelResponse {
 }
 
 const DEFAULT_FLUENCE_BASE_URL = "https://api.fluence.cloud/v1";
+
+function parseFluenceReleaseDate(
+	id: string,
+	created: number | string | undefined,
+): string | undefined {
+	// Rolling alias IDs (e.g. "~anthropic/claude-fable-latest") should not sort
+	// ahead of concrete dated releases.
+	if (id.startsWith("~")) {
+		return undefined;
+	}
+	const timestamp = parsePositiveNumber(created);
+	if (timestamp === undefined) {
+		return undefined;
+	}
+	const ms = timestamp > 1e12 ? timestamp : timestamp * 1000;
+	const date = new Date(ms);
+	return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
 
 async function fetchFluencePublicModels(
 	config: ProviderConfig,
@@ -792,7 +825,9 @@ async function fetchFluencePublicModels(
 				: undefined;
 
 		const supportsPromptCache =
-			cacheReadPrice !== undefined || cacheWritePrice !== undefined;
+			cacheReadPrice !== undefined &&
+			inputPrice !== undefined &&
+			cacheReadPrice < inputPrice;
 		const rawInputModalities =
 			model.modalities?.input ??
 			model.input_modalities ??
@@ -813,6 +848,7 @@ async function fetchFluencePublicModels(
 		);
 
 		const description = model.description?.trim();
+		const releaseDate = parseFluenceReleaseDate(id, model.created);
 		models[id] = {
 			id,
 			name: model.name?.trim() || id,
@@ -823,6 +859,7 @@ async function fetchFluencePublicModels(
 			...(maxTokens !== undefined ? { maxTokens } : {}),
 			capabilities,
 			...(pricing ? { pricing } : {}),
+			...(releaseDate ? { releaseDate } : {}),
 			status: "active",
 		};
 	}

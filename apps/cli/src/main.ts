@@ -1127,6 +1127,12 @@ export async function runCli(): Promise<void> {
 						(await coreServer.resolveClineDefaultModelId()) ||
 						providerDefaultModelId;
 				}
+			} else if (
+				provider === "fluence" &&
+				resolvedProviderConfig?.modelId &&
+				knownModels?.[resolvedProviderConfig.modelId]
+			) {
+				providerDefaultModelId = resolvedProviderConfig.modelId;
 			}
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);

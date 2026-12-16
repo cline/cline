@@ -93,6 +93,7 @@ vi.mock("../provider-migration", () => ({
 }))
 
 vi.mock("@cline/core", () => ({
+	hasPublicProviderModelFetcher: (providerId: string) => providerId === "fluence",
 	isPrivateModelCatalogProvider: (providerId: string) => ["baseten", "hicap", "litellm", "poolside"].includes(providerId),
 	syncStoredProviderRegistration: vi.fn(),
 	readModelsFileSync: vi.fn(() => mocks.getModelsFile()),
@@ -1238,5 +1239,45 @@ describe("createProviderConfigStore", () => {
 		// The entry written by the extension must satisfy the real schema that
 		// the SDK's writeModelsFileSync enforces.
 		expect(() => StoredModelEntrySchema.parse(entry)).not.toThrow()
+	})
+
+	it("preserves live Fluence anthropic/claude-sonnet-5.5 metadata and does not treat static stubs as catalog authority", async () => {
+		const { createProviderConfigStore, resolveRuntimeModelSelection } = await import("./store")
+		const store = createProviderConfigStore()
+		const providerId = parseProviderId("fluence")
+		const liveSonnet: ModelInfo = {
+			name: "Anthropic: Claude Sonnet 5.5",
+			contextWindow: 1_000_000,
+			maxInputTokens: 1_000_000,
+			maxTokens: 128_000,
+			supportsImages: true,
+			supportsPromptCache: true,
+			supportsReasoning: true,
+			inputPrice: 0.9,
+			outputPrice: 4.5,
+			cacheReadsPrice: 0.09,
+			cacheWritesPrice: 1.125,
+			capabilities: ["streaming", "tools", "images", "prompt-cache", "reasoning"],
+		}
+
+		// Before any live commit, Fluence resolves as fallback rather than an authoritative static stub.
+		expect(resolveRuntimeModelSelection(providerId, "anthropic/claude-sonnet-5.5").modelInfoSource).toBe("fallback")
+
+		store.commitSelection(providerId, "act", { providerId, modelId: "anthropic/claude-sonnet-5.5" }, liveSonnet)
+		const readBack = store.readSelection(providerId, "act")
+		expect(readBack).toMatchObject({
+			modelId: "anthropic/claude-sonnet-5.5",
+			modelInfoSource: "catalog",
+			modelInfo: {
+				contextWindow: 1_000_000,
+				maxTokens: 128_000,
+				supportsPromptCache: true,
+				supportsReasoning: true,
+				inputPrice: 0.9,
+				outputPrice: 4.5,
+				cacheReadsPrice: 0.09,
+				cacheWritesPrice: 1.125,
+			},
+		})
 	})
 })

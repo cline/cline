@@ -206,6 +206,7 @@ async function resolveProviderModelMap(
 			// reach the caller instead of silently yielding an empty list.
 			failOnError:
 				isPrivateModelCatalogProvider(providerId) ||
+				hasPublicProviderModelFetcher(providerId) ||
 				Boolean(provider?.modelsSourceUrl),
 		},
 		config,

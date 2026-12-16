@@ -1,4 +1,7 @@
-import { getGeneratedModelsForProvider } from "@cline/llms";
+import {
+	getGeneratedModelsForProvider,
+	getModelsForProvider,
+} from "@cline/llms";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	clearLiveModelsCatalogCache,
@@ -660,6 +663,7 @@ describe("resolveProviderConfig", () => {
 						{
 							id: "anthropic/claude-sonnet-4.6",
 							name: "Anthropic: Claude Sonnet 4.6",
+							created: 1790618686,
 							context_length: 200_000,
 							max_output_tokens: 16_384,
 							protocol_limits: {
@@ -690,8 +694,41 @@ describe("resolveProviderConfig", () => {
 							structured_output: true,
 						},
 						{
+							id: "deepseek/deepseek-chat",
+							name: "DeepSeek: DeepSeek V3",
+							created: 1797250980,
+							context_length: 163_840,
+							max_output_tokens: 16_000,
+							pricing: {
+								input: "0.355584000",
+								output: "0.988968000",
+								cache_read: "0.355584000",
+								cache_write: "0.355584000",
+							},
+							protocols: ["chat/completions"],
+							tools: true,
+							reasoning: false,
+						},
+						{
+							id: "~anthropic/claude-fable-latest",
+							name: "Anthropic: Claude Fable Latest",
+							created: 1799999999,
+							context_length: 1_000_000,
+							max_output_tokens: 128_000,
+							pricing: {
+								input: "8.89",
+								output: "44.45",
+								cache_read: "0.889",
+								cache_write: "11.11",
+							},
+							protocols: ["chat/completions"],
+							tools: true,
+							reasoning: true,
+						},
+						{
 							id: "text-only/model",
 							name: "Text Only Model",
+							created: 1780000000,
 							context_length: 131_072,
 							max_output_tokens: 8192,
 							pricing: {
@@ -734,10 +771,19 @@ describe("resolveProviderConfig", () => {
 		expect(calledUrl).toBe("https://api.fluence.cloud/v1/models");
 		expect(new Headers(init.headers).get("authorization")).toBeNull();
 		expect(resolved?.knownModels?.["non-chat/systemone-only"]).toBeUndefined();
+		// Concrete dated models sort newest first, and rolling "~" aliases never
+		// sort ahead of concrete dated releases even with newer created timestamps.
+		expect(Object.keys(resolved?.knownModels ?? {})).toEqual([
+			"deepseek/deepseek-chat",
+			"anthropic/claude-sonnet-4.6",
+			"text-only/model",
+			"~anthropic/claude-fable-latest",
+		]);
 		expect(resolved?.knownModels?.["anthropic/claude-sonnet-4.6"]).toEqual(
 			expect.objectContaining({
 				id: "anthropic/claude-sonnet-4.6",
 				name: "Anthropic: Claude Sonnet 4.6",
+				releaseDate: new Date(1790618686 * 1000).toISOString(),
 				contextWindow: 1_000_000,
 				maxInputTokens: 1_000_000,
 				maxTokens: 64_000,
@@ -758,6 +804,13 @@ describe("resolveProviderConfig", () => {
 				status: "active",
 			}),
 		);
+		// Models whose cache_read equals input do not advertise prompt caching.
+		expect(
+			resolved?.knownModels?.["deepseek/deepseek-chat"]?.capabilities,
+		).not.toContain("prompt-cache");
+		expect(
+			resolved?.knownModels?.["~anthropic/claude-fable-latest"]?.releaseDate,
+		).toBeUndefined();
 		expect(resolved?.knownModels?.["text-only/model"]).toEqual(
 			expect.objectContaining({
 				id: "text-only/model",
@@ -770,6 +823,117 @@ describe("resolveProviderConfig", () => {
 				status: "active",
 			}),
 		);
+	});
+
+	it("does not let the static fallback stub overwrite live Fluence anthropic/claude-sonnet-5.5 metadata", async () => {
+		const fetchMock = vi.fn(async () =>
+			Response.json({
+				data: [
+					{
+						id: "anthropic/claude-sonnet-5.5",
+						name: "Anthropic: Claude Sonnet 5.5",
+						created: 1790618686,
+						context_length: 1_000_000,
+						max_output_tokens: 128_000,
+						protocol_limits: {
+							"chat/completions": {
+								context_length: 1_000_000,
+								max_output_tokens: 128_000,
+							},
+						},
+						pricing: {
+							input: "0.900000000",
+							output: "4.500000000",
+							cache_read: "0.090000000",
+							cache_write: "1.125000000",
+						},
+						protocols: ["chat/completions"],
+						tools: true,
+						reasoning: true,
+					},
+				],
+			}),
+		);
+		vi.stubGlobal("fetch", fetchMock);
+
+		const staticModels = await getModelsForProvider("fluence");
+		const resolved = await resolveProviderConfig(
+			"fluence",
+			{ failOnError: true, cacheTtlMs: 0 },
+			{
+				providerId: "fluence",
+				modelId: "anthropic/claude-sonnet-5.5",
+				apiKey: "fl-test-key",
+				knownModels: staticModels,
+			},
+		);
+
+		expect(resolved?.knownModels?.["anthropic/claude-sonnet-5.5"]).toEqual(
+			expect.objectContaining({
+				id: "anthropic/claude-sonnet-5.5",
+				name: "Anthropic: Claude Sonnet 5.5",
+				contextWindow: 1_000_000,
+				maxInputTokens: 1_000_000,
+				maxTokens: 128_000,
+				pricing: {
+					input: 0.9,
+					output: 4.5,
+					cacheRead: 0.09,
+					cacheWrite: 1.125,
+				},
+				capabilities: expect.arrayContaining([
+					"streaming",
+					"tools",
+					"images",
+					"prompt-cache",
+					"reasoning",
+				]),
+			}),
+		);
+
+		// Genuine user overrides in knownModels still take precedence.
+		const resolvedWithOverride = await resolveProviderConfig(
+			"fluence",
+			{ failOnError: true, cacheTtlMs: 0 },
+			{
+				providerId: "fluence",
+				modelId: "anthropic/claude-sonnet-5.5",
+				apiKey: "fl-test-key",
+				knownModels: {
+					"anthropic/claude-sonnet-5.5": {
+						id: "anthropic/claude-sonnet-5.5",
+						name: "Custom Sonnet",
+						contextWindow: 500_000,
+						capabilities: ["streaming", "tools", "reasoning"],
+					},
+				},
+			},
+		);
+		expect(
+			resolvedWithOverride?.knownModels?.["anthropic/claude-sonnet-5.5"],
+		).toMatchObject({
+			name: "Custom Sonnet",
+			contextWindow: 500_000,
+		});
+	});
+
+	it("throws Fluence HTTP 401 refresh errors when failOnError is true", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => new Response("Unauthorized", { status: 401 })),
+		);
+
+		await expect(
+			resolveProviderConfig(
+				"fluence",
+				{ failOnError: true, cacheTtlMs: 0 },
+				{
+					providerId: "fluence",
+					modelId: "anthropic/claude-sonnet-5.5",
+					apiKey: "bad-key",
+				},
+			),
+		).rejects.toThrow("Fluence model refresh failed: HTTP 401");
 	});
 
 	it("sends Authorization header and honors custom baseUrl when refreshing Fluence models with an API key", async () => {

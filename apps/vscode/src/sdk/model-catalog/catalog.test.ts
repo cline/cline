@@ -754,4 +754,33 @@ describe("ProviderCatalog Phase 3.6 subscribe", () => {
 
 		expect(listener).not.toHaveBeenCalled()
 	})
+
+	it("surfaces HTTP 401 errors for Fluence model refreshes with failOnError enabled and models.dev skipped", async () => {
+		const { createProviderCatalog } = await import("./catalog")
+		mocks.resolveProviderConfig.mockRejectedValue(new Error("Fluence model refresh failed: HTTP 401"))
+		const providerId = parseProviderId("fluence")
+		const catalog = createProviderCatalog(makeReader({ providerId, apiKey: "invalid-key" }))
+
+		const result = await catalog.resolveModels(providerId)
+
+		expect(mocks.resolveProviderConfig).toHaveBeenCalledWith(
+			"fluence",
+			expect.objectContaining({
+				loadLatestOnInit: false,
+				failOnError: true,
+			}),
+			expect.objectContaining({
+				providerId: "fluence",
+				apiKey: "invalid-key",
+			}),
+		)
+		expect(result).toMatchObject({
+			ok: false,
+			providerId,
+			error: {
+				kind: "unknown",
+				message: "Fluence model refresh failed: HTTP 401",
+			},
+		})
+	})
 })

@@ -1,4 +1,5 @@
 import {
+	hasPublicProviderModelFetcher,
 	isPrivateModelCatalogProvider,
 	listLocalProviders,
 	type ModelCatalogConfig,
@@ -211,13 +212,14 @@ async function resolveSdkModels(
 ): Promise<ProviderModelsRecord> {
 	const sdkProviderId = toSdkProviderId(providerId)
 	const isPrivateCatalog = isPrivateModelCatalogProvider(sdkProviderId)
+	const hasPublicFetcher = hasPublicProviderModelFetcher(sdkProviderId)
 	const hasCredentials = Boolean(config.apiKey || config.auth?.accessToken)
 	const resolved = await resolveProviderConfig(
 		sdkProviderId,
 		{
 			...DEFAULT_MODEL_CATALOG_CONFIG,
-			loadLatestOnInit: !isPrivateCatalog,
-			failOnError: isPrivateCatalog && hasCredentials,
+			loadLatestOnInit: !isPrivateCatalog && !hasPublicFetcher,
+			failOnError: (isPrivateCatalog && hasCredentials) || hasPublicFetcher,
 		},
 		toSdkProviderConfig(config, selection),
 	)

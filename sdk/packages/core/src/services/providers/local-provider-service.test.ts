@@ -135,6 +135,21 @@ describe("live provider model loading", () => {
 		]);
 	});
 
+	it("surfaces HTTP 401 errors when Fluence model refresh fails", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => new Response("Unauthorized", { status: 401 })),
+		);
+
+		await expect(
+			getLocalProviderModels("fluence", {
+				providerId: "fluence",
+				modelId: "anthropic/claude-sonnet-5.5",
+				apiKey: "invalid-fluence-key",
+			}),
+		).rejects.toThrow("Fluence model refresh failed: HTTP 401");
+	});
+
 	it.each([
 		"baseten",
 		"hicap",
