@@ -103,6 +103,18 @@ export NODE_EXTRA_CA_CERTS=/path/to/ca-certificate.pem
 2. Add the variables under "User variables" or "System variables"
 3. Restart your terminal or IDE
 
+### Kanban
+
+`cline kanban` starts the separate `kanban` app, which runs on Node rather
+than on the Bun runtime that `cline` uses. The CLI passes the same
+`http_proxy`, `https_proxy`, `no_proxy` variables to it and opts the child
+process into Node's proxy support (`NODE_USE_ENV_PROXY`), so provider requests
+made from kanban take the same path as the TUI. Loopback traffic stays direct,
+so kanban can still reach its own local hub and web UI.
+
+Node reads those variables for `fetch` only since Node 22.21 and Node 24, so
+kanban needs one of those versions for proxy support.
+
 ### Known Limitations
 
 Cline CLI only supports HTTP proxies. It does not support SOCKS proxies,

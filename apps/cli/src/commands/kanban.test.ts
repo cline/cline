@@ -1,8 +1,15 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	buildKanbanChildEnv,
 	buildKanbanSpawnOptions,
 	forwardSignalToKanbanProcess,
 	isCommandAvailable,
@@ -36,6 +43,7 @@ function writeExecutableScript(
 
 describe("kanban command helpers", () => {
 	afterEach(() => {
+		vi.unstubAllEnvs();
 		if (originalPath === undefined) {
 			delete process.env.PATH;
 		} else {
@@ -70,6 +78,78 @@ describe("kanban command helpers", () => {
 			detached: false,
 			shell: true,
 		});
+	});
+
+	it("forwards proxy variables and opts node fetch into them", () => {
+		expect(
+			buildKanbanChildEnv({
+				PATH: "/usr/bin",
+				https_proxy: "http://proxy.corp.example:8080",
+			}),
+		).toMatchObject({
+			PATH: "/usr/bin",
+			https_proxy: "http://proxy.corp.example:8080",
+			NODE_USE_ENV_PROXY: "1",
+		});
+	});
+
+	it("leaves the proxy opt-in alone when no proxy is configured", () => {
+		const childEnv = buildKanbanChildEnv({ PATH: "/usr/bin" });
+
+		expect(childEnv.NODE_USE_ENV_PROXY).toBeUndefined();
+		expect(childEnv.no_proxy).toBeUndefined();
+		expect(childEnv.NO_PROXY).toBeUndefined();
+	});
+
+	it("keeps an explicit NODE_USE_ENV_PROXY value", () => {
+		expect(
+			buildKanbanChildEnv({
+				HTTPS_PROXY: "http://proxy.corp.example:8080",
+				NODE_USE_ENV_PROXY: "0",
+			}).NODE_USE_ENV_PROXY,
+		).toBe("0");
+	});
+
+	it("exempts loopback so kanban can reach its own hub", () => {
+		const childEnv = buildKanbanChildEnv({
+			http_proxy: "http://proxy.corp.example:8080",
+			NO_PROXY: "internal.example",
+		});
+
+		for (const noProxy of [childEnv.no_proxy, childEnv.NO_PROXY]) {
+			expect(noProxy?.split(",")).toEqual(
+				expect.arrayContaining([
+					"internal.example",
+					"localhost",
+					"127.0.0.1",
+					"::1",
+				]),
+			);
+		}
+	});
+
+	it("launches kanban with the proxy environment", async () => {
+		const dir = createTempDir();
+		const dumpPath = join(dir, "env.txt");
+		writeExecutableScript(
+			dir,
+			"kanban",
+			`#!/bin/sh
+env > "${dumpPath}"
+exit 0
+`,
+		);
+		vi.stubEnv("PATH", `${dir}:${originalPath ?? ""}`);
+		vi.stubEnv("https_proxy", "http://proxy.corp.example:8080");
+		vi.stubEnv("NODE_USE_ENV_PROXY", "");
+
+		await expect(launchKanban()).resolves.toBe(0);
+
+		const childEnv = readFileSync(dumpPath, "utf8");
+		expect(childEnv).toContain("https_proxy=http://proxy.corp.example:8080");
+		expect(childEnv).toContain("NODE_USE_ENV_PROXY=1");
+		expect(childEnv).toMatch(/^no_proxy=.*localhost/mu);
+		expect(childEnv).toMatch(/^NO_PROXY=.*localhost/mu);
 	});
 
 	it("prefers npm for kanban installs", () => {

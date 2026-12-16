@@ -6,6 +6,7 @@ import {
 } from "node:child_process";
 import { accessSync, constants as fsConstants } from "node:fs";
 import { delimiter, extname, join } from "node:path";
+import { ensureLoopbackProxyBypass } from "@cline/shared";
 import { c, writeErr, writeln } from "../utils/output";
 
 export type KanbanInstaller = "npm" | "pnpm" | "bun";
@@ -159,6 +160,45 @@ export function shouldDetachKanbanProcess(
 	return platform !== "win32";
 }
 
+const PROXY_ENV_KEYS = [
+	"http_proxy",
+	"HTTP_PROXY",
+	"https_proxy",
+	"HTTPS_PROXY",
+	"all_proxy",
+	"ALL_PROXY",
+] as const;
+
+function hasProxyConfigured(env: NodeJS.ProcessEnv): boolean {
+	return PROXY_ENV_KEYS.some((key) => env[key]?.trim());
+}
+
+/**
+ * Environment for the `kanban` child process.
+ *
+ * `cline` runs on Bun, whose `fetch` honours `http_proxy` / `https_proxy` on
+ * its own, so the TUI gets proxy support for free. `kanban` is a Node app and
+ * Node reads those variables for `fetch` only when `NODE_USE_ENV_PROXY` is
+ * enabled (cline/cline#15967), so opt the child in explicitly. Loopback stays
+ * exempt: kanban talks to its own hub and web UI on 127.0.0.1, and sending
+ * that through a corporate proxy would break the app.
+ *
+ * Node versions without `NODE_USE_ENV_PROXY` ignore the variable.
+ */
+export function buildKanbanChildEnv(
+	env: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+	const childEnv = { ...env };
+	if (!hasProxyConfigured(childEnv)) {
+		return childEnv;
+	}
+	if (!childEnv.NODE_USE_ENV_PROXY?.trim()) {
+		childEnv.NODE_USE_ENV_PROXY = "1";
+	}
+	ensureLoopbackProxyBypass(childEnv);
+	return childEnv;
+}
+
 export function buildKanbanSpawnOptions(
 	options: SpawnOptions = {},
 	platform: NodeJS.Platform = process.platform,
@@ -188,7 +228,14 @@ function buildKanbanInstallSpawnOptions(
 }
 
 export function spawnKanbanProcess(options: SpawnOptions = {}): ChildProcess {
-	return spawn(getKanbanCommand(), [], buildKanbanSpawnOptions(options));
+	return spawn(
+		getKanbanCommand(),
+		[],
+		buildKanbanSpawnOptions({
+			env: buildKanbanChildEnv(),
+			...options,
+		}),
+	);
 }
 
 export function spawnKanbanInstallProcess(
