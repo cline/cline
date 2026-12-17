@@ -84,6 +84,26 @@ type HistoryListContentProps = HistoryListActions & {
 	) => void;
 };
 
+type HistoryListState = {
+	rows: SessionHistoryRecord[];
+	selected: number;
+};
+
+function updateHistoryRows(
+	current: HistoryListState,
+	rows: SessionHistoryRecord[],
+): HistoryListState {
+	const sessionId = current.rows[current.selected]?.sessionId;
+	const index = rows.findIndex((row) => row.sessionId === sessionId);
+	return {
+		rows,
+		selected:
+			index >= 0
+				? index
+				: Math.min(current.selected, Math.max(0, rows.length - 1)),
+	};
+}
+
 function HistoryListContent({
 	initialRows,
 	onResolve,
@@ -100,10 +120,10 @@ function HistoryListContent({
 }: HistoryListContentProps) {
 	const palette = useDialogPalette();
 	const { width } = useTerminalDimensions();
-	const [rows, setRows] = useState<SessionHistoryRecord[]>(
-		() => initialRows ?? [],
-	);
-	const [selected, setSelected] = useState(0);
+	const [{ rows, selected }, setHistory] = useState<HistoryListState>(() => ({
+		rows: initialRows ?? [],
+		selected: 0,
+	}));
 	const [loading, setLoading] = useState(loadRows);
 	const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 	const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -142,13 +162,13 @@ function HistoryListContent({
 				if (disposed) {
 					return;
 				}
-				setRows((currentRows) =>
-					currentRows.length === 0
-						? refreshedRows
-						: mergeHistoryStatusRows(currentRows, refreshedRows),
-				);
-				setSelected((currentSelected) =>
-					Math.min(currentSelected, Math.max(0, refreshedRows.length - 1)),
+				setHistory((current) =>
+					updateHistoryRows(
+						current,
+						current.rows.length === 0
+							? refreshedRows
+							: mergeHistoryStatusRows(current.rows, refreshedRows),
+					),
 				);
 			} catch {
 				// Keep the last visible history snapshot when a background refresh fails.
@@ -160,17 +180,12 @@ function HistoryListContent({
 			}
 		};
 
-		if (!loadRows && !refreshRows) {
-			setRows(initialRows ?? []);
-			setLoading(false);
-			return;
-		}
-
 		if (loadRows) {
 			void refresh(true, loadInitialRows);
 		} else {
-			setRows(initialRows ?? []);
+			setHistory((current) => updateHistoryRows(current, initialRows ?? []));
 			setLoading(false);
+			if (!refreshRows) return;
 		}
 
 		if (refreshIntervalMs > 0) {
@@ -187,24 +202,23 @@ function HistoryListContent({
 		};
 	}, [initialRows, loadRows, refreshIntervalMs, refreshRows]);
 
-	const safeSelected = Math.min(selected, Math.max(0, rows.length - 1));
 	const titleMaxLen = Math.max(20, width - 44);
 
 	const rowsRef = useRef(rows);
 	rowsRef.current = rows;
-	const selectedRef = useRef(safeSelected);
-	selectedRef.current = safeSelected;
+	const selectedRef = useRef(selected);
+	selectedRef.current = selected;
 
 	const window = useMemo(() => {
 		if (rows.length <= MAX_VISIBLE) {
 			return { items: rows, startIndex: 0 };
 		}
 		const half = Math.floor(MAX_VISIBLE / 2);
-		let start = Math.max(0, safeSelected - half);
+		let start = Math.max(0, selected - half);
 		const end = Math.min(rows.length, start + MAX_VISIBLE);
 		if (end - start < MAX_VISIBLE) start = Math.max(0, end - MAX_VISIBLE);
 		return { items: rows.slice(start, end), startIndex: start };
-	}, [rows, safeSelected]);
+	}, [rows, selected]);
 
 	const exportSelectedSession = (
 		sessionId: string,
@@ -257,15 +271,12 @@ function HistoryListContent({
 							setStatusMessage(`Session ${sessionId} not found`);
 							return;
 						}
-						setRows((currentRows) => {
-							const nextRows = currentRows.filter(
-								(row) => row.sessionId !== sessionId,
-							);
-							setSelected((currentSelected) =>
-								Math.min(currentSelected, Math.max(0, nextRows.length - 1)),
-							);
-							return nextRows;
-						});
+						setHistory((current) =>
+							updateHistoryRows(
+								current,
+								current.rows.filter((row) => row.sessionId !== sessionId),
+							),
+						);
 						setStatusMessage(`Deleted ${sessionId}`);
 					})
 					.catch((error) => {
@@ -291,18 +302,24 @@ function HistoryListContent({
 		}
 		if (key.name === "up" || (key.ctrl && key.name === "p")) {
 			setStatusMessage(null);
-			setSelected((s) => {
-				const len = rowsRef.current.length;
-				return s <= 0 ? len - 1 : s - 1;
-			});
+			setHistory((current) => ({
+				...current,
+				selected:
+					current.selected <= 0
+						? Math.max(0, current.rows.length - 1)
+						: current.selected - 1,
+			}));
 			return;
 		}
 		if (key.name === "down" || (key.ctrl && key.name === "n")) {
 			setStatusMessage(null);
-			setSelected((s) => {
-				const len = rowsRef.current.length;
-				return s >= len - 1 ? 0 : s + 1;
-			});
+			setHistory((current) => ({
+				...current,
+				selected:
+					current.selected >= current.rows.length - 1
+						? 0
+						: current.selected + 1,
+			}));
 			return;
 		}
 		if (key.name === "left") {
@@ -420,7 +437,7 @@ function HistoryListContent({
 
 				{window.items.map((row, i) => {
 					const absIdx = window.startIndex + i;
-					const isSel = absIdx === safeSelected;
+					const isSel = absIdx === selected;
 					const cost = row.metadata?.totalCost;
 					const showCost = shouldShowCliUsageCost(row.provider);
 					const title = formatTitle(row, titleMaxLen);
