@@ -456,6 +456,14 @@ describe("built-in provider metadata", () => {
 		expect(defaultModel?.pricing).toBeDefined();
 	});
 
+	it("registers UncensoredLabs as an OpenAI-compatible built-in provider", async () => {
+		const provider = await getProvider("uncensoredlabs");
+		expect(provider?.id).toBe("uncensoredlabs");
+		expect(provider?.defaultModelId).toBe("deepseek-v4.1-flash-1017-abliterated");
+		expect(provider?.defaults?.baseUrl).toBe("https://uncensoredlabs.dev/v1");
+		expect(provider?.apiKeyEnv).toContain("UNCENSOREDLABS_API_KEY");
+	});
+
 	it("derives ChatGPT subscription models from the generated OpenAI catalog", async () => {
 		const chatGptModels = await getModelsForProvider("openai-codex");
 		const openAiModels = await getModelsForProvider("openai-native");

@@ -940,6 +940,15 @@ const OPENAI_COMPATIBLE_SPEC_OVERRIDES: BuiltinSpecOverride[] = [
 		defaults: { baseUrl: "https://api.aiand.com/v1" },
 	},
 	{
+		id: "uncensoredlabs",
+		name: "UncensoredLabs",
+		description: "Privacy-first OpenAI- and Anthropic-compatible API for abliterated and standard open-weight models",
+		family: "openai-compatible",
+		defaultModelId: "deepseek-v4.1-flash-1017-abliterated",
+		apiKeyEnv: ["UNCENSOREDLABS_API_KEY"],
+		defaults: { baseUrl: "https://uncensoredlabs.dev/v1" },
+	},
+	{
 		id: "aihubmix",
 		name: "AI Hub Mix",
 		description: "AI model aggregator",
