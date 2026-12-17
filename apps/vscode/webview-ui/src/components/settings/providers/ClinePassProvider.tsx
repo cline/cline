@@ -88,7 +88,7 @@ function toFreeEntry(model: Pick<ClineRecommendedModel, "id" | "name" | "descrip
  */
 export const ClinePassProvider = ({ showModelOptions, isPopup, currentMode }: ClinePassProviderProps) => {
 	const { models, defaultModelId, isLoading, isStale, error } = useProviderModels(CLINE_PASS_PROVIDER_ID)
-	const { config, write, commitSelection, reasoningEffort } = useProviderConfig(CLINE_PASS_PROVIDER_ID)
+	const { config, write, commitSelection, reasoningEffort } = useProviderConfig(CLINE_PASS_PROVIDER_ID, currentMode)
 	const { selectedModel, commitModelSelection } = useProviderModelSelection(CLINE_PASS_PROVIDER_ID, currentMode, {
 		models,
 		defaultModelId,

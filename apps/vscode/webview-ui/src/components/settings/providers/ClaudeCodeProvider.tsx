@@ -32,7 +32,7 @@ export const ClaudeCodeProvider = ({ showModelOptions, isPopup, currentMode }: C
 	// The models reuse Anthropic API pricing metadata, but usage is billed
 	// through the Claude subscription — suppress the per-token price rows.
 	const hideUsageCost = useProviderUsageCostDisplay(providerId) !== "show"
-	const { config, write, commitSelection, reasoningEffort } = useProviderConfig(providerId)
+	const { config, write, commitSelection, reasoningEffort } = useProviderConfig(providerId, currentMode)
 	const { selectedModelId, selectedModelInfo, commitModelSelection } = useProviderModelSelection(providerId, currentMode, {
 		models,
 		defaultModelId,

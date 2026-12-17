@@ -51,7 +51,7 @@ function withCustomModelDefaults(overrides?: ProviderModelOverrides): ProviderMo
 export const VertexProvider = ({ showModelOptions, isPopup, currentMode }: VertexProviderProps) => {
 	const { apiConfiguration, remoteConfigSettings } = useExtensionState()
 	const { models: allVertexModels, defaultModelId, isLoading, isStale, error } = useProviderModels("vertex")
-	const { config, write, commitSelection, reasoningEffort } = useProviderConfig("vertex")
+	const { config, write, commitSelection, reasoningEffort } = useProviderConfig("vertex", currentMode)
 	const { selectedModel, selectedModelId, selectedModelInfo } = useProviderModelSelection("vertex", currentMode, {
 		models: allVertexModels,
 		defaultModelId,

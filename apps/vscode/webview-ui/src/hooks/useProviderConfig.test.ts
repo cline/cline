@@ -1,7 +1,8 @@
-import { StringRequest } from "@shared/proto/cline/common"
-import { ApiFormat, ModelOverrides, ProviderConfigResponse } from "@shared/proto/cline/models"
+import { ApiFormat, ModelOverrides, ProviderConfigResponse, ReadProviderConfigRequest } from "@shared/proto/cline/models"
 import { act, renderHook, waitFor } from "@testing-library/react"
+import { createElement, type PropsWithChildren } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { ExtensionStateContext, type ExtensionStateContextType } from "@/context/ExtensionStateContext"
 import { ModelsServiceClient } from "@/services/grpc-client"
 import { fromProtobufProviderModelOverrides, toProtobufProviderModelOverrides, useProviderConfig } from "./useProviderConfig"
 
@@ -29,13 +30,67 @@ describe("useProviderConfig", () => {
 		vi.clearAllMocks()
 	})
 
+	it("reads and writes reasoning for the selected mode and reloads on switching", async () => {
+		vi.mocked(ModelsServiceClient.readProviderConfig).mockImplementation(async (request) =>
+			ProviderConfigResponse.create({ ...config(), reasoningEffort: request.mode === "plan" ? "high" : "low" }),
+		)
+		vi.mocked(ModelsServiceClient.writeProviderConfig).mockResolvedValue(config())
+		const { result, rerender } = renderHook(({ mode }: { mode: "plan" | "act" }) => useProviderConfig("deepseek", mode), {
+			initialProps: { mode: "plan" as "plan" | "act" },
+		})
+		await waitFor(() => expect(result.current.reasoningEffort).toBe("high"))
+		rerender({ mode: "act" })
+		expect(result.current.reasoningEffort).toBeNull()
+		await waitFor(() => expect(result.current.reasoningEffort).toBe("low"))
+		await act(async () => {
+			await result.current.write({ clearReasoning: true })
+		})
+		expect(ModelsServiceClient.writeProviderConfig).toHaveBeenCalledWith(
+			expect.objectContaining({ mode: "act", patch: expect.objectContaining({ clearReasoning: true }) }),
+		)
+		rerender({ mode: "plan" })
+		await waitFor(() => expect(result.current.reasoningEffort).toBe("high"))
+	})
+
+	it("shows Default for an inherited provider effort without writing an override", async () => {
+		vi.mocked(ModelsServiceClient.readProviderConfig).mockResolvedValue(
+			ProviderConfigResponse.create({ ...config(), reasoningEffort: "high", reasoningInherited: true }),
+		)
+		const { result } = renderHook(() => useProviderConfig("deepseek", "plan"))
+		await waitFor(() => expect(result.current.reasoningEffort).toBe("default"))
+		expect(ModelsServiceClient.writeProviderConfig).not.toHaveBeenCalled()
+	})
+
+	it("reloads the same mode when separate models is toggled", async () => {
+		let separateModels = true
+		const wrapper = ({ children }: PropsWithChildren) =>
+			createElement(
+				ExtensionStateContext.Provider,
+				{
+					value: { planActSeparateModelsSetting: separateModels } as ExtensionStateContextType,
+				},
+				children,
+			)
+		vi.mocked(ModelsServiceClient.readProviderConfig).mockImplementation(async () =>
+			ProviderConfigResponse.create({ ...config(), reasoningEffort: separateModels ? "high" : "low" }),
+		)
+		const { result, rerender } = renderHook(() => useProviderConfig("deepseek", "plan"), { wrapper })
+		await waitFor(() => expect(result.current.reasoningEffort).toBe("high"))
+		separateModels = false
+		rerender()
+		await waitFor(() => expect(result.current.reasoningEffort).toBe("low"))
+		expect(ModelsServiceClient.readProviderConfig).toHaveBeenCalledTimes(2)
+	})
+
 	it("reads provider config on mount", async () => {
 		vi.mocked(ModelsServiceClient.readProviderConfig).mockResolvedValue(config())
 
 		const { result } = renderHook(() => useProviderConfig("deepseek"))
 
 		await waitFor(() => expect(result.current.config?.providerId).toBe("deepseek"))
-		expect(ModelsServiceClient.readProviderConfig).toHaveBeenCalledWith(StringRequest.create({ value: "deepseek" }))
+		expect(ModelsServiceClient.readProviderConfig).toHaveBeenCalledWith(
+			ReadProviderConfigRequest.create({ value: "deepseek" }),
+		)
 	})
 
 	it("write sends a provider config patch and stores returned config", async () => {

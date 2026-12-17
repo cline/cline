@@ -23,7 +23,7 @@ interface VercelModelPickerProps {
 
 const VercelModelPicker: React.FC<VercelModelPickerProps> = ({ isPopup, currentMode }) => {
 	const { handleModeFieldsChange } = useApiConfigurationHandlers()
-	const { write, reasoningEffort } = useProviderConfig("vercel-ai-gateway")
+	const { write, reasoningEffort } = useProviderConfig("vercel-ai-gateway", currentMode)
 	const { apiConfiguration, vercelAiGatewayModels, refreshVercelAiGatewayModels } = useExtensionState()
 	const modeFields = getModeSpecificFields(apiConfiguration, currentMode)
 	// Vercel AI Gateway uses its own model fields

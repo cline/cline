@@ -243,6 +243,7 @@ export function toRedactedProviderConfigResponse(
 		gcp: toRedactedGcpProviderConfigProto(config.gcp),
 		contextWindow: config.contextWindow,
 		reasoningEffort: config.reasoningEffort,
+		reasoningInherited: config.reasoningInherited,
 	})
 }
 

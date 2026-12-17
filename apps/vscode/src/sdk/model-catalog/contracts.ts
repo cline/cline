@@ -111,6 +111,8 @@ export interface EffectiveProviderConfig {
 	 * applies.
 	 */
 	readonly reasoningEffort?: "none" | "low" | "medium" | "high" | "xhigh"
+	/** True for a mode following the provider-wide default. */
+	readonly reasoningInherited?: boolean
 	/**
 	 * OAuth-style auth bundle (e.g. cline provider's WorkOS token).
 	 * Compatible with `apiKey`; some providers populate both.
@@ -374,7 +376,8 @@ export interface ProviderModelsEvent {
  * widen this reader type.
  */
 export interface ProviderConfigReader {
-	read(providerId: ProviderId): EffectiveProviderConfig
+	/** Mode reasoning overrides apply only when separate models is enabled. */
+	read(providerId: ProviderId, mode?: Mode): EffectiveProviderConfig
 	readSelection(providerId: ProviderId, mode: Mode): ResolvedModelSelection | undefined
 	subscribe(listener: ProviderConfigChangeListener): Disposable
 }
@@ -406,7 +409,8 @@ export interface ProviderConfigStore extends ProviderConfigReader {
 	 * commit a selection. Listeners receive a `"fields"` event, not a
 	 * `"selection"` event.
 	 */
-	write(providerId: ProviderId, patch: ProviderConfigPatch): EffectiveProviderConfig
+	/** Reasoning writes target the mode when split, otherwise the provider. Null clears. */
+	write(providerId: ProviderId, patch: ProviderConfigPatch, mode?: Mode): EffectiveProviderConfig
 
 	/**
 	 * Commit a model ID atomically with optional user-authored overrides.

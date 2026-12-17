@@ -25,7 +25,7 @@ interface MoonshotProviderProps {
  */
 export const MoonshotProvider = ({ showModelOptions, isPopup, currentMode }: MoonshotProviderProps) => {
 	const { apiConfiguration } = useExtensionState()
-	const { config, write, reasoningEffort } = useProviderConfig("moonshot")
+	const { config, write, reasoningEffort } = useProviderConfig("moonshot", currentMode)
 
 	// Get the normalized configuration
 	const { models, selectedModelId, selectedModelInfo, hideUsageCost } = useStaticProviderSelection(

@@ -1,9 +1,9 @@
-import { StringRequest } from "@shared/proto/cline/common"
 import {
 	type AwsProviderConfig,
 	CommitModelSelectionRequest,
 	type GcpProviderConfig,
 	type ProviderConfigResponse,
+	ReadProviderConfigRequest,
 	WriteProviderConfigPatch,
 	WriteProviderConfigRequest,
 } from "@shared/proto/cline/models"
@@ -12,9 +12,9 @@ import {
 	toProtobufModelOverrides as toProtobufProviderModelOverrides,
 } from "@shared/proto-conversions/models/modelOverrides"
 import { isOpenaiReasoningEffort } from "@shared/storage/types"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useContext, useEffect, useRef, useState } from "react"
 import { DEFAULT_REASONING_EFFORT_OPTION, type ReasoningEffortSelection } from "@/components/settings/utils/reasoningEffort"
-import type { ProviderId } from "@/context/ExtensionStateContext"
+import { ExtensionStateContext, type ProviderId } from "@/context/ExtensionStateContext"
 import { ModelsServiceClient } from "@/services/grpc-client"
 
 export type ProviderConfigWritePatch = Partial<Omit<WriteProviderConfigPatch, "headers" | "aws" | "gcp">> & {
@@ -57,11 +57,15 @@ function touchesReasoning(patch: ProviderConfigWritePatch): boolean {
 	return "reasoning" in patch || patch.clearReasoning === true
 }
 
-export function useProviderConfig(providerId: ProviderId) {
+export function useProviderConfig(providerId: ProviderId, mode?: "plan" | "act") {
+	const separateModels = useContext(ExtensionStateContext)?.planActSeparateModelsSetting
 	// Keyed by the id the response was requested for: the host echoes a
 	// normalized id (lowercased, aliases folded), so the response's own id
-	// cannot be compared with the hook's.
-	const [stored, setStored] = useState<{ providerId: ProviderId; config: ProviderConfigResponse } | undefined>(undefined)
+	// cannot be compared with the hook's. Mode and the split setting also
+	// identify the request, so switching either never displays a stale effort.
+	const [stored, setStored] = useState<
+		{ providerId: ProviderId; mode?: "plan" | "act"; separateModels?: boolean; config: ProviderConfigResponse } | undefined
+	>(undefined)
 	// Writes that change the saved reasoning setting, still waiting for the
 	// host. A selector showing the pre-write value meanwhile would treat a
 	// pick of that value as no change and never save it.
@@ -69,7 +73,10 @@ export function useProviderConfig(providerId: ProviderId) {
 	// A component that stays mounted across a provider switch keeps the
 	// previous provider's response until the new read lands. Expose nothing
 	// in between, so no field is edited against another provider's state.
-	const config = stored?.providerId === providerId ? stored.config : undefined
+	const config =
+		stored?.providerId === providerId && stored.mode === mode && stored.separateModels === separateModels
+			? stored.config
+			: undefined
 
 	// Reads and writes resolve asynchronously and can complete out of order
 	// (e.g. a slow initial read landing after a user-triggered write). Only
@@ -81,17 +88,19 @@ export function useProviderConfig(providerId: ProviderId) {
 			if (seq !== requestSeqRef.current) {
 				return
 			}
-			setStored({ providerId, config: response })
+			setStored({ providerId, mode, separateModels, config: response })
 		},
-		[providerId],
+		[providerId, mode, separateModels],
 	)
 
 	const read = useCallback(async () => {
 		const seq = ++requestSeqRef.current
-		const response = await ModelsServiceClient.readProviderConfig(StringRequest.create({ value: providerId }))
+		const response = await ModelsServiceClient.readProviderConfig(
+			ReadProviderConfigRequest.create({ value: providerId, mode }),
+		)
 		applyConfig(seq, response)
 		return response
-	}, [providerId, applyConfig])
+	}, [providerId, mode, applyConfig])
 
 	useEffect(() => {
 		void read()
@@ -108,6 +117,7 @@ export function useProviderConfig(providerId: ProviderId) {
 				const response = await ModelsServiceClient.writeProviderConfig(
 					WriteProviderConfigRequest.create({
 						providerId,
+						mode,
 						patch: toWriteProviderConfigPatch(patch),
 					}),
 				)
@@ -133,7 +143,7 @@ export function useProviderConfig(providerId: ProviderId) {
 				}
 			}
 		},
-		[providerId, applyConfig, read],
+		[providerId, mode, applyConfig, read],
 	)
 
 	const commitSelection = useCallback(
@@ -157,16 +167,18 @@ export function useProviderConfig(providerId: ProviderId) {
 	)
 
 	/**
-	 * The provider's saved reasoning effort as `ReasoningEffortSelector` shows
+	 * The selected mode's saved reasoning effort as `ReasoningEffortSelector` shows
 	 * it: `null` while it is unknown (the config is loading or a reasoning
 	 * write is pending), otherwise the saved level or Default for nothing saved.
 	 */
 	const reasoningEffort: ReasoningEffortSelection | null =
 		config === undefined || pendingReasoningWrites > 0
 			? null
-			: isOpenaiReasoningEffort(config.reasoningEffort)
-				? config.reasoningEffort
-				: DEFAULT_REASONING_EFFORT_OPTION
+			: config.reasoningInherited
+				? DEFAULT_REASONING_EFFORT_OPTION
+				: isOpenaiReasoningEffort(config.reasoningEffort)
+					? config.reasoningEffort
+					: DEFAULT_REASONING_EFFORT_OPTION
 
 	return { config, reasoningEffort, write, commitSelection }
 }

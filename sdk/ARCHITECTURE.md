@@ -1330,3 +1330,13 @@ fixes, retries, evidence publication and assembling the opt-in
 The cloud computer-use prompt requests this delegation when available and keeps
 manual verification as a fallback. Report persistence, UI grouping, image access
 and rendering continue through the existing host boundaries.
+
+## Provider reasoning overrides
+
+Provider reasoning defaults remain in `providers.json` provider settings. Hosts
+that support independent Plan and Act settings can opt into optional
+`modes.plan.reasoning` and `modes.act.reasoning` overrides, keyed by provider ID.
+`ProviderSettingsManager.getReasoningSettings` resolves a mode override or falls
+back to the provider setting. VS Code uses this resolver for its picker and
+session setup when separate models are enabled. CLI and desktop keep their
+existing provider-wide behavior.

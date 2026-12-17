@@ -63,6 +63,22 @@ function SavedEffortHarness({
 }
 
 describe("ReasoningEffortSelector with a provider-saved value", () => {
+	it("lets a mode return from None to the provider default", async () => {
+		mockExtensionState.state.planActSeparateModelsSetting = true
+		const user = userEvent.setup()
+		const onSave = vi.fn()
+		render(<SavedEffortHarness initial="none" onSave={onSave} />)
+		expect(screen.getByText(/Effort is saved for this mode/)).toBeInTheDocument()
+		await pick(user, "Default (provider setting)")
+		expect(onSave).toHaveBeenLastCalledWith("default")
+		expect(shownEffort()).toBe("Default (provider setting)")
+	})
+
+	it("explains shared effort when separate models is off", () => {
+		render(<ReasoningEffortSelector currentMode="act" value="high" />)
+		expect(screen.getByText(/Plan and Act share this effort/)).toBeInTheDocument()
+	})
+
 	it("saves None picked from Default, then clears back to Default", async () => {
 		const user = userEvent.setup()
 		const onSave = vi.fn()

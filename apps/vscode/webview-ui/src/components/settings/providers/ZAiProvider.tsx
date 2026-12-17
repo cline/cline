@@ -44,7 +44,7 @@ interface ZAiProviderProps {
  */
 export const ZAiProvider = ({ showModelOptions, isPopup, currentMode }: ZAiProviderProps) => {
 	const { apiConfiguration } = useExtensionState()
-	const { config, write, commitSelection, reasoningEffort } = useProviderConfig(PROVIDER_ID)
+	const { config, write, commitSelection, reasoningEffort } = useProviderConfig(PROVIDER_ID, currentMode)
 	const {
 		models,
 		defaultModelId,

@@ -15,6 +15,7 @@ import { getProviderModelIdKey } from "@shared/storage/provider-keys"
 import { isSecretKey, isSettingsKey, type SecretKey, type SettingsKey } from "@shared/storage/state-keys"
 import { StateManager } from "@/core/storage/StateManager"
 import { getProviderSettingsManager } from "../provider-migration"
+import { effectiveProviderReasoningEffort } from "../provider-reasoning"
 import type {
 	Disposable,
 	EffectiveProviderConfig,
@@ -948,8 +949,16 @@ export function createProviderConfigStore(): ProviderConfigStore {
 	}
 
 	return {
-		read(providerId: ProviderId): EffectiveProviderConfig {
-			return { ...buildEffectiveProviderConfig(providerId) }
+		read(providerId: ProviderId, mode?: Mode): EffectiveProviderConfig {
+			const config = buildEffectiveProviderConfig(providerId)
+			if (!mode || !StateManager.get().getGlobalSettingsKey("planActSeparateModelsSetting")) return config
+			const manager = getProviderSettingsManager()
+			const id = providerSettingsProviderId(providerId)
+			return {
+				...config,
+				reasoningEffort: effectiveProviderReasoningEffort(manager.getReasoningSettings(id, mode)),
+				reasoningInherited: !manager.hasReasoningOverride(id, mode),
+			}
 		},
 
 		readSelection(providerId: ProviderId, mode: Mode): ResolvedModelSelection | undefined {
@@ -961,11 +970,24 @@ export function createProviderConfigStore(): ProviderConfigStore {
 			return { dispose: () => listeners.delete(listener) }
 		},
 
-		write(providerId: ProviderId, patch: ProviderConfigPatch): EffectiveProviderConfig {
-			const sanitizedPatch = sanitizeApiKeyPatch(patch)
+		write(providerId: ProviderId, patch: ProviderConfigPatch, mode?: Mode): EffectiveProviderConfig {
+			let sanitizedPatch = sanitizeApiKeyPatch(patch)
+			if (
+				mode &&
+				StateManager.get().getGlobalSettingsKey("planActSeparateModelsSetting") &&
+				"reasoning" in sanitizedPatch
+			) {
+				getProviderSettingsManager().setReasoningOverride(
+					providerSettingsProviderId(providerId),
+					mode,
+					sanitizedPatch.reasoning ?? undefined,
+				)
+				const { reasoning: _reasoning, ...rest } = sanitizedPatch
+				sanitizedPatch = rest
+			}
 			writeStateFields(providerId, sanitizedPatch)
 			writeProviderSettingsFields(providerId, sanitizedPatch)
-			const config = this.read(providerId)
+			const config = this.read(providerId, mode)
 			emit({ kind: "fields", providerId, config })
 			return config
 		},

@@ -200,25 +200,26 @@ function providerSettingsProviderId(providerId: string): string {
 	return toSdkProviderId(providerId)
 }
 
-function resolveProviderReasoningConfig(providerId: string): SessionReasoningConfig {
+function resolveProviderReasoningConfig(providerId: string, mode: Mode): SessionReasoningConfig {
 	try {
 		const manager = getProviderSettingsManager(resolveDataDir())
 		const settings = manager.getProviderSettings(providerSettingsProviderId(providerId))
-		if (!settings) {
-			return {}
-		}
 
-		if (hasStaleDisabledReasoningFields(settings.reasoning)) {
+		if (settings && hasStaleDisabledReasoningFields(settings.reasoning)) {
 			const sanitizedSettings: ProviderSettings = {
 				...settings,
 				reasoning: { enabled: false },
 			}
 			manager.saveProviderSettings(sanitizedSettings, { setLastUsed: false })
 			Logger.warn(`[SessionFactory] Cleared stale disabled reasoning fields for provider=${providerId}`)
-			return normalizeProviderReasoningSettings(sanitizedSettings.reasoning)
 		}
 
-		return normalizeProviderReasoningSettings(settings.reasoning)
+		return normalizeProviderReasoningSettings(
+			manager.getReasoningSettings(
+				providerSettingsProviderId(providerId),
+				StateManager.get().getGlobalSettingsKey("planActSeparateModelsSetting") ? mode : undefined,
+			),
+		)
 	} catch (error) {
 		Logger.warn("[SessionFactory] Provider reasoning resolution failed:", error)
 		return {}
@@ -1029,8 +1030,8 @@ export async function buildSessionConfig(input: SessionConfigInput): Promise<Cor
 	const temperature = nonNegativeFiniteNumber(committedRuntimeModel?.overrides?.temperature)
 	const reasoningConfig =
 		providerId === "oca"
-			? (resolveOcaReasoningConfig(mode, apiConfig) ?? resolveProviderReasoningConfig(providerId))
-			: resolveProviderReasoningConfig(providerId)
+			? (resolveOcaReasoningConfig(mode, apiConfig) ?? resolveProviderReasoningConfig(providerId, mode))
+			: resolveProviderReasoningConfig(providerId, mode)
 
 	// Include rich workspace metadata so Cline API observability can extract
 	// git remotes and the latest commit hash from the system message.
