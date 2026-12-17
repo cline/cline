@@ -2947,14 +2947,33 @@ function parseToolArguments(
 }
 
 function mergeToolInputText(current: string, incoming: string): string {
-	if (!current) {
-		return incoming;
-	}
-	const trimmed = incoming.trimStart();
-	if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+	// Tool-call deltas are incremental fragments of one JSON payload, so
+	// they are appended in arrival order. A fragment may legitimately start
+	// with "{" or "[" (for example inside a JSON string value, or before a
+	// nested value), so a leading brace or bracket alone must never replace
+	// the text accumulated so far. The one exception is a corrected full
+	// snapshot: when the accumulated text is already a complete JSON payload
+	// and the incoming fragment is itself a complete JSON payload, the
+	// incoming snapshot replaces it. A complete structured input takes the
+	// separate `input` field and never flows through here, so there is no
+	// other snapshot path to preserve.
+	if (isCompleteJsonPayload(incoming) && isCompleteJsonPayload(current)) {
 		return incoming;
 	}
 	return current + incoming;
+}
+
+function isCompleteJsonPayload(value: string): boolean {
+	const trimmed = value.trim();
+	if (!(trimmed.startsWith("{") || trimmed.startsWith("["))) {
+		return false;
+	}
+	try {
+		JSON.parse(trimmed);
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 export function createAgentRuntime(config: AgentRuntimeConfig): AgentRuntime {
