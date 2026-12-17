@@ -223,6 +223,17 @@ describe("formatMessagesForAiSdk", () => {
 	it("splits mixed user text and tool results into valid messages", () => {
 		const messages = formatMessagesForAiSdk(undefined, [
 			{
+				role: "assistant",
+				content: [
+					{
+						type: "tool-call",
+						toolCallId: "call_2",
+						toolName: "read_file",
+						input: {},
+					},
+				],
+			},
+			{
 				role: "user",
 				content: [
 					{ type: "text", text: "Here is the tool output." },
@@ -237,6 +248,17 @@ describe("formatMessagesForAiSdk", () => {
 		]);
 
 		expect(messages).toEqual([
+			{
+				role: "assistant",
+				content: [
+					{
+						type: "tool-call",
+						toolCallId: "call_2",
+						toolName: "read_file",
+						input: {},
+					},
+				],
+			},
 			{
 				role: "user",
 				content: [{ type: "text", text: "Here is the tool output." }],
@@ -258,6 +280,17 @@ describe("formatMessagesForAiSdk", () => {
 	it("forwards image content blocks as AI SDK content file parts", () => {
 		const messages = formatMessagesForAiSdk(undefined, [
 			{
+				role: "assistant",
+				content: [
+					{
+						type: "tool-call",
+						toolCallId: "call_img",
+						toolName: "read_file",
+						input: {},
+					},
+				],
+			},
+			{
 				role: "user",
 				content: [
 					{
@@ -278,6 +311,17 @@ describe("formatMessagesForAiSdk", () => {
 		]);
 
 		expect(messages).toEqual([
+			{
+				role: "assistant",
+				content: [
+					{
+						type: "tool-call",
+						toolCallId: "call_img",
+						toolName: "read_file",
+						input: {},
+					},
+				],
+			},
 			{
 				role: "tool",
 				content: [
@@ -646,6 +690,17 @@ describe("formatMessagesForAiSdk", () => {
 	it("falls back to json for non-content arrays", () => {
 		const messages = formatMessagesForAiSdk(undefined, [
 			{
+				role: "assistant",
+				content: [
+					{
+						type: "tool-call",
+						toolCallId: "call_json",
+						toolName: "list_things",
+						input: {},
+					},
+				],
+			},
+			{
 				role: "user",
 				content: [
 					{
@@ -659,6 +714,17 @@ describe("formatMessagesForAiSdk", () => {
 		]);
 
 		expect(messages).toEqual([
+			{
+				role: "assistant",
+				content: [
+					{
+						type: "tool-call",
+						toolCallId: "call_json",
+						toolName: "list_things",
+						input: {},
+					},
+				],
+			},
 			{
 				role: "tool",
 				content: [
@@ -679,6 +745,17 @@ describe("formatMessagesForAiSdk", () => {
 	it("never emits content output for errors", () => {
 		const image = "QkFTRTY0REFUQQ==";
 		const messages = formatMessagesForAiSdk(undefined, [
+			{
+				role: "assistant",
+				content: [
+					{
+						type: "tool-call",
+						toolCallId: "call_err",
+						toolName: "read_file",
+						input: {},
+					},
+				],
+			},
 			{
 				role: "user",
 				content: [
@@ -701,6 +778,17 @@ describe("formatMessagesForAiSdk", () => {
 		]);
 
 		expect(messages).toEqual([
+			{
+				role: "assistant",
+				content: [
+					{
+						type: "tool-call",
+						toolCallId: "call_err",
+						toolName: "read_file",
+						input: {},
+					},
+				],
+			},
 			{
 				role: "tool",
 				content: [
@@ -1151,6 +1239,17 @@ describe("formatMessagesForAiSdk", () => {
 		const oversizedImage = imageData(4 * 1024 * 1024);
 		const messages = formatMessagesForAiSdk(undefined, [
 			{
+				role: "assistant",
+				content: [
+					{
+						type: "tool-call",
+						toolCallId: "call_img",
+						toolName: "read_files",
+						input: {},
+					},
+				],
+			},
+			{
 				role: "user",
 				content: [
 					{
@@ -1194,6 +1293,17 @@ describe("formatMessagesForAiSdk", () => {
 		const hiddenPayload = imageData(1024);
 		const messages = formatMessagesForAiSdk(undefined, [
 			{
+				role: "assistant",
+				content: [
+					{
+						type: "tool-call",
+						toolCallId: "call_img",
+						toolName: "custom_tool",
+						input: {},
+					},
+				],
+			},
+			{
 				role: "user",
 				content: [
 					{
@@ -1222,6 +1332,17 @@ describe("formatMessagesForAiSdk", () => {
 		const hiddenPayload = imageData(1024);
 		const messages = formatMessagesForAiSdk(undefined, [
 			{
+				role: "assistant",
+				content: [
+					{
+						type: "tool-call",
+						toolCallId: "call_img",
+						toolName: "custom_tool",
+						input: {},
+					},
+				],
+			},
+			{
 				role: "user",
 				content: [
 					{
@@ -1242,6 +1363,17 @@ describe("formatMessagesForAiSdk", () => {
 		]);
 
 		expect(messages).toEqual([
+			{
+				role: "assistant",
+				content: [
+					{
+						type: "tool-call",
+						toolCallId: "call_img",
+						toolName: "custom_tool",
+						input: {},
+					},
+				],
+			},
 			{
 				role: "tool",
 				content: [
@@ -1431,6 +1563,17 @@ describe("formatMessagesForAiSdk - surrogate sanitization", () => {
 		const lone = "\uD83D";
 		const messages = formatMessagesForAiSdk(undefined, [
 			{
+				role: "assistant",
+				content: [
+					{
+						type: "tool-call",
+						toolCallId: "call_1",
+						toolName: "test",
+						input: {},
+					},
+				],
+			},
+			{
 				role: "user",
 				content: [
 					{
@@ -1443,7 +1586,7 @@ describe("formatMessagesForAiSdk - surrogate sanitization", () => {
 			},
 		]);
 
-		const content = messages[0]?.content as Array<{
+		const content = messages[1]?.content as Array<{
 			type: string;
 			output: { type: string; value: string };
 		}>;
@@ -1453,6 +1596,17 @@ describe("formatMessagesForAiSdk - surrogate sanitization", () => {
 	it("sanitizes tool result text content blocks", () => {
 		const lone = "\uD83D";
 		const messages = formatMessagesForAiSdk(undefined, [
+			{
+				role: "assistant",
+				content: [
+					{
+						type: "tool-call",
+						toolCallId: "call_1",
+						toolName: "test",
+						input: {},
+					},
+				],
+			},
 			{
 				role: "user",
 				content: [
@@ -1466,7 +1620,7 @@ describe("formatMessagesForAiSdk - surrogate sanitization", () => {
 			},
 		]);
 
-		const content = messages[0]?.content as Array<{
+		const content = messages[1]?.content as Array<{
 			type: string;
 			output: { type: string; value: Array<{ type: string; text: string }> };
 		}>;
@@ -1476,6 +1630,17 @@ describe("formatMessagesForAiSdk - surrogate sanitization", () => {
 	it("sanitizes deeply nested strings in json tool output", () => {
 		const lone = "\uD83D";
 		const messages = formatMessagesForAiSdk(undefined, [
+			{
+				role: "assistant",
+				content: [
+					{
+						type: "tool-call",
+						toolCallId: "call_1",
+						toolName: "test",
+						input: {},
+					},
+				],
+			},
 			{
 				role: "user",
 				content: [
@@ -1489,7 +1654,7 @@ describe("formatMessagesForAiSdk - surrogate sanitization", () => {
 			},
 		]);
 
-		const content = messages[0]?.content as Array<{
+		const content = messages[1]?.content as Array<{
 			type: string;
 			output: { type: string; value: { nested: string } };
 		}>;
@@ -1607,6 +1772,17 @@ describe("formatMessagesForAiSdk - models without image support", () => {
 			undefined,
 			[
 				{
+					role: "assistant",
+					content: [
+						{
+							type: "tool-call",
+							toolCallId: "call_img",
+							toolName: "read_file",
+							input: {},
+						},
+					],
+				},
+				{
 					role: "user",
 					content: [
 						{
@@ -1625,6 +1801,17 @@ describe("formatMessagesForAiSdk - models without image support", () => {
 		);
 
 		expect(messages).toEqual([
+			{
+				role: "assistant",
+				content: [
+					{
+						type: "tool-call",
+						toolCallId: "call_img",
+						toolName: "read_file",
+						input: {},
+					},
+				],
+			},
 			{
 				role: "tool",
 				content: [
@@ -1652,6 +1839,17 @@ describe("formatMessagesForAiSdk - models without image support", () => {
 			undefined,
 			[
 				{
+					role: "assistant",
+					content: [
+						{
+							type: "tool-call",
+							toolCallId: "call_img",
+							toolName: "read_files",
+							input: {},
+						},
+					],
+				},
+				{
 					role: "user",
 					content: [
 						{
@@ -1676,6 +1874,17 @@ describe("formatMessagesForAiSdk - models without image support", () => {
 		);
 
 		expect(messages).toEqual([
+			{
+				role: "assistant",
+				content: [
+					{
+						type: "tool-call",
+						toolCallId: "call_img",
+						toolName: "read_files",
+						input: {},
+					},
+				],
+			},
 			{
 				role: "tool",
 				content: [
@@ -1721,5 +1930,211 @@ describe("formatMessagesForAiSdk - models without image support", () => {
 			type: "error-json",
 			value: ["boom", IMAGE_UNSUPPORTED_PLACEHOLDER],
 		});
+	});
+});
+
+describe("formatMessagesForAiSdk - tool-call/result pairing", () => {
+	const toolCall = (toolCallId: string, toolName = "read_file") => ({
+		role: "assistant" as const,
+		content: [{ type: "tool-call" as const, toolCallId, toolName, input: {} }],
+	});
+
+	const toolResult = (
+		toolCallId: string,
+		output: unknown,
+		toolName = "read_file",
+	) => ({
+		role: "user" as const,
+		content: [{ type: "tool-result" as const, toolCallId, toolName, output }],
+	});
+
+	const toolResultIds = (messages: ReturnType<typeof formatMessagesForAiSdk>) =>
+		messages.flatMap((message) =>
+			message.role === "tool" && Array.isArray(message.content)
+				? message.content.map((part) => part.toolCallId as string)
+				: [],
+		);
+
+	it("emits one result when a message repeats the same call_id", () => {
+		const messages = formatMessagesForAiSdk(undefined, [
+			toolCall("call_1"),
+			{
+				role: "user",
+				content: [
+					{
+						type: "tool-result",
+						toolCallId: "call_1",
+						toolName: "read_file",
+						output: "first",
+					},
+					{
+						type: "tool-result",
+						toolCallId: "call_1",
+						toolName: "read_file",
+						output: "second",
+					},
+				],
+			},
+		]);
+
+		expect(toolResultIds(messages)).toEqual(["call_1"]);
+		expect(messages.at(-1)?.content).toEqual([
+			{
+				type: "tool-result",
+				toolCallId: "call_1",
+				toolName: "read_file",
+				output: { type: "text", value: "first" },
+			},
+		]);
+	});
+
+	it("emits one result when consecutive messages repeat the same call_id", () => {
+		const messages = formatMessagesForAiSdk(undefined, [
+			toolCall("call_1"),
+			toolResult("call_1", "first"),
+			toolResult("call_1", "second"),
+		]);
+
+		expect(toolResultIds(messages)).toEqual(["call_1"]);
+		expect(messages.at(-1)?.content).toEqual([
+			{
+				type: "tool-result",
+				toolCallId: "call_1",
+				toolName: "read_file",
+				output: { type: "text", value: "first" },
+			},
+		]);
+	});
+
+	it("keeps every distinct parallel call_id in the same turn", () => {
+		const messages = formatMessagesForAiSdk(undefined, [
+			{
+				role: "assistant",
+				content: [
+					{
+						type: "tool-call",
+						toolCallId: "call_a",
+						toolName: "read_file",
+						input: {},
+					},
+					{
+						type: "tool-call",
+						toolCallId: "call_b",
+						toolName: "list_files",
+						input: {},
+					},
+					{
+						type: "tool-call",
+						toolCallId: "call_c",
+						toolName: "grep",
+						input: {},
+					},
+				],
+			},
+			{
+				role: "user",
+				content: [
+					{
+						type: "tool-result",
+						toolCallId: "call_a",
+						toolName: "read_file",
+						output: "a",
+					},
+					{
+						type: "tool-result",
+						toolCallId: "call_b",
+						toolName: "list_files",
+						output: "b",
+					},
+					{
+						type: "tool-result",
+						toolCallId: "call_c",
+						toolName: "grep",
+						output: "c",
+					},
+					{
+						type: "tool-result",
+						toolCallId: "call_a",
+						toolName: "read_file",
+						output: "a-again",
+					},
+				],
+			},
+		]);
+
+		expect(toolResultIds(messages)).toEqual(["call_a", "call_b", "call_c"]);
+	});
+
+	it("drops a result whose call_id has no matching call", () => {
+		const messages = formatMessagesForAiSdk(undefined, [
+			toolCall("call_1"),
+			toolResult("call_1", "kept"),
+			toolResult("call_missing", "orphan"),
+		]);
+
+		expect(toolResultIds(messages)).toEqual(["call_1"]);
+		expect(JSON.stringify(messages)).not.toContain("orphan");
+	});
+
+	it("omits the tool message when every result in it is dropped", () => {
+		const messages = formatMessagesForAiSdk(undefined, [
+			toolCall("call_1"),
+			toolResult("call_1", "kept"),
+			toolResult("call_missing", "orphan"),
+		]);
+
+		expect(messages.filter((message) => message.role === "tool")).toHaveLength(
+			1,
+		);
+	});
+
+	it("still splits images out of a deduplicated result", () => {
+		const messages = formatMessagesForAiSdk(undefined, [
+			toolCall("call_img"),
+			{
+				role: "user",
+				content: [
+					{
+						type: "tool-result",
+						toolCallId: "call_img",
+						toolName: "read_file",
+						output: [
+							{ type: "text", text: "Successfully read image" },
+							{
+								type: "image",
+								data: "QkFTRTY0REFUQQ==",
+								mediaType: "image/jpeg",
+							},
+						],
+					},
+					{
+						type: "tool-result",
+						toolCallId: "call_img",
+						toolName: "read_file",
+						output: "stale duplicate",
+					},
+				],
+			},
+		]);
+
+		expect(toolResultIds(messages)).toEqual(["call_img"]);
+		expect(messages.at(-1)?.content).toEqual([
+			{
+				type: "tool-result",
+				toolCallId: "call_img",
+				toolName: "read_file",
+				output: {
+					type: "content",
+					value: [
+						{ type: "text", text: "Successfully read image" },
+						{
+							type: "file",
+							data: { type: "data", data: "QkFTRTY0REFUQQ==" },
+							mediaType: "image/jpeg",
+						},
+					],
+				},
+			},
+		]);
 	});
 });
