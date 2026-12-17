@@ -349,7 +349,7 @@
 		}
 
 		code:not(pre > code) {
-			@apply font-mono text-preformat bg-code-block-background border border-text-separator rounded-xs py-0.5 whitespace-pre-line break-words text-editor-size;
+			@apply font-mono text-preformat bg-code-block-background border border-text-separator rounded-xs py-0.5 whitespace-pre-line break-words text-[1em];
 		}
 
 		/* Inline cursor container - adds blinking cursor after last child */
