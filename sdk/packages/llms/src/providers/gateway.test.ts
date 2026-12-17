@@ -6843,9 +6843,8 @@ describe("sdk-gateway", () => {
 
 	it("forwards a per-provider fetch through to the provider config", async () => {
 		const customFetch = vi.fn() as unknown as typeof fetch;
-		const createProvider = vi.fn((config: { fetch?: typeof fetch }) => ({
+		const createProvider = vi.fn((_config: { fetch?: typeof fetch }) => ({
 			async *stream() {
-				expect(config.fetch).toBe(customFetch);
 				yield { type: "text-delta", text: "ok" } satisfies AgentModelEvent;
 				yield { type: "finish", reason: "stop" } satisfies AgentModelEvent;
 			},
@@ -6878,13 +6877,23 @@ describe("sdk-gateway", () => {
 		);
 
 		expect(createProvider).toHaveBeenCalledOnce();
+		// The vendor receives the registry's `ensureFetch` wrapper, which
+		// delegates to the configured fetch with Bun's runtime timeout
+		// disabled (cline/cline#16050).
+		const config = createProvider.mock.calls[0]?.[0] as {
+			fetch?: typeof fetch;
+		};
+		await config.fetch?.("https://example.test/chat", { method: "POST" });
+		expect(customFetch).toHaveBeenCalledOnce();
+		const init = customFetch.mock.calls[0]?.[1] as RequestInit;
+		expect(init.timeout).toBe(false);
+		expect(init.method).toBe("POST");
 	});
 
 	it("falls back to the top-level gateway fetch when no provider fetch is set", async () => {
 		const fallbackFetch = vi.fn() as unknown as typeof fetch;
-		const createProvider = vi.fn((config: { fetch?: typeof fetch }) => ({
+		const createProvider = vi.fn((_config: { fetch?: typeof fetch }) => ({
 			async *stream() {
-				expect(config.fetch).toBe(fallbackFetch);
 				yield { type: "text-delta", text: "ok" } satisfies AgentModelEvent;
 				yield { type: "finish", reason: "stop" } satisfies AgentModelEvent;
 			},
@@ -6921,6 +6930,17 @@ describe("sdk-gateway", () => {
 		);
 
 		expect(createProvider).toHaveBeenCalledOnce();
+		// The vendor receives the registry's `ensureFetch` wrapper over the
+		// top-level gateway fetch, delegating with Bun's runtime timeout
+		// disabled (cline/cline#16050).
+		const config = createProvider.mock.calls[0]?.[0] as {
+			fetch?: typeof fetch;
+		};
+		await config.fetch?.("https://example.test/chat", { method: "POST" });
+		expect(fallbackFetch).toHaveBeenCalledOnce();
+		const init = fallbackFetch.mock.calls[0]?.[1] as RequestInit;
+		expect(init.timeout).toBe(false);
+		expect(init.method).toBe("POST");
 	});
 
 	it("adds OpenRouter session_id to JSON wire requests from request metadata", async () => {
@@ -7268,6 +7288,13 @@ describe("sdk-gateway", () => {
 		const config = openaiCompatibleFactorySpy.mock.calls[0]?.[0] as {
 			fetch?: typeof fetch;
 		};
-		expect(config.fetch).toBe(customFetch);
+		// The vendor wraps the configured fetch with `ensureFetch`, which adds
+		// Bun's `timeout: false` opt-out before delegating (cline/cline#16050).
+		await config.fetch?.("https://openrouter.ai/api/v1/chat/completions", {
+			method: "POST",
+		});
+		expect(customFetch).toHaveBeenCalledOnce();
+		const init = customFetch.mock.calls[0]?.[1] as RequestInit;
+		expect(init.timeout).toBe(false);
 	});
 });

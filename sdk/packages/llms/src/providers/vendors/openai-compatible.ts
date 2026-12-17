@@ -8,7 +8,12 @@ import type {
 import { modelProducesImages } from "@cline/shared";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { wrapLanguageModel } from "ai";
-import { ensureFetch, resolveApiKey } from "../http";
+import {
+	ensureFetch,
+	readConfiguredTimeoutMs,
+	resolveApiKey,
+	withResponseStartTimeout,
+} from "../http";
 import { splitToolImagesMiddleware } from "../middleware/split-tool-images";
 import { isOpenAIReasoningEraModelId } from "../model-facts";
 import type { ProviderFactoryResult } from "./types";
@@ -232,11 +237,21 @@ export async function createOpenAICompatibleProviderModule(
 	// authoritative error and is surfaced to the user as-is. This keeps
 	// `llms` unopinionated about which providers do or don't need a key.
 	const apiKey = await resolveApiKey(config);
-	const fetch = createAzureApiVersionFetch(config);
+	// `ensureFetch` opts every request out of Bun's runtime default fetch
+	// timeout (see cline/cline#16050); a configured `timeoutMs` (the legacy
+	// `requestTimeoutMs` setting) additionally bounds how long a request may
+	// stay accepted-but-silent before the response starts. With no timeout
+	// configured nothing is armed, so slow local prompt processing and long
+	// generations are never killed; with one configured the bound applies
+	// only until headers arrive, never to the stream itself.
+	const fetch = withResponseStartTimeout(
+		ensureFetch(createAzureApiVersionFetch(config)),
+		readConfiguredTimeoutMs(config),
+	);
 	const onResponseError = readResponseErrorHandler(config);
 	const providerFetch = onResponseError
 		? createResponseErrorFetch({
-				fetch: ensureFetch(fetch),
+				fetch,
 				onResponseError,
 			})
 		: fetch;
@@ -254,7 +269,7 @@ export async function createOpenAICompatibleProviderModule(
 		modelProducesImages(context.model);
 	const openRouterFetch =
 		context.provider.metadata?.responseEnvelope === "success-data"
-			? createSuccessDataResponseFetch(ensureFetch(providerFetch))
+			? createSuccessDataResponseFetch(providerFetch)
 			: providerFetch;
 	const openRouterImageProvider = useOpenRouterImageTransport
 		? createOpenRouter({
