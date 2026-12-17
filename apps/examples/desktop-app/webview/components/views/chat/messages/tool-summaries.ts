@@ -172,6 +172,28 @@ export type PublishedFile = z.infer<typeof PublicationSchema>["files"][number];
 
 export type ReportedArtifacts = ReadonlyMap<string, ReadonlySet<string>>;
 
+const markerFlags = { publication: 1, verification: 2 } as const;
+const toolMarkers = new WeakMap<ChatMessage, { content: string; flags: number }>();
+
+function hasToolMarker(message: ChatMessage, marker: keyof typeof markerFlags) {
+	const { content } = message;
+	if (content.length < 4096) {
+		return content.includes(marker === "publication" ? "publish_artifacts" : "ux_verification");
+	}
+	// Stream flushes revisit settled rows; avoid rescanning large unchanged tool output.
+	let entry = toolMarkers.get(message);
+	if (entry?.content !== content) {
+		entry = {
+			content,
+			flags:
+				(content.includes("publish_artifacts") ? markerFlags.publication : 0) |
+				(content.includes("ux_verification") ? markerFlags.verification : 0),
+		};
+		toolMarkers.set(message, entry);
+	}
+	return (entry.flags & markerFlags[marker]) !== 0;
+}
+
 export function getReportedArtifacts(
 	messages: ChatMessage[],
 ): ReportedArtifacts {
@@ -180,7 +202,7 @@ export function getReportedArtifacts(
 		if (
 			!message.sessionId ||
 			message.role !== "tool" ||
-			!message.content.includes("ux_verification")
+			!hasToolMarker(message, "verification")
 		)
 			continue;
 		const { payload, inProgress } = parseToolMessage(message);
@@ -209,7 +231,7 @@ export function getPublishedArtifacts(message: ChatMessage) {
 	if (
 		message.role !== "tool" ||
 		!message.sessionId ||
-		!message.content.includes("publish_artifacts")
+		!hasToolMarker(message, "publication")
 	)
 		return undefined;
 	const { payload, toolName, inProgress } = parseToolMessage(message);
@@ -220,7 +242,7 @@ export function getPublishedArtifacts(message: ChatMessage) {
 
 /** Recognize the semantic result, independently of the tool or agent producing it. */
 export function isUxVerificationMessage(message: ChatMessage): boolean {
-	if (message.role !== "tool" || !message.content.includes("ux_verification"))
+	if (message.role !== "tool" || !hasToolMarker(message, "verification"))
 		return false;
 	const output = normalizeDisplayValue(
 		parseToolPayload(message.content)?.result,

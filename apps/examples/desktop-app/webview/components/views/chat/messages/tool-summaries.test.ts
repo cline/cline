@@ -5,8 +5,25 @@ import {
 	buildToolPresentation,
 	extractSubmitSummaryText,
 	formatToolValue,
+	getPublishedArtifacts,
+	isUxVerificationMessage,
 	parseToolPayload,
 } from "./tool-summaries";
+
+it("rechecks cached markers when a large tool result changes", () => {
+	const padding = "x".repeat(5000);
+	const message = makeToolMessage({ result: padding });
+	expect(isUxVerificationMessage(message)).toBe(false);
+	expect(getPublishedArtifacts(message)).toBeUndefined();
+	message.content = JSON.stringify({ result: { kind: "ux_verification", padding } });
+	expect(isUxVerificationMessage(message)).toBe(true);
+	message.content = JSON.stringify({
+		toolName: "publish_artifacts",
+		result: { files: [{ path: "out.txt", artifactId: "file-1" }], padding },
+	});
+	expect(isUxVerificationMessage(message)).toBe(false);
+	expect(getPublishedArtifacts(message)).toEqual([{ path: "out.txt", artifactId: "file-1" }]);
+});
 
 // Label/parser/team behavior lives in the shared module and is covered by
 // sdk/packages/ui/tests/tool-summary.test.ts; these tests cover the app-local
