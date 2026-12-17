@@ -1288,6 +1288,15 @@ export async function runCli(): Promise<void> {
 				await runAgent(pipedEffectivePrompt, config, userInstructionService);
 				return;
 			}
+			// The guard above let an open socket through; if it held nothing, give
+			// the same error instead of falling into the interactive preflight.
+			if (args.outputMode === "json" && !args.prompt) {
+				writeErr(
+					"JSON output mode requires a prompt argument or piped stdin (interactive mode is unsupported)",
+				);
+				process.exitCode = 1;
+				return;
+			}
 		}
 
 		// Interactive mode: zen is incompatible because there is no terminal UI
