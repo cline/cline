@@ -43,6 +43,10 @@ import {
 	isClineOrgIndividualInferenceSubscriptionMessage,
 } from "./errors";
 import { BUILT_IN_PROVIDER, normalizeProviderId } from "./ids";
+import {
+	buildImpactRelayModels,
+	IMPACT_RELAY_DEFAULT_MODEL_ID,
+} from "./impact-relay-models";
 import { toGatewayModelCapabilities } from "./model-capabilities";
 import {
 	BUILTIN_MODEL_OPERATION_CAPABILITIES,
@@ -958,6 +962,19 @@ const OPENAI_COMPATIBLE_SPEC_OVERRIDES: BuiltinSpecOverride[] = [
 		defaultModelId: "hicap-pro",
 		apiKeyEnv: ["HICAP_API_KEY"],
 		defaults: { baseUrl: "https://api.hicap.ai/v1" },
+	},
+	{
+		id: "impact-relay",
+		name: "Impact Relay",
+		description:
+			"Pay-per-token API gateway for GPT, Claude, Gemini, Grok and more",
+		family: "openai-compatible",
+		defaultModelId: IMPACT_RELAY_DEFAULT_MODEL_ID,
+		modelsFactory: buildImpactRelayModels,
+		apiKeyEnv: ["IMPACT_API_KEY"],
+		modelsSourceUrl: "https://impact-relay.com/models",
+		docsUrl: "https://impact-relay.com/docs/quickstart",
+		defaults: { baseUrl: "https://api.impact-relay.com/v1" },
 	},
 	{
 		id: "nousResearch",

@@ -48,6 +48,7 @@ export enum BUILT_IN_PROVIDER {
 	AIAND = "aiand",
 	AIHUBMIX = "aihubmix",
 	HICAP = "hicap",
+	IMPACT_RELAY = "impact-relay",
 	NOUS_RESEARCH = "nousResearch",
 	HUAWEI_CLOUD_MAAS = "huawei-cloud-maas",
 	WANDB = "wandb",

@@ -456,6 +456,29 @@ describe("built-in provider metadata", () => {
 		expect(defaultModel?.pricing).toBeDefined();
 	});
 
+	it("registers Impact Relay as an OpenAI-compatible provider with its static catalog", async () => {
+		const provider = await getProvider("impact-relay");
+		const models = await getModelsForProvider("impact-relay");
+		const modelIds = Object.keys(models);
+
+		expect(provider?.baseUrl).toBe("https://api.impact-relay.com/v1");
+		expect(provider?.env).toEqual(["IMPACT_API_KEY"]);
+		expect(provider?.defaultModelId).toBe("gpt-6.2-sol");
+		// The default comes from the catalog, not the 128k stub fallback.
+		expect(models["gpt-6.2-sol"]?.contextWindow).toBe(872_000);
+		expect(models["gpt-6.2-sol"]?.pricing).toBeDefined();
+		expect(modelIds.slice(0, 5)).toEqual([
+			"gpt-6.2-sol",
+			"claude-fable-5-2",
+			"gemini-4-carbon",
+			"claude-opus-5-5",
+			"claude-sonnet-5-5",
+		]);
+		expect(modelIds.filter((id) => /abliterated|uncensored/.test(id))).toEqual(
+			[],
+		);
+	});
+
 	it("derives ChatGPT subscription models from the generated OpenAI catalog", async () => {
 		const chatGptModels = await getModelsForProvider("openai-codex");
 		const openAiModels = await getModelsForProvider("openai-native");
