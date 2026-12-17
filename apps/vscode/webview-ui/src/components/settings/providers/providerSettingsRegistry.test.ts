@@ -58,6 +58,7 @@ describe("providerSettingsRegistry", () => {
 	it("allows migrated simple SDK providers to use the generic fallback", () => {
 		const migratedProviders = [
 			["aiand", "ai&", "https://console.aiand.com/"],
+			["outrcore", "OutrCore", "https://outrcore.com/cloud"],
 			["baseten", "Baseten", "https://app.baseten.co/settings/api_keys"],
 			["cerebras", "Cerebras", "https://cloud.cerebras.ai/"],
 			["chutes", "Chutes", "https://chutes.ai/app/api"],
@@ -215,6 +216,12 @@ describe("providerSettingsRegistry", () => {
 			providerId: "aiand",
 			providerName: "ai&",
 			signupUrl: "https://console.aiand.com/",
+		})
+		expect(getFallbackGenericProviderSettings("outrcore")).toEqual({
+			allowsCustomIds: false,
+			providerId: "outrcore",
+			providerName: "OutrCore",
+			signupUrl: "https://outrcore.com/cloud",
 		})
 		expect(getFallbackGenericProviderSettings("openai")).toBeUndefined()
 	})

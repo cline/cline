@@ -210,6 +210,7 @@ export const GENERATED_PROVIDER_IDS = [
 	"opper",
 	"orcarouter",
 	"outerlabs",
+	"outrcore",
 	"ovhcloud",
 	"paraloncloud",
 	"pareto",
