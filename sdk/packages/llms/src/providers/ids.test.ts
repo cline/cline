@@ -36,6 +36,27 @@ describe("provider-ids", () => {
 		}
 	});
 
+	it("registers NeuroRouters as a built-in OpenAI-compatible provider", async () => {
+		expect(BUILT_IN_PROVIDER_IDS).toContain("neurorouters");
+		await expect(getProvider("neurorouters")).resolves.toMatchObject({
+			id: "neurorouters",
+			name: "NeuroRouters",
+			baseUrl: "https://neurorouters.com/api/v1",
+			defaultModelId: "google/gemini-2.5-flash-lite",
+			client: "openai-compatible",
+		});
+
+		const models = await getModelsForProvider("neurorouters");
+		expect(Object.keys(models)).toContain("google/gemini-2.5-flash-lite");
+
+		const registration = BUILTIN_PROVIDER_REGISTRATIONS.find(
+			(item) => item.manifest.id === "neurorouters",
+		);
+		await expect(registration?.loadProvider?.()).resolves.toMatchObject({
+			createProvider: createOpenAICompatibleProvider,
+		});
+	});
+
 	it("registers v0 as a built-in provider", async () => {
 		await expect(getProvider("v0")).resolves.toMatchObject({
 			id: "v0",

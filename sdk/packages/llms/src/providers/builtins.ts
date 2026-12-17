@@ -960,6 +960,17 @@ const OPENAI_COMPATIBLE_SPEC_OVERRIDES: BuiltinSpecOverride[] = [
 		defaults: { baseUrl: "https://api.hicap.ai/v1" },
 	},
 	{
+		id: "neurorouters",
+		name: "NeuroRouters",
+		description:
+			"Unified OpenAI-compatible AI router with team spending guardrails, model allowlists, European endpoint transparency, and dedicated Zero Data Retention compute.",
+		family: "openai-compatible",
+		capabilities: ["tools", "reasoning"],
+		defaultModelId: "google/gemini-2.5-flash-lite",
+		apiKeyEnv: ["NEUROROUTERS_API_KEY"],
+		defaults: { baseUrl: "https://neurorouters.com/api/v1" },
+	},
+	{
 		id: "nousResearch",
 		name: "Nous Research",
 		description: "Open-source AI research lab",
