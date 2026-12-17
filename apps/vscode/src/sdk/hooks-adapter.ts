@@ -102,6 +102,7 @@ function buildHookStatusMessage(opts: {
 	hookName: string
 	status: "running" | "completed" | "failed" | "cancelled"
 	toolName?: string
+	reason?: string
 	ts?: number
 }): ClineMessage {
 	return {
@@ -112,6 +113,7 @@ function buildHookStatusMessage(opts: {
 			hookName: opts.hookName,
 			...(opts.toolName && { toolName: opts.toolName }),
 			status: opts.status,
+			...(opts.reason && { reason: opts.reason }),
 		}),
 		partial: false,
 	}
@@ -173,15 +175,17 @@ export function buildAgentHooks(
 					},
 				})
 
+				const mapped = mapStopOrContextResult(result)
 				emitHookMessage?.(
 					buildHookStatusMessage({
 						hookName: "PreToolUse",
 						toolName,
 						status: result.cancel ? "cancelled" : "completed",
+						reason: mapped?.stop ? mapped.reason : undefined,
 						ts: runningTs,
 					}),
 				)
-				return mapStopOrContextResult(result)
+				return mapped
 			} catch (error) {
 				emitHookMessage?.(
 					buildHookStatusMessage({
@@ -228,15 +232,17 @@ export function buildAgentHooks(
 					},
 				})
 
+				const mapped = mapStopOrContextResult(result)
 				emitHookMessage?.(
 					buildHookStatusMessage({
 						hookName: "PostToolUse",
 						toolName,
 						status: result.cancel ? "cancelled" : "completed",
+						reason: mapped?.stop ? mapped.reason : undefined,
 						ts: runningTs,
 					}),
 				)
-				return mapStopOrContextResult(result)
+				return mapped
 			} catch (error) {
 				emitHookMessage?.(
 					buildHookStatusMessage({
@@ -351,14 +357,16 @@ async function runTaskStart(
 			},
 		})
 
+		const mapped = mapStopOrContextResult(result)
 		emitHookMessage?.(
 			buildHookStatusMessage({
 				hookName: "TaskStart",
 				status: result.cancel ? "cancelled" : "completed",
+				reason: mapped?.stop ? mapped.reason : undefined,
 				ts: runningTs,
 			}),
 		)
-		return mapStopOrContextResult(result)
+		return mapped
 	} catch (error) {
 		emitHookMessage?.(buildHookStatusMessage({ hookName: "TaskStart", status: "failed", ts: runningTs }))
 		Logger.error("[HooksAdapter] beforeRun (TaskStart) hook failed:", error)
@@ -397,14 +405,16 @@ async function runUserPromptSubmit(
 			},
 		})
 
+		const mapped = mapStopOrContextResult(result)
 		emitHookMessage?.(
 			buildHookStatusMessage({
 				hookName: "UserPromptSubmit",
 				status: result.cancel ? "cancelled" : "completed",
+				reason: mapped?.stop ? mapped.reason : undefined,
 				ts: runningTs,
 			}),
 		)
-		return mapStopOrContextResult(result)
+		return mapped
 	} catch (error) {
 		emitHookMessage?.(buildHookStatusMessage({ hookName: "UserPromptSubmit", status: "failed", ts: runningTs }))
 		Logger.error("[HooksAdapter] beforeRun (UserPromptSubmit) hook failed:", error)
