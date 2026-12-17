@@ -223,6 +223,7 @@ export function useLocalCommandActions(input: {
 			return runLocalSlashCommandAction({
 				name: resolved.name,
 				isRunning: session.isRunning,
+				canUseSessionCommands: canForkSession,
 				invocation,
 				openAccount,
 				openConfig,

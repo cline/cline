@@ -11,6 +11,7 @@ export interface LocalSlashCommandActionInput {
 	openSkills: (invocation?: LocalSlashCommandInvocation) => void;
 	openThemePicker: () => void;
 	invocation?: LocalSlashCommandInvocation;
+	canUseSessionCommands: boolean;
 	runCompact: () => void;
 	runFork: () => void;
 	runUndo: () => Promise<void>;
@@ -52,6 +53,9 @@ export function runLocalSlashCommandAction(
 		return true;
 	}
 	if (normalized === "compact") {
+		if (!input.canUseSessionCommands) {
+			return true;
+		}
 		// Autocomplete can invoke local commands while a turn is running. Keep
 		// /compact handled, but do not let it take ownership of the active turn's
 		// shared running state.
@@ -61,6 +65,9 @@ export function runLocalSlashCommandAction(
 		return true;
 	}
 	if (normalized === "fork") {
+		if (!input.canUseSessionCommands) {
+			return true;
+		}
 		input.runFork();
 		return true;
 	}

@@ -10,6 +10,7 @@ function makeActions(
 ): Omit<LocalSlashCommandActionInput, "name"> {
 	return {
 		isRunning: false,
+		canUseSessionCommands: true,
 		openAccount: vi.fn(),
 		openConfig: vi.fn(),
 		openMcpManager: vi.fn(async () => false),
@@ -71,6 +72,38 @@ describe("runLocalSlashCommandAction", () => {
 
 		expect(handled).toBe(true);
 		expect(runCompact).not.toHaveBeenCalled();
+	});
+
+	it("does not compact an empty session", () => {
+		const runCompact = vi.fn();
+		const actions = makeActions({
+			canUseSessionCommands: false,
+			runCompact,
+		});
+
+		const handled = runLocalSlashCommandAction({
+			name: "compact",
+			...actions,
+		});
+
+		expect(handled).toBe(true);
+		expect(runCompact).not.toHaveBeenCalled();
+	});
+
+	it("does not fork an empty session", () => {
+		const runFork = vi.fn();
+		const actions = makeActions({
+			canUseSessionCommands: false,
+			runFork,
+		});
+
+		const handled = runLocalSlashCommandAction({
+			name: "fork",
+			...actions,
+		});
+
+		expect(handled).toBe(true);
+		expect(runFork).not.toHaveBeenCalled();
 	});
 
 	it("starts compaction while the session is idle", () => {
