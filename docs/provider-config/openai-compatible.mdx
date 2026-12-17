@@ -49,6 +49,17 @@ You'll find these settings in the Cline settings panel (click the ⚙️ icon):
 -   3. Set the Model ID: v0-1.0-md
 -   4. Click Verify to confirm the connection.
 
+### Nodecode (Cyber v1) in Cline:
+
+-   [Nodecode Cyber v1](https://nodecode.ai/cyber) provides an OpenAI-compatible endpoint (`nodecode-cyber-v1`, native FP8 abliterated DeepSeek V4.1 Flash 1017, 1M context window, memory-only zero data retention). Full configuration details and cache pricing live in the [Nodecode Cline guide](https://nodecode.ai/docs/cyber-cline).
+
+-   ### Quickstart
+
+-   1. With the OpenAI Compatible provider selected, set the Base URL to `https://api.nodecode.ai/v1`.
+-   2. Paste your API Key from [Nodecode Account Keys](https://nodecode.ai/account/keys).
+-   3. Set the Model ID to `nodecode-cyber-v1` (Context Window `1048576`, Max Output Tokens `131072`).
+-   4. Enable Prompt Cache support (`$0.009/1M` cached input, `$0.33/1M` input, `$1.32/1M` output) and click Done.
+
 ### Troubleshooting
 
 -   **"Invalid API Key":** Double-check that you've entered the API key correctly and that it's for the correct provider.
