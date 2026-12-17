@@ -297,4 +297,46 @@ describe("createApplyPatchExecutor", () => {
 
 		await expect(fs.readFile(filePath, "utf-8")).resolves.toBe(original);
 	});
+
+	it("applies a fuzzy hunk to the most similar block, not the first similar one", async () => {
+		const filePath = path.join(tempDir, "perms.py");
+		await fs.writeFile(
+			filePath,
+			[
+				"def is_admin(user):",
+				'    return user.role == "admin"',
+				"",
+				"def is_owner(user):",
+				'    return user.role == "owner"',
+				"",
+			].join("\n"),
+			"utf-8",
+		);
+		const execute = createApplyPatchExecutor();
+
+		await execute(
+			{
+				input: [
+					"*** Update File: perms.py",
+					"@@",
+					" def is_owner(user):",
+					"-    return user.role == 'owner'",
+					"+    return user.role in ('owner', 'admin')",
+				].join("\n"),
+			},
+			tempDir,
+			{} as never,
+		);
+
+		await expect(fs.readFile(filePath, "utf-8")).resolves.toBe(
+			[
+				"def is_admin(user):",
+				'    return user.role == "admin"',
+				"",
+				"def is_owner(user):",
+				"    return user.role in ('owner', 'admin')",
+				"",
+			].join("\n"),
+		);
+	});
 });
