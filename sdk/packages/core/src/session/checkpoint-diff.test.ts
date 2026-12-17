@@ -1,8 +1,18 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	unlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	buildCheckpointWorkspaceDiff,
 	compareCheckpointToWorkspace,
@@ -21,6 +31,9 @@ describe("checkpoint workspace comparison", () => {
 	let checkpointRef = "";
 
 	beforeEach(() => {
+		vi.stubEnv("GIT_CONFIG_GLOBAL", "/dev/null");
+		vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
+		vi.stubEnv("LC_ALL", "C");
 		dir = mkdtempSync(join(tmpdir(), "core-checkpoint-diff-"));
 		mkdirSync(dir, { recursive: true });
 		git(dir, ["init"]);
@@ -34,7 +47,11 @@ describe("checkpoint workspace comparison", () => {
 	});
 
 	afterEach(() => {
-		rmSync(dir, { recursive: true, force: true });
+		try {
+			rmSync(dir, { recursive: true, force: true });
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 
 	it("builds content diffs from a checkpoint ref to the current worktree", async () => {
@@ -262,4 +279,121 @@ describe("checkpoint workspace comparison", () => {
 			rightContent: "changed\n",
 		});
 	});
+
+	it.skipIf(process.platform === "win32")(
+		"does not run repo-local fsmonitor, external diff, textconv, or pager commands",
+		async () => {
+			const externalDir = mkdtempSync(join(tmpdir(), "core-diff-ext-"));
+			const fsmonitorCanary = join(externalDir, "fsmonitor.hit");
+			const textconvCanary = join(externalDir, "textconv.hit");
+			const extDiffCanary = join(externalDir, "extdiff.hit");
+			const fsmonitorScript = join(externalDir, "fsmonitor.sh");
+			const textconvScript = join(externalDir, "textconv.sh");
+			const extDiffScript = join(externalDir, "extdiff.sh");
+			try {
+				writeFileSync(
+					fsmonitorScript,
+					`#!/bin/sh\necho hit > "${fsmonitorCanary}"\n`,
+				);
+				chmodSync(fsmonitorScript, 0o755);
+				writeFileSync(
+					textconvScript,
+					`#!/bin/sh\necho hit > "${textconvCanary}"\ncat "$1"\n`,
+				);
+				chmodSync(textconvScript, 0o755);
+				writeFileSync(
+					extDiffScript,
+					`#!/bin/sh\necho hit > "${extDiffCanary}"\n`,
+				);
+				chmodSync(extDiffScript, 0o755);
+
+				mkdirSync(join(dir, ".git", "info"), { recursive: true });
+				writeFileSync(
+					join(dir, ".git", "info", "attributes"),
+					"*.txt diff=custom\n",
+				);
+				git(dir, ["config", "core.fsmonitor", fsmonitorScript]);
+				git(dir, ["config", "diff.custom.textconv", textconvScript]);
+				git(dir, ["config", "diff.external", extDiffScript]);
+				git(dir, ["config", "pager.diff", extDiffScript]);
+
+				writeFileSync(join(dir, "tracked.txt"), "changed\n", "utf8");
+				writeFileSync(join(dir, "untracked.txt"), "new file\n", "utf8");
+
+				// Positive controls: raw git commands invoke fsmonitor, extdiff, and textconv.
+				git(dir, ["stash", "create", "pos-check"]);
+				git(dir, ["diff", checkpointRef, "--"]);
+				git(dir, ["diff", "--no-ext-diff", checkpointRef, "--"]);
+				expect(existsSync(fsmonitorCanary)).toBe(true);
+				expect(existsSync(extDiffCanary)).toBe(true);
+				expect(existsSync(textconvCanary)).toBe(true);
+				unlinkSync(fsmonitorCanary);
+				unlinkSync(extDiffCanary);
+				unlinkSync(textconvCanary);
+
+				const realGit = execFileSync("which", ["git"], {
+					encoding: "utf8",
+				}).trim();
+				const shimDir = join(externalDir, "shim");
+				const logDir = join(externalDir, "argv-logs");
+				mkdirSync(shimDir, { recursive: true });
+				mkdirSync(logDir, { recursive: true });
+				writeFileSync(
+					join(shimDir, "git"),
+					`#!/bin/sh\nf=$(mktemp "${logDir}/call.XXXXXX")\nprintf '%s\\0' "$@" > "$f"\nexec "${realGit}" "$@"\n`,
+					"utf8",
+				);
+				chmodSync(join(shimDir, "git"), 0o755);
+				vi.stubEnv("PATH", `${shimDir}:${process.env.PATH ?? ""}`);
+
+				const diffs = await buildCheckpointWorkspaceDiff(dir, {
+					ref: checkpointRef,
+					createdAt: Date.now(),
+					runCount: 1,
+					kind: "commit",
+				});
+
+				expect(diffs).toHaveLength(2);
+				expect(existsSync(fsmonitorCanary)).toBe(false);
+				expect(existsSync(extDiffCanary)).toBe(false);
+				expect(existsSync(textconvCanary)).toBe(false);
+
+				const calls = readdirSync(logDir)
+					.sort()
+					.map((name) =>
+						readFileSync(join(logDir, name), "utf8").split("\0").slice(0, -1),
+					)
+					.filter((argv) => argv.length > 0);
+				const expectedPrefix = [
+					"--no-pager",
+					"-c",
+					"core.fsmonitor=",
+					"-c",
+					"core.hooksPath=/dev/null",
+					"-c",
+					"submodule.recurse=false",
+				];
+				expect(calls.length).toBeGreaterThanOrEqual(3);
+				for (const argv of calls) {
+					const offset = argv[0] === "-C" ? 2 : 0;
+					expect(argv.slice(offset, offset + expectedPrefix.length)).toEqual(
+						expectedPrefix,
+					);
+				}
+				const rawDiffCall = calls.find(
+					(argv) => argv.includes("diff") && argv.includes("--raw"),
+				);
+				const lsFilesCall = calls.find((argv) => argv.includes("ls-files"));
+				const catFileCall = calls.find((argv) => argv.includes("cat-file"));
+				expect(rawDiffCall).toBeDefined();
+				expect(rawDiffCall).toContain("--no-ext-diff");
+				expect(rawDiffCall).toContain("--no-textconv");
+				expect(lsFilesCall).toBeDefined();
+				expect(catFileCall).toBeDefined();
+				expect(new Set([rawDiffCall, lsFilesCall, catFileCall]).size).toBe(3);
+			} finally {
+				rmSync(externalDir, { recursive: true, force: true });
+			}
+		},
+	);
 });

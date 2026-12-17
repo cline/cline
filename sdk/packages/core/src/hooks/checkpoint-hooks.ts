@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import type { AgentHooks, BasicLogger, ITelemetryService } from "@cline/shared";
 import { resolveClineDataDir } from "@cline/shared/storage";
 import { countUserRunMessages } from "../session/user-run-messages";
+import { SAFE_LOCAL_GIT_ARGS } from "../utils/safe-git";
 
 const execFile = promisify(execFileCallback);
 const CHECKPOINT_STASH_MESSAGE_PREFIX = "cline checkpoint session=";
@@ -157,9 +158,13 @@ async function runGit(
 	cwd: string,
 	args: string[],
 ): Promise<{ stdout: string; stderr: string }> {
-	const result = await execFile("git", ["-C", cwd, ...args], {
-		windowsHide: true,
-	});
+	const result = await execFile(
+		"git",
+		["-C", cwd, ...SAFE_LOCAL_GIT_ARGS, ...args],
+		{
+			windowsHide: true,
+		},
+	);
 	return {
 		stdout: result.stdout.trim(),
 		stderr: result.stderr.trim(),
@@ -177,6 +182,7 @@ async function runGit(
  * files for our private index into the user's `.git`.
  */
 const SCRATCH_INDEX_GIT_CONFIG = [
+	...SAFE_LOCAL_GIT_ARGS,
 	"-c",
 	"core.ignorestat=false",
 	"-c",
@@ -252,7 +258,15 @@ async function createUntrackedParentCommit(
 ): Promise<string | undefined> {
 	const listing = await execFile(
 		"git",
-		["-C", cwd, "ls-files", "--others", "--exclude-standard", "-z"],
+		[
+			"-C",
+			cwd,
+			...SAFE_LOCAL_GIT_ARGS,
+			"ls-files",
+			"--others",
+			"--exclude-standard",
+			"-z",
+		],
 		{ windowsHide: true, maxBuffer: LS_FILES_MAX_BUFFER },
 	);
 	const untrackedFiles = listing.stdout.split("\0").filter(Boolean);

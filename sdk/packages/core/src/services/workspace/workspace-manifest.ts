@@ -5,8 +5,29 @@ import { promisify } from "node:util";
 import type { WorkspaceInfo } from "@cline/shared";
 import { processWorkspaceInfo } from "@cline/shared";
 import simpleGit from "simple-git";
+import { SAFE_LOCAL_GIT_ARGS } from "../../utils/safe-git";
 
 const execFileAsync = promisify(execFile);
+const DISABLED_HOOKS_PATH = process.platform === "win32" ? "NUL" : "/dev/null";
+
+function createSafeSimpleGit(baseDir: string, signal?: AbortSignal) {
+	return simpleGit({
+		baseDir,
+		config: [
+			"core.pager=cat",
+			"core.fsmonitor=",
+			`core.hooksPath=${DISABLED_HOOKS_PATH}`,
+			"submodule.recurse=false",
+		],
+		timeout: { block: 15_000 },
+		...(signal ? { abort: signal } : {}),
+		unsafe: {
+			allowUnsafeFsMonitor: true,
+			allowUnsafeHooksPath: true,
+			allowUnsafePager: true,
+		},
+	});
+}
 
 export type GitCommand = (
 	args: readonly string[],
@@ -17,7 +38,7 @@ function defaultGitCommand(
 	args: readonly string[],
 	options: { cwd: string; signal?: AbortSignal },
 ): Promise<{ stdout: string; stderr: string }> {
-	return execFileAsync("git", args, {
+	return execFileAsync("git", [...SAFE_LOCAL_GIT_ARGS, ...args], {
 		cwd: options.cwd,
 		encoding: "utf8",
 		windowsHide: true,
@@ -78,9 +99,9 @@ export function createWorkspaceGitReader(input: {
 				throw error;
 			}
 		},
-		remotes: () => simpleGit({ baseDir: cwd }).getRemotes(true),
+		remotes: () => createSafeSimpleGit(cwd, input.signal).getRemotes(true),
 		displayBranch: async () =>
-			(await simpleGit({ baseDir: cwd }).branch()).current.trim(),
+			(await createSafeSimpleGit(cwd, input.signal).branch()).current.trim(),
 		symbolicBranch: () => read(["symbolic-ref", "--quiet", "--short", "HEAD"]),
 		headSha: () => read(["rev-parse", "HEAD"]),
 		workspacePrefix: async () =>

@@ -1,6 +1,9 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { execFile as execFileCallback } from "node:child_process";
+import { existsSync } from "node:fs";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, parse, resolve } from "node:path";
+import { promisify } from "node:util";
 import { emptyWorkspaceManifest, upsertWorkspaceInfo } from "@cline/shared";
 import simpleGit from "simple-git";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -13,6 +16,7 @@ import {
 	withSessionGitMetadata,
 } from "./workspace-manifest";
 
+const execFileAsync = promisify(execFileCallback);
 const tempDirs: string[] = [];
 
 async function createTempDir(): Promise<string> {
@@ -99,6 +103,36 @@ describe("createWorkspaceGitReader", () => {
 			createWorkspaceGitReader({ cwd }).isInsideWorkTree(),
 		).resolves.toBe(false);
 	});
+
+	test.skipIf(process.platform === "win32")(
+		"disables repo-local core.fsmonitor when reading worktree status",
+		async () => {
+			const dir = await createTempDir();
+			const externalDir = await createTempDir();
+			const canary = join(externalDir, "fsmonitor.hit");
+			const script = join(externalDir, "fsmonitor.sh");
+			await writeFile(script, `#!/bin/sh\necho hit > "${canary}"\n`, "utf8");
+			await chmod(script, 0o755);
+
+			const git = simpleGit({ baseDir: dir });
+			await git.init();
+			await git.addConfig("user.email", "test@example.com");
+			await git.addConfig("user.name", "Test");
+			await git.commit("initial", ["--allow-empty"]);
+			await execFileAsync("git", [
+				"-C",
+				dir,
+				"config",
+				"core.fsmonitor",
+				script,
+			]);
+			await writeFile(join(dir, "changed.txt"), "hello\n", "utf8");
+
+			const reader = createWorkspaceGitReader({ cwd: dir });
+			expect(await reader.worktreeStatus()).toContain("changed.txt");
+			expect(existsSync(canary)).toBe(false);
+		},
+	);
 });
 
 describe("readGitWorkspaceState", () => {

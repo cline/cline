@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { SAFE_LOCAL_GIT_ARGS } from "./safe-git";
 
 const execFileAsync = promisify(execFile);
 
@@ -28,15 +29,31 @@ export function isSameRepoStatus(a: RepoStatus, b: RepoStatus): boolean {
 
 export async function readRepoStatus(cwd: string): Promise<RepoStatus> {
 	const [branchResult, diffResult] = await Promise.allSettled([
-		execFileAsync("git", ["-C", cwd, "rev-parse", "--abbrev-ref", "HEAD"], {
-			encoding: "utf8",
-			// Prevent a console window from flashing on Windows.
-			windowsHide: true,
-		}),
-		execFileAsync("git", ["-C", cwd, "diff", "--shortstat"], {
-			encoding: "utf8",
-			windowsHide: true,
-		}),
+		execFileAsync(
+			"git",
+			["-C", cwd, ...SAFE_LOCAL_GIT_ARGS, "rev-parse", "--abbrev-ref", "HEAD"],
+			{
+				encoding: "utf8",
+				// Prevent a console window from flashing on Windows.
+				windowsHide: true,
+			},
+		),
+		execFileAsync(
+			"git",
+			[
+				"-C",
+				cwd,
+				...SAFE_LOCAL_GIT_ARGS,
+				"diff",
+				"--no-ext-diff",
+				"--no-textconv",
+				"--shortstat",
+			],
+			{
+				encoding: "utf8",
+				windowsHide: true,
+			},
+		),
 	]);
 
 	const branch =
@@ -72,7 +89,7 @@ export async function readGitOriginUrl(
 	try {
 		const { stdout } = await execFileAsync(
 			"git",
-			["-C", cwd, "remote", "get-url", "origin"],
+			["-C", cwd, ...SAFE_LOCAL_GIT_ARGS, "remote", "get-url", "origin"],
 			{ encoding: "utf8", windowsHide: true },
 		);
 		return stdout.trim() || undefined;

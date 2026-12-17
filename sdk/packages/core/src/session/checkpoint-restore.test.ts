@@ -1,10 +1,12 @@
 import { execFileSync } from "node:child_process";
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	unlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	type CheckpointEntry,
 	createCheckpointHooks,
+	deleteCheckpointRefs,
 } from "../hooks/checkpoint-hooks";
 import {
 	applyCheckpointToWorktree,
@@ -380,6 +383,115 @@ describe("applyCheckpointToWorktree", () => {
 
 		expect(metadata?.latest.runCount).toBe(2);
 		expect(metadata?.history.map((entry) => entry.runCount)).toEqual([1, 2]);
+	});
+
+	it.skipIf(process.platform === "win32")(
+		"does not run repo-local core.fsmonitor or hooks during restore and transactions",
+		async () => {
+			const sessionId = "snap-safe-git";
+			const externalDir = mkdtempSync(join(tmpdir(), "core-restore-ext-"));
+			const hooksDir = join(externalDir, "hooks");
+			const fsmonitorScript = join(externalDir, "fsmonitor.sh");
+			const refTxHook = join(hooksDir, "reference-transaction");
+			const fsmonitorCanary = join(externalDir, "fsmonitor.hit");
+			const hookCanary = join(externalDir, "hook.hit");
+			try {
+				writeFileSync(join(dir, "tracked.txt"), "checkpoint\n", "utf8");
+				writeFileSync(join(dir, "untracked.txt"), "v1\n", "utf8");
+				const checkpoint = await snapshotCurrentWorktree(dir, sessionId);
+
+				mkdirSync(hooksDir, { recursive: true });
+				writeFileSync(
+					fsmonitorScript,
+					`#!/bin/sh\necho hit > "${fsmonitorCanary}"\n`,
+					"utf8",
+				);
+				chmodSync(fsmonitorScript, 0o755);
+				writeFileSync(
+					refTxHook,
+					`#!/bin/sh\necho hit > "${hookCanary}"\n`,
+					"utf8",
+				);
+				chmodSync(refTxHook, 0o755);
+				git(dir, ["config", "core.fsmonitor", fsmonitorScript]);
+				git(dir, ["config", "core.hooksPath", hooksDir]);
+
+				// Positive controls: raw git triggers both hooksPath and fsmonitor.
+				git(dir, ["update-ref", "refs/heads/pos-check", "HEAD"]);
+				git(dir, ["stash", "create", "pos-check"]);
+				expect(existsSync(fsmonitorCanary)).toBe(true);
+				expect(existsSync(hookCanary)).toBe(true);
+				unlinkSync(fsmonitorCanary);
+				unlinkSync(hookCanary);
+
+				writeFileSync(join(dir, "tracked.txt"), "dirty\n", "utf8");
+				const transaction = await beginWorktreeRestoreTransaction(dir);
+				await applyCheckpointToWorktree(dir, checkpoint);
+				await transaction.rollback();
+				expect(readFileSync(join(dir, "tracked.txt"), "utf8")).toBe("dirty\n");
+
+				const tx2 = await beginWorktreeRestoreTransaction(dir);
+				await applyCheckpointToWorktree(dir, checkpoint);
+				await tx2.commit();
+				expect(readFileSync(join(dir, "tracked.txt"), "utf8")).toBe(
+					"checkpoint\n",
+				);
+				expect(readFileSync(join(dir, "untracked.txt"), "utf8")).toBe("v1\n");
+				expect(existsSync(fsmonitorCanary)).toBe(false);
+				expect(existsSync(hookCanary)).toBe(false);
+			} finally {
+				await deleteCheckpointRefs(dir, sessionId);
+				rmSync(externalDir, { recursive: true, force: true });
+			}
+		},
+	);
+
+	it("preserves uncommitted submodule changes even when submodule.recurse is enabled", async () => {
+		const sessionId = "snap-submod";
+		const subDir = mkdtempSync(join(tmpdir(), "core-restore-submod-"));
+		try {
+			git(subDir, ["init"]);
+			git(subDir, ["config", "user.name", "Cline Test"]);
+			git(subDir, ["config", "user.email", "cline@example.com"]);
+			writeFileSync(join(subDir, "sub.txt"), "sub base\n", "utf8");
+			git(subDir, ["add", "sub.txt"]);
+			git(subDir, ["commit", "-m", "sub initial"]);
+
+			git(dir, [
+				"-c",
+				"protocol.file.allow=always",
+				"submodule",
+				"add",
+				subDir,
+				"submod",
+			]);
+			git(dir, ["commit", "-m", "add submodule"]);
+			git(dir, ["config", "submodule.recurse", "true"]);
+
+			writeFileSync(join(dir, "tracked.txt"), "checkpoint\n", "utf8");
+			const checkpoint = await snapshotCurrentWorktree(dir, sessionId);
+
+			writeFileSync(join(dir, "tracked.txt"), "dirty\n", "utf8");
+			writeFileSync(
+				join(dir, "submod", "sub.txt"),
+				"uncommitted submodule edit\n",
+				"utf8",
+			);
+
+			const tx = await beginWorktreeRestoreTransaction(dir);
+			await applyCheckpointToWorktree(dir, checkpoint);
+			await tx.commit();
+
+			expect(readFileSync(join(dir, "tracked.txt"), "utf8")).toBe(
+				"checkpoint\n",
+			);
+			expect(readFileSync(join(dir, "submod", "sub.txt"), "utf8")).toBe(
+				"uncommitted submodule edit\n",
+			);
+		} finally {
+			await deleteCheckpointRefs(dir, sessionId);
+			rmSync(subDir, { recursive: true, force: true });
+		}
 	});
 });
 

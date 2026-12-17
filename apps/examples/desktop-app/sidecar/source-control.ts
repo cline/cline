@@ -264,11 +264,18 @@ export async function getSourceControlState(
 	);
 	const [stagedCounts, unstagedCounts, logOutput, unpushedOutput] =
 		await Promise.all([
-			git(["diff", "--cached", "--numstat", "-z"]).then(
+			git([
+				"diff",
+				"--no-ext-diff",
+				"--no-textconv",
+				"--cached",
+				"--numstat",
+				"-z",
+			]).then(parseNumstat, () => new Map()),
+			git(["diff", "--no-ext-diff", "--no-textconv", "--numstat", "-z"]).then(
 				parseNumstat,
 				() => new Map(),
 			),
-			git(["diff", "--numstat", "-z"]).then(parseNumstat, () => new Map()),
 			git(["log", `-n${COMMIT_LIMIT}`, `--format=${LOG_FORMAT}`]).catch(
 				() => "",
 			),
@@ -389,11 +396,26 @@ export async function getCommitDetails(
 	assertCommitSha(sha);
 	const base = await commitBase(git, sha);
 	const [nameStatus, numstat] = await Promise.all([
-		git(["diff", "--name-status", "-z", "-M", base, sha]),
-		git(["diff", "--numstat", "-z", "-M", base, sha]).then(
-			parseNumstat,
-			() => new Map(),
-		),
+		git([
+			"diff",
+			"--no-ext-diff",
+			"--no-textconv",
+			"--name-status",
+			"-z",
+			"-M",
+			base,
+			sha,
+		]),
+		git([
+			"diff",
+			"--no-ext-diff",
+			"--no-textconv",
+			"--numstat",
+			"-z",
+			"-M",
+			base,
+			sha,
+		]).then(parseNumstat, () => new Map()),
 	]);
 	return {
 		environmentId,

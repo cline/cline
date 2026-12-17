@@ -8,9 +8,16 @@ import type {
 } from "../hooks/checkpoint-hooks";
 import { isCheckpointStashMessage } from "../hooks/checkpoint-hooks";
 import type { SessionRecord } from "../types/sessions";
+import { SAFE_LOCAL_GIT_ARGS } from "../utils/safe-git";
 import { getUserRunSpan } from "./user-run-messages";
 
 const execFile = promisify(execFileCallback);
+
+function runGit(cwd: string, args: readonly string[]) {
+	return execFile("git", ["-C", cwd, ...SAFE_LOCAL_GIT_ARGS, ...args], {
+		windowsHide: true,
+	});
+}
 
 export interface CheckpointRestorePlan {
 	checkpoint: CheckpointEntry;
@@ -28,11 +35,7 @@ async function resolveOptionalGitRef(
 	ref: string,
 ): Promise<string | undefined> {
 	try {
-		const result = await execFile(
-			"git",
-			["-C", cwd, "rev-parse", "--verify", "--quiet", ref],
-			{ windowsHide: true },
-		);
+		const result = await runGit(cwd, ["rev-parse", "--verify", "--quiet", ref]);
 		return result.stdout.trim() || undefined;
 	} catch {
 		return undefined;
@@ -50,63 +53,42 @@ async function resolveOptionalGitRef(
 export async function beginWorktreeRestoreTransaction(
 	cwd: string,
 ): Promise<WorktreeRestoreTransaction> {
-	const check = await execFile(
-		"git",
-		["-C", cwd, "rev-parse", "--is-inside-work-tree"],
-		{ windowsHide: true },
-	);
+	const check = await runGit(cwd, ["rev-parse", "--is-inside-work-tree"]);
 	if (check.stdout.trim() !== "true") {
 		throw new Error(`${cwd} is not a git repository`);
 	}
 	const originalHead = (
-		await execFile("git", ["-C", cwd, "rev-parse", "--verify", "HEAD"], {
-			windowsHide: true,
-		})
+		await runGit(cwd, ["rev-parse", "--verify", "HEAD"])
 	).stdout.trim();
 	const previousStashRef = await resolveOptionalGitRef(cwd, "refs/stash");
 	const transactionId = randomUUID();
 	const privateRef = `refs/cline/restore-transactions/${transactionId}`;
 
-	await execFile(
-		"git",
-		[
-			"-C",
-			cwd,
-			"stash",
-			"push",
-			"--include-untracked",
-			"--message",
-			`cline restore transaction ${transactionId}`,
-		],
-		{ windowsHide: true },
-	);
+	await runGit(cwd, [
+		"stash",
+		"push",
+		"--include-untracked",
+		"--message",
+		`cline restore transaction ${transactionId}`,
+	]);
 
 	const capturedRef = await resolveOptionalGitRef(cwd, "refs/stash");
 	const hasSnapshot =
 		capturedRef !== undefined && capturedRef !== previousStashRef;
 	if (hasSnapshot) {
 		try {
-			await execFile(
-				"git",
-				["-C", cwd, "update-ref", privateRef, capturedRef],
-				{ windowsHide: true },
-			);
-			await execFile("git", ["-C", cwd, "stash", "drop", "stash@{0}"], {
-				windowsHide: true,
-			});
+			await runGit(cwd, ["update-ref", privateRef, capturedRef]);
+			await runGit(cwd, ["stash", "drop", "stash@{0}"]);
 		} catch (captureError) {
 			try {
-				await execFile("git", ["-C", cwd, "reset", "--hard", originalHead], {
-					windowsHide: true,
-				});
-				await execFile("git", ["-C", cwd, "clean", "-fd"], {
-					windowsHide: true,
-				});
-				await execFile(
-					"git",
-					["-C", cwd, "stash", "apply", "--index", capturedRef],
-					{ windowsHide: true },
-				);
+				await runGit(cwd, [
+					"reset",
+					"--hard",
+					"--no-recurse-submodules",
+					originalHead,
+				]);
+				await runGit(cwd, ["clean", "-fd"]);
+				await runGit(cwd, ["stash", "apply", "--index", capturedRef]);
 			} catch (rollbackError) {
 				throw new AggregateError(
 					[captureError, rollbackError],
@@ -126,27 +108,22 @@ export async function beginWorktreeRestoreTransaction(
 			// A cleanup failure must not turn a successfully started replacement
 			// session into a reported failure. The private ref is harmless and
 			// keeps the recovery object reachable if deletion ever fails.
-			await execFile("git", ["-C", cwd, "update-ref", "-d", privateRef], {
-				windowsHide: true,
-			}).catch(() => undefined);
+			await runGit(cwd, ["update-ref", "-d", privateRef]).catch(
+				() => undefined,
+			);
 		},
 		async rollback() {
 			if (completed) return;
-			await execFile("git", ["-C", cwd, "reset", "--hard", originalHead], {
-				windowsHide: true,
-			});
-			await execFile("git", ["-C", cwd, "clean", "-fd"], {
-				windowsHide: true,
-			});
+			await runGit(cwd, [
+				"reset",
+				"--hard",
+				"--no-recurse-submodules",
+				originalHead,
+			]);
+			await runGit(cwd, ["clean", "-fd"]);
 			if (hasSnapshot) {
-				await execFile(
-					"git",
-					["-C", cwd, "stash", "apply", "--index", privateRef],
-					{ windowsHide: true },
-				);
-				await execFile("git", ["-C", cwd, "update-ref", "-d", privateRef], {
-					windowsHide: true,
-				});
+				await runGit(cwd, ["stash", "apply", "--index", privateRef]);
+				await runGit(cwd, ["update-ref", "-d", privateRef]);
 			}
 			completed = true;
 		},
@@ -309,11 +286,12 @@ async function resolveCheckpointKind(
 	if (checkpoint.kind) {
 		return checkpoint.kind;
 	}
-	const result = await execFile(
-		"git",
-		["-C", cwd, "show", "-s", "--format=%P%x00%B", checkpoint.ref],
-		{ windowsHide: true },
-	);
+	const result = await runGit(cwd, [
+		"show",
+		"-s",
+		"--format=%P%x00%B",
+		checkpoint.ref,
+	]);
 	const separatorIndex = result.stdout.indexOf("\0");
 	const parents =
 		separatorIndex < 0
@@ -345,9 +323,7 @@ async function checkpointCapturedUntracked(
 	ref: string,
 ): Promise<boolean> {
 	try {
-		await execFile("git", ["-C", cwd, "cat-file", "-e", `${ref}^3^{commit}`], {
-			windowsHide: true,
-		});
+		await runGit(cwd, ["cat-file", "-e", `${ref}^3^{commit}`]);
 		return true;
 	} catch {
 		return false;
@@ -361,11 +337,7 @@ async function countCommitsBetween(
 	to: string,
 ): Promise<number | undefined> {
 	try {
-		const result = await execFile(
-			"git",
-			["-C", cwd, "rev-list", "--count", `${from}..${to}`],
-			{ windowsHide: true },
-		);
+		const result = await runGit(cwd, ["rev-list", "--count", `${from}..${to}`]);
 		const count = Number(result.stdout.trim());
 		return Number.isFinite(count) ? count : undefined;
 	} catch {
@@ -377,28 +349,16 @@ export async function applyCheckpointToWorktree(
 	cwd: string,
 	checkpoint: CheckpointEntry,
 ): Promise<void> {
-	const check = await execFile(
-		"git",
-		["-C", cwd, "rev-parse", "--is-inside-work-tree"],
-		{ windowsHide: true },
-	);
+	const check = await runGit(cwd, ["rev-parse", "--is-inside-work-tree"]);
 	if (check.stdout.trim() !== "true") {
 		throw new Error(`${cwd} is not a git repository`);
 	}
-	await execFile(
-		"git",
-		["-C", cwd, "cat-file", "-e", `${checkpoint.ref}^{commit}`],
-		{ windowsHide: true },
-	);
+	await runGit(cwd, ["cat-file", "-e", `${checkpoint.ref}^{commit}`]);
 	const checkpointKind = await resolveCheckpointKind(cwd, checkpoint);
 	const restoreBase =
 		checkpointKind === "commit" ? checkpoint.ref : `${checkpoint.ref}^1`;
 	const restoreBaseSha = (
-		await execFile(
-			"git",
-			["-C", cwd, "rev-parse", "--verify", `${restoreBase}^{commit}`],
-			{ windowsHide: true },
-		)
+		await runGit(cwd, ["rev-parse", "--verify", `${restoreBase}^{commit}`])
 	).stdout.trim();
 	// `git reset --hard` moves the current branch pointer. If HEAD is no
 	// longer the commit this checkpoint was created on (commits were made
@@ -407,9 +367,7 @@ export async function applyCheckpointToWorktree(
 	// the reflog. Refuse instead of destroying history; the caller can still
 	// restore the chat only, or move the branch back deliberately.
 	const currentHead = (
-		await execFile("git", ["-C", cwd, "rev-parse", "--verify", "HEAD"], {
-			windowsHide: true,
-		})
+		await runGit(cwd, ["rev-parse", "--verify", "HEAD"])
 	).stdout.trim();
 	if (currentHead !== restoreBaseSha) {
 		const commitsAfter = await countCommitsBetween(
@@ -426,11 +384,7 @@ export async function applyCheckpointToWorktree(
 		);
 	}
 	if (checkpointKind === "stash") {
-		await execFile(
-			"git",
-			["-C", cwd, "cat-file", "-e", `${checkpoint.ref}^2^{commit}`],
-			{ windowsHide: true },
-		);
+		await runGit(cwd, ["cat-file", "-e", `${checkpoint.ref}^2^{commit}`]);
 	}
 	const capturedUntracked = await checkpointCapturedUntracked(
 		cwd,
@@ -441,23 +395,15 @@ export async function applyCheckpointToWorktree(
 	// verified above, closing the race between the guard check and the reset.
 	// The bare `reset --hard` then syncs the index and worktree to the
 	// already-moved HEAD without touching the branch pointer again.
-	await execFile(
-		"git",
-		[
-			"-C",
-			cwd,
-			"update-ref",
-			"-m",
-			"cline: checkpoint restore",
-			"HEAD",
-			restoreBaseSha,
-			currentHead,
-		],
-		{ windowsHide: true },
-	);
-	await execFile("git", ["-C", cwd, "reset", "--hard"], {
-		windowsHide: true,
-	});
+	await runGit(cwd, [
+		"update-ref",
+		"-m",
+		"cline: checkpoint restore",
+		"HEAD",
+		restoreBaseSha,
+		currentHead,
+	]);
+	await runGit(cwd, ["reset", "--hard", "--no-recurse-submodules"]);
 	// Only clear untracked files for snapshots that captured them (third
 	// parent): the following `git stash apply` restores each one to its
 	// checkpoint-time content from ^3, and files created after the checkpoint
@@ -467,12 +413,10 @@ export async function applyCheckpointToWorktree(
 	// HEAD-commit fallbacks (no ^3) untracked files can't be reconstructed, so
 	// they are left untouched — deleting them would be unrecoverable data loss.
 	if (capturedUntracked) {
-		await execFile("git", ["-C", cwd, "clean", "-fd"], { windowsHide: true });
+		await runGit(cwd, ["clean", "-fd"]);
 	}
 	if (checkpointKind === "commit") {
 		return;
 	}
-	await execFile("git", ["-C", cwd, "stash", "apply", checkpoint.ref], {
-		windowsHide: true,
-	});
+	await runGit(cwd, ["stash", "apply", checkpoint.ref]);
 }
