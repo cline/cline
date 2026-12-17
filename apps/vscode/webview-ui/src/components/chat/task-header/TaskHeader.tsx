@@ -231,6 +231,7 @@ const TaskHeader: React.FC<TaskHeaderProps> = ({
 								},
 							)}
 							onClick={() => isTextOverflowing && setIsHighlightedTextExpanded(true)}
+							data-quote-source
 							ref={highlightedTextRef}
 							style={
 								!isHighlightedTextExpanded && isTextOverflowing

@@ -4,14 +4,10 @@ import { memo, useEffect, useState } from "react"
 import { CheckpointsServiceClient } from "@/services/grpc-client"
 import { CopyButton } from "../common/CopyButton"
 import SuccessButton from "../common/SuccessButton"
-import { QuoteButtonState } from "./ChatRow"
 import { MarkdownRow } from "./MarkdownRow"
-import QuoteButton from "./QuoteButton"
 
 interface CompletionOutputRowProps {
 	text: string
-	quoteButtonState: QuoteButtonState
-	handleQuoteClick: () => void
 	/**
 	 * Allows the "View Changes" action inside the card, which opens a
 	 * multi-file diff of everything that changed between the latest checkpoint
@@ -32,7 +28,7 @@ interface CompletionOutputRowProps {
  * rather than a definitive task completion.
  */
 export const CompletionOutputRow = memo(
-	({ text, quoteButtonState, handleQuoteClick, showViewChanges }: CompletionOutputRowProps) => {
+	({ text, showViewChanges }: CompletionOutputRowProps) => {
 		const [viewChangesPending, setViewChangesPending] = useState(false)
 		// undefined = still checking; the button stays hidden until the host
 		// confirms the latest run actually changed files. A count of 0 also
@@ -75,9 +71,6 @@ export const CompletionOutputRow = memo(
 				</div>
 				<div className="completion-output-content relative p-2 w-full [&_hr]:opacity-20 [&_p:last-child]:mb-0 rounded-sm">
 					<MarkdownRow markdown={text} />
-					{quoteButtonState.visible && (
-						<QuoteButton left={quoteButtonState.left} onClick={handleQuoteClick} top={quoteButtonState.top} />
-					)}
 				</div>
 				{showViewChanges && hasChanges === true && (
 					<div className="px-2 pb-2">

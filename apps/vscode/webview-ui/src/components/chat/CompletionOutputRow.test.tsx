@@ -42,8 +42,6 @@ vi.mock("@vscode/webview-ui-toolkit/react", async (importOriginal) => {
 	}
 })
 
-const hiddenQuoteButton = { visible: false, top: 0, left: 0, selectedText: "" }
-
 describe("CompletionOutputRow", () => {
 	const writeText = vi.fn(() => Promise.resolve())
 
@@ -53,14 +51,14 @@ describe("CompletionOutputRow", () => {
 	})
 
 	it("shows a small Completed header with a copy button", () => {
-		render(<CompletionOutputRow handleQuoteClick={vi.fn()} quoteButtonState={hiddenQuoteButton} text="All done!" />)
+		render(<CompletionOutputRow text="All done!" />)
 
 		expect(screen.getByText("Completed")).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Copy response" })).toBeInTheDocument()
 	})
 
 	it("copies the response text to the clipboard", async () => {
-		render(<CompletionOutputRow handleQuoteClick={vi.fn()} quoteButtonState={hiddenQuoteButton} text="All done!" />)
+		render(<CompletionOutputRow text="All done!" />)
 
 		fireEvent.click(screen.getByRole("button", { name: "Copy response" }))
 
@@ -76,8 +74,6 @@ describe("CompletionOutputRow View Changes", () => {
 	const renderWithViewChanges = () =>
 		render(
 			<CompletionOutputRow
-				handleQuoteClick={vi.fn()}
-				quoteButtonState={hiddenQuoteButton}
 				showViewChanges
 				text="All done!"
 			/>,
@@ -121,7 +117,7 @@ describe("CompletionOutputRow View Changes", () => {
 	it("never renders the button when showViewChanges is not set", () => {
 		checkpointLatestChangesCount.mockResolvedValue({ value: 2 })
 
-		render(<CompletionOutputRow handleQuoteClick={vi.fn()} quoteButtonState={hiddenQuoteButton} text="All done!" />)
+		render(<CompletionOutputRow text="All done!" />)
 
 		expect(checkpointLatestChangesCount).not.toHaveBeenCalled()
 		expect(screen.queryByRole("button", { name: /View Changes/ })).toBeNull()
@@ -133,7 +129,7 @@ describe("CompletionOutputRow View Changes", () => {
 		const { rerender } = renderWithViewChanges()
 		await screen.findByRole("button", { name: /View Changes/ })
 
-		rerender(<CompletionOutputRow handleQuoteClick={vi.fn()} quoteButtonState={hiddenQuoteButton} text="All done!" />)
+		rerender(<CompletionOutputRow text="All done!" />)
 		expect(screen.queryByRole("button", { name: /View Changes/ })).toBeNull()
 
 		// Second evaluation never resolves: the earlier `true` must not leak
@@ -141,8 +137,6 @@ describe("CompletionOutputRow View Changes", () => {
 		checkpointLatestChangesCount.mockReturnValue(new Promise(() => {}))
 		rerender(
 			<CompletionOutputRow
-				handleQuoteClick={vi.fn()}
-				quoteButtonState={hiddenQuoteButton}
 				showViewChanges
 				text="All done!"
 			/>,
