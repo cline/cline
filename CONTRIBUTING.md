@@ -123,6 +123,28 @@ We also welcome contributions to our [documentation](https://github.com/cline/cl
       xvfb
     ```
 
+    For example, on openSUSE, you can install these libraries using zypper:
+    ```bash
+    sudo zypper refresh
+    sudo zypper install -y \
+      dbus-1 \
+      libasound2 \
+      libatk-bridge-2_0-0 \
+      libatk-1_0-0 \
+      libdrm2 \
+      libgbm1 \
+      libgtk-3-0 \
+      mozilla-nss \
+      libX11-xcb1 \
+      libXcomposite1 \
+      libXdamage1 \
+      libXfixes3 \
+      libxkbfile1 \
+      libXrandr2 \
+      xorg-x11-server-Xvfb \
+      xvfb-run
+    ```
+
 ## Writing and Submitting Code
 
 Anyone can contribute code to Cline, but we ask that you follow these guidelines to ensure your contributions can be smoothly integrated:

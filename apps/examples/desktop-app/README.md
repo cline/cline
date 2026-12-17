@@ -236,6 +236,8 @@ sudo apt install ./Cline_<version>_amd64.deb     # Debian / Ubuntu (x86_64)
 sudo apt install ./Cline_<version>_arm64.deb     # Debian / Ubuntu (arm64)
 sudo dnf install ./Cline_<version>_x86_64.rpm    # Fedora / RHEL (x86_64)
 sudo dnf install ./Cline_<version>_aarch64.rpm   # Fedora / RHEL (arm64)
+sudo zypper install ./Cline_<version>_x86_64.rpm   # openSUSE (x86_64)
+sudo zypper install ./Cline_<version>_aarch64.rpm  # openSUSE (arm64)
 ```
 
 The app installs as `/usr/bin/cline-app` with a `Cline` launcher entry; the
