@@ -210,6 +210,15 @@ export class SyncWorker {
 			}
 
 			// Get pending items
+			// Re-arm failed items for retry: anything still below maxRetries gets
+			// another attempt this interval (cleanupFailedItems above already
+			// evicted items that exceeded maxRetries or maxFailedAgeMs). Without
+			// this, an item marked failed would never be retried, since
+			// getPendingBatch only returns pending items.
+			for (const failedItem of this.queue.getFailed()) {
+				this.queue.resetToPending(failedItem.taskId, failedItem.key)
+			}
+
 			const batch = this.queue.getPendingBatch(this.options.batchSize)
 
 			if (batch.length === 0) {
@@ -228,7 +237,12 @@ export class SyncWorker {
 				try {
 					// Upload to blob store (S3/R2) bucket
 					// Example path: <bucketName>/tasks/<userDistinctId>/<taskId>/<key>
-					await blobStorage.store(`tasks/${this.options.userDistinctId}/${item.taskId}/${item.key}`, data)
+					// Use the throwing store path (_dangerousStore) so a failed write
+					// rejects into the catch below: the item must be marked failed and
+					// stay queued for the next sync interval (see prompt-storage.mdx
+					// "Failure Handling"). The public store() swallows errors, which
+					// would mark failed uploads as synced and drop them from the queue.
+					await blobStorage._dangerousStore(`tasks/${this.options.userDistinctId}/${item.taskId}/${item.key}`, data)
 
 					// Mark as synced and remove from queue (data is in S3 now)
 					this.queue.markSynced(item.taskId, item.key, true)
