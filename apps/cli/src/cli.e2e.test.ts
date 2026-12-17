@@ -218,6 +218,25 @@ describe("cli e2e", () => {
 		expect(asText(result.stdout)).toContain('"hookEventName":"agent_start"');
 	}, 30_000);
 
+	it("accepts a socket stdin prompt in json mode", () => {
+		const homeDir = mkdtempSync(path.join(os.tmpdir(), "cli-e2e-home-"));
+		tempDirs.push(homeDir);
+		// spawnSync's `input` gives the child a socket, which is what a node/bun
+		// host hands the CLI when it spawns `cline --json` and writes the prompt.
+		const result = runCli(["--json"], {
+			env: {
+				...createIsolatedEnv(),
+				HOME: homeDir,
+			},
+			stdin: "say hi",
+			timeout: 30_000,
+		});
+		expect(asText(result.stderr)).not.toContain(
+			"JSON output mode requires a prompt argument or piped stdin",
+		);
+		expect(asText(result.stdout)).toContain('"hookEventName":"agent_start"');
+	}, 30_000);
+
 	it("rejects interactive mode with json output", () => {
 		const homeDir = mkdtempSync(path.join(os.tmpdir(), "cli-e2e-home-"));
 		tempDirs.push(homeDir);
