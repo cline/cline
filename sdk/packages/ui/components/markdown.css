@@ -15,13 +15,21 @@
 :is(.markdown, .cline-markdown) [data-streamdown="code-block"] {
 	margin-block: 1rem;
 	border-radius: var(--radius-lg);
+	direction: ltr;
+	text-align: left;
+	unicode-bidi: isolate;
 }
 
 :is(.markdown, .cline-markdown) [data-streamdown="inline-code"] {
 	font-size: 0.9em;
+	direction: ltr;
+	unicode-bidi: isolate;
 }
 
 :is(.markdown, .cline-markdown) [data-streamdown="code-block"] :is(pre, code) {
+	direction: ltr;
+	text-align: left;
+	unicode-bidi: isolate;
 	white-space: pre;
 	overflow-wrap: normal;
 	word-break: normal;
@@ -99,6 +107,13 @@
 :is(.markdown, .cline-markdown) :is(ul, ol) {
 	list-style-position: outside;
 	padding-inline-start: 1.375rem;
+}
+
+/* Direction is resolved per Markdown block. Use logical alignment so RTL
+ * prose starts on the right while Latin prose and inline code stay LTR. */
+:is(.markdown, .cline-markdown)
+	:is(blockquote, h1, h2, h3, h4, h5, h6, li, p, table, td, th)[dir] {
+	text-align: start;
 }
 
 :is(.markdown, .cline-markdown) li {

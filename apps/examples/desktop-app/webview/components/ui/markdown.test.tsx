@@ -33,6 +33,59 @@ const ready = true;
 		expect(html).not.toContain("<img");
 	});
 
+	test("preserves static mixed Persian prose and code direction", () => {
+		const html = renderToStaticMarkup(
+			<MemoizedMarkdown
+				content={[
+					"React یک کتابخانهٔ جاوااسکریپت محبوب است و `text-align: center` برای فارسی مناسب نیست.",
+					"",
+					"This paragraph stays in ordinary English and LTR.",
+					"",
+					"```ts",
+					'const greeting = "سلام";',
+					"```",
+				].join("\n")}
+			/>,
+		);
+
+		expect(html).toMatch(/<p[^>]*dir="rtl"/);
+		expect(html).toMatch(/<p[^>]*dir="ltr"/);
+		expect(html).toContain('data-streamdown="inline-code"');
+		expect(html).toContain("text-align: center");
+		expect(html).toContain('data-streamdown="code-block"');
+		expect(html).toContain('dir="ltr"');
+		expect(html).toContain("const greeting = &quot;سلام&quot;;");
+	});
+
+	test("resolves nested list and table direction while streaming", () => {
+		const html = renderToStaticMarkup(
+			<MemoizedMarkdown
+				content={[
+					"- React برای نمایش متن فارسی در این مورد نیاز به جهت درست دارد و این یک جملهٔ طولانی فارسی است.",
+					"- This English list item must remain left to right.",
+					"- اجرای دستور `npm run build` برای ساخت برنامه و بررسی نتیجهٔ درست ضروری است.",
+					"",
+					"| عنوان فارسی | English title |",
+					"| --- | --- |",
+					"| توضیح کوتاه فارسی | English cell |",
+					"",
+				].join("\n")}
+				streaming
+			/>,
+		);
+
+		const listItems = html.match(/<li\b[^>]*>/g) ?? [];
+		expect(listItems).toHaveLength(3);
+		expect(listItems[0]).toContain('dir="rtl"');
+		expect(listItems[1]).toContain('dir="ltr"');
+		expect(listItems[2]).toContain('dir="rtl"');
+		expect(
+			[...html.matchAll(/<t[hd]\b[^>]*dir="(rtl|ltr)"/g)].map(
+				(match) => match[1],
+			),
+		).toEqual(["rtl", "ltr", "rtl", "ltr"]);
+	});
+
 	test("renders app-local images", () => {
 		const html = renderToStaticMarkup(
 			<MemoizedMarkdown

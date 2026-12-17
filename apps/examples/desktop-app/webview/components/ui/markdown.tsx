@@ -34,6 +34,7 @@ import {
 	AlertDialogTitle,
 } from "./alert-dialog";
 import { CHIP_TOKEN_TAG, remarkChipTokens } from "./markdown-chip-tokens";
+import { remarkMarkdownTextDirection } from "./markdown-text-direction";
 
 /**
  * Mermaid is an owned block, not Streamdown's built-in: Streamdown consults
@@ -401,16 +402,18 @@ export const MemoizedMarkdown = memo(
 			recordDiagramLinkPress,
 			setPendingUrl,
 		} = useDiagramLinkTarget();
-		const remarkPlugins = useMemo(
-			() =>
-				chipTokens?.size
-					? [
-							...Object.values(defaultRemarkPlugins),
-							[remarkChipTokens, { tokens: [...chipTokens] }],
-						]
-					: undefined,
-			[chipTokens],
-		);
+		const remarkPlugins = useMemo(() => {
+			// Streamdown handles nested direction in static mode, but streamed
+			// lists and tables otherwise inherit one direction for the whole block.
+			if (!streaming && !chipTokens?.size) return undefined;
+			return [
+				...Object.values(defaultRemarkPlugins),
+				...(chipTokens?.size
+					? [[remarkChipTokens, { tokens: [...chipTokens] }]]
+					: []),
+				...(streaming ? [remarkMarkdownTextDirection] : []),
+			];
+		}, [chipTokens, streaming]);
 
 		return (
 			// `contents` keeps the wrapper out of layout while still receiving
@@ -423,9 +426,11 @@ export const MemoizedMarkdown = memo(
 				onPointerDownCapture={recordDiagramLinkPress}
 			>
 				<Streamdown
-					allowedTags={remarkPlugins ? chipTokenAllowedTags : undefined}
+					allowedTags={chipTokens?.size ? chipTokenAllowedTags : undefined}
 					className={cn("cline-markdown", classNames)}
-					components={remarkPlugins ? chipTokenComponents : markdownComponents}
+					components={
+						chipTokens?.size ? chipTokenComponents : markdownComponents
+					}
 					controls={agentMarkdownControls}
 					dir="auto"
 					isAnimating={streaming}
