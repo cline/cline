@@ -869,7 +869,13 @@ class SdkUrlMcpClient implements McpServerClient {
 			}
 			await connecting;
 			connection.signal.throwIfAborted();
-			await authContext.clearError();
+			// Neither an unauthenticated nor a stale-token `initialize` (200)
+			// proves a server's protected calls are authorized: `tools/call` may
+			// still require fresh credentials. Keep any pending authorization flag
+			// until `saveTokens` or `authorizeMcpServerOAuth` resolves it.
+			if (!authContext.isAuthorizationRequired()) {
+				await authContext.clearError();
+			}
 			connection.signal.throwIfAborted();
 			this.client = client;
 		} catch (error) {
