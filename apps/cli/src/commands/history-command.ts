@@ -78,7 +78,7 @@ export function registerHistoryCommand({
 	const historyUpdateCmd = historyCmd
 		.command("update")
 		.description("Update a session in history")
-		.option("--metadata <json>", "Metadata as JSON string")
+		.option("--metadata <json>", "Metadata as a JSON object")
 		.option("--prompt <text>", "New prompt text")
 		.option("--session-id <id>", "Session ID to update")
 		.option("--title <text>", "New title")

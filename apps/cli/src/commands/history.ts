@@ -59,7 +59,11 @@ async function runHistoryUpdate(
 	let metadata: Record<string, unknown> | undefined;
 	if (metadataStr) {
 		try {
-			metadata = JSON.parse(metadataStr);
+			const parsed: unknown = JSON.parse(metadataStr);
+			if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+				throw new Error("expected a JSON object");
+			}
+			metadata = parsed as Record<string, unknown>;
 		} catch (error) {
 			io.writeErr(
 				`Invalid metadata JSON: ${error instanceof Error ? error.message : String(error)}`,
