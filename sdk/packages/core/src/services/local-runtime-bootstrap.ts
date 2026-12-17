@@ -1,4 +1,4 @@
-import { resolveProviderRequestHeaders } from "@cline/llms";
+import { resolveProviderRequestHeadersWithUserAgent } from "@cline/llms";
 import type {
 	AgentConfig,
 	AgentEvent,
@@ -205,7 +205,7 @@ function buildProviderConfig(
 		config.providerConfig?.providerId === config.providerId
 			? config.providerConfig
 			: undefined;
-	const resolvedHeaders = resolveProviderRequestHeaders({
+	const resolvedHeaders = resolveProviderRequestHeadersWithUserAgent({
 		providerId: config.providerId,
 		sessionId,
 		source,
@@ -248,9 +248,7 @@ function buildProviderConfig(
 		...toProviderConfig(settings),
 		...(sessionProviderConfig ?? {}),
 	};
-	if (resolvedHeaders) {
-		providerConfig.headers = resolvedHeaders;
-	}
+	providerConfig.headers = resolvedHeaders;
 	if (config.knownModels) {
 		providerConfig.knownModels = config.knownModels;
 	}

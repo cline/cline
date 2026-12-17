@@ -355,6 +355,87 @@ describe("HubRuntimeHost", () => {
 		});
 	});
 
+	it.each([
+		{
+			name: "a mixed case User-Agent",
+			stored: { "uSeR-aGeNt": "LocalProxy/1.0", "x-trace": "fixture" },
+			sent: { "uSeR-aGeNt": "LocalProxy/1.0", "x-trace": "fixture" },
+		},
+		{
+			name: "no User-Agent",
+			stored: { "x-trace": "fixture" },
+			sent: { "User-Agent": "Cline/3.0.76", "x-trace": "fixture" },
+		},
+		{
+			name: "no headers",
+			stored: undefined,
+			sent: { "User-Agent": "Cline/3.0.76" },
+		},
+	])("keeps stored provider headers with $name through the hub", async ({
+		stored,
+		sent,
+	}) => {
+		subscribeMock.mockReturnValue(() => {});
+		commandMock.mockResolvedValue({
+			payload: {
+				session: {
+					sessionId: "sess-headers",
+					status: "running",
+					createdAt: Date.now(),
+					updatedAt: Date.now(),
+					workspaceRoot: "/tmp/project",
+					cwd: "/tmp/project",
+				},
+			},
+		});
+		const { HubRuntimeHost } = await import("./hub-runtime-host");
+		const { prepareLocalRuntimeBootstrap } = await import(
+			"../../services/local-runtime-bootstrap"
+		);
+		const host = new HubRuntimeHost({ url: "ws://127.0.0.1:25463/hub" });
+
+		await host.startSession({
+			config: {
+				...createConfig(),
+				providerId: "openai-compatible",
+				modelId: "local-model",
+			},
+			localRuntime: {
+				extensionContext: { client: { name: "cline-cli", version: "3.0.76" } },
+			},
+		});
+		const { sessionConfig } = commandMock.mock.calls[0][1];
+		const bootstrap = await prepareLocalRuntimeBootstrap({
+			input: { config: sessionConfig },
+			localRuntime: {
+				extensionContext: { client: { name: "cline-cli", version: "3.0.76" } },
+			},
+			sessionId: "sess-headers",
+			providerSettingsManager: {
+				getProviderSettings: () => ({
+					provider: "openai-compatible",
+					model: "local-model",
+					headers: stored,
+				}),
+			} as never,
+			defaultTelemetry: undefined,
+			defaultToolPolicies: undefined,
+			onPluginEvent: () => {},
+			onTeamEvent: () => {},
+			createSpawnTool: () => ({
+				name: "spawn",
+				description: "",
+				inputSchema: {},
+				execute: vi.fn(),
+			}),
+			readSessionMetadata: async () => undefined,
+			writeSessionMetadata: async () => {},
+		});
+
+		expect(sessionConfig.headers).toBeUndefined();
+		expect(bootstrap.providerConfig.headers).toEqual(sent);
+	});
+
 	it("reconstructs tool content updates from hub events", async () => {
 		let onEvent: ((event: HubEventEnvelope) => void) | undefined;
 		subscribeMock.mockImplementation((listener) => {
