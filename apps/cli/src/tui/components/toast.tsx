@@ -1,5 +1,5 @@
 import { useTerminalDimensions } from "@opentui/react";
-import { useTheme } from "../hooks/use-theme";
+import { useDialogPalette } from "../hooks/use-theme";
 
 export type ToastVariant = "info" | "success" | "error";
 
@@ -10,16 +10,16 @@ export type ToastState = {
 
 export function Toast(props: { toast: ToastState | null }) {
 	const { width } = useTerminalDimensions();
-	const theme = useTheme();
+	const palette = useDialogPalette();
 
 	if (!props.toast) {
 		return null;
 	}
 
 	const variantColor: Record<ToastVariant, string> = {
-		info: theme.accents.act,
-		success: theme.accents.success,
-		error: theme.accents.error,
+		info: palette.act,
+		success: palette.success,
+		error: palette.error,
 	};
 	const availableWidth = Math.max(1, width - 4);
 	const maxWidth = Math.min(44, availableWidth);
@@ -36,6 +36,7 @@ export function Toast(props: { toast: ToastState | null }) {
 			top={1}
 			right={right}
 			width={boxWidth}
+			backgroundColor={palette.surface}
 			border
 			borderStyle="rounded"
 			borderColor={color}
