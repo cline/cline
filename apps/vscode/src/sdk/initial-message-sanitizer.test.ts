@@ -246,4 +246,111 @@ describe("sanitizeInitialMessagesForSessionStart", () => {
 			content: "file contents",
 		})
 	})
+
+	it("leaves a well-formed tool exchange untouched", () => {
+		const input = [
+			{
+				role: "assistant",
+				content: [
+					{
+						type: "tool_use",
+						id: "toolu_1",
+						name: "read_file",
+						input: { path: "a.ts" },
+					},
+				],
+			},
+			{
+				role: "user",
+				content: [
+					{
+						type: "tool_result",
+						tool_use_id: "toolu_1",
+						name: "read_file",
+						content: "file contents",
+					},
+				],
+			},
+		]
+
+		const result = sanitizeInitialMessagesForSessionStart(input)
+		expect(result).toBe(input)
+	})
+
+	it("moves results persisted after an assistant error message back to their tool calls", () => {
+		const input = [
+			{
+				role: "assistant",
+				content: [
+					{ type: "tool_use", id: "toolu_A", name: "run_commands", input: {} },
+					{ type: "tool_use", id: "toolu_B", name: "run_commands", input: {} },
+				],
+			},
+			// A failed request is persisted as an assistant message, so an
+			// interrupted turn can leave it between the calls and the results.
+			{ role: "assistant", content: [{ type: "text", text: "Cannot connect to API: EAI_AGAIN" }] },
+			{
+				role: "user",
+				content: [{ type: "tool_result", tool_use_id: "toolu_A", content: "first output" }],
+			},
+			{
+				role: "user",
+				content: [{ type: "tool_result", tool_use_id: "toolu_B", content: "second output" }],
+			},
+			{ role: "user", content: [{ type: "text", text: "[TASK RESUMPTION] continue" }] },
+		]
+
+		const result = sanitizeInitialMessagesForSessionStart(input)
+
+		expect(result).toHaveLength(4)
+		const results = (result[1] as { content: Array<Record<string, unknown>> }).content
+		expect(results).toHaveLength(2)
+		expect(results[0]).toMatchObject({
+			type: "tool_result",
+			tool_use_id: "toolu_A",
+			content: "first output",
+		})
+		expect(results[1]).toMatchObject({
+			type: "tool_result",
+			tool_use_id: "toolu_B",
+			content: "second output",
+		})
+		expect(result[2]).toMatchObject({
+			role: "assistant",
+			content: [{ type: "text", text: "Cannot connect to API: EAI_AGAIN" }],
+		})
+		expect(result[3]).toMatchObject({
+			role: "user",
+			content: [{ type: "text", text: "[TASK RESUMPTION] continue" }],
+		})
+	})
+
+	it("keeps one payload per tool_use id and prefers a real result over the migration stub", () => {
+		const placeholder = "[migration] Tool result missing in legacy conversation history."
+		const input = [
+			{
+				role: "assistant",
+				content: [{ type: "tool_use", id: "toolu_1", name: "read_file", input: {} }],
+			},
+			{
+				role: "user",
+				content: [{ type: "tool_result", tool_use_id: "toolu_1", content: placeholder }],
+			},
+			{
+				role: "user",
+				content: [{ type: "tool_result", tool_use_id: "toolu_1", content: "real output" }],
+			},
+		]
+
+		const result = sanitizeInitialMessagesForSessionStart(input)
+
+		expect(result).toHaveLength(2)
+		const results = (result[1] as { content: Array<Record<string, unknown>> }).content
+		expect(results).toHaveLength(1)
+		expect(results[0]).toMatchObject({
+			type: "tool_result",
+			tool_use_id: "toolu_1",
+			content: "real output",
+		})
+	})
 })
