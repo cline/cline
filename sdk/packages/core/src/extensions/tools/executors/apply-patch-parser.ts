@@ -357,6 +357,8 @@ function findContext(
 	let bestSimilarity = 0;
 	const findCore = (startIdx: number): [number, number, number] => {
 		const canonicalContext = canonicalize(context.join("\n"));
+		let bestIndex = -1;
+		let bestIndexSimilarity = 0;
 
 		for (let i = startIdx; i < lines.length; i++) {
 			const segment = canonicalize(
@@ -366,6 +368,10 @@ function findContext(
 				return [i, 0, 1];
 			}
 			const similarity = calculateSimilarity(segment, canonicalContext);
+			if (similarity > bestIndexSimilarity) {
+				bestIndex = i;
+				bestIndexSimilarity = similarity;
+			}
 			if (similarity > bestSimilarity) {
 				bestSimilarity = similarity;
 			}
@@ -402,17 +408,8 @@ function findContext(
 		}
 
 		const similarityThreshold = 0.66;
-		for (let i = startIdx; i < lines.length; i++) {
-			const segment = canonicalize(
-				lines.slice(i, i + context.length).join("\n"),
-			);
-			const similarity = calculateSimilarity(segment, canonicalContext);
-			if (similarity >= similarityThreshold) {
-				return [i, 1000, similarity];
-			}
-			if (similarity > bestSimilarity) {
-				bestSimilarity = similarity;
-			}
+		if (bestIndexSimilarity >= similarityThreshold) {
+			return [bestIndex, 1000, bestIndexSimilarity];
 		}
 
 		return [-1, 0, bestSimilarity];
