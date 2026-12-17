@@ -35,7 +35,8 @@ export const DEFAULT_GATEWAY_MAX_OUTPUT_TOKENS = 32_000;
  * limit. It never lowers the default: a model whose budget is smaller than
  * the flat default still gets the flat default here, and the separate
  * model-output-budget cap already prevents requesting more than a small
- * model can actually emit.
+ * model can actually emit (one token less, because the advertised budget is
+ * an exclusive ceiling for some gateways).
  */
 export const DEFAULT_GATEWAY_MAX_OUTPUT_FRACTION = 0.3;
 const GATEWAY_OUTPUT_RESERVE_TOKENS = 1_024;
@@ -245,7 +246,11 @@ export function resolveGatewayRequestMaxTokens(input: {
 	}
 
 	if (isPositiveFiniteNumber(input.model.maxOutputTokens)) {
-		caps.push(Math.floor(input.model.maxOutputTokens));
+		// Some gateways (e.g. Vercel AI Gateway in front of Bedrock) treat the
+		// advertised output budget as an exclusive ceiling and reject a request
+		// for exactly that many tokens ("...lower than 8192" for a limit of
+		// 8192). Stay one token below it.
+		caps.push(Math.max(1, Math.floor(input.model.maxOutputTokens) - 1));
 	}
 
 	if (isPositiveFiniteNumber(input.model.contextWindow)) {

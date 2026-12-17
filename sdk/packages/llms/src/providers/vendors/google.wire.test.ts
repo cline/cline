@@ -188,6 +188,8 @@ describe("Gemini output limit wire contract", () => {
 			maxOutputTokens: 32_768,
 			maxTokens: 262_144,
 		});
-		expect(config.maxOutputTokens).toBe(32_768);
+		// One token below the advertised maximum: gateways treat the published
+		// output budget as an exclusive ceiling.
+		expect(config.maxOutputTokens).toBe(32_767);
 	});
 });

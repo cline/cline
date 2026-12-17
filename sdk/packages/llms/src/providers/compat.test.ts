@@ -525,7 +525,7 @@ describe("createGatewayApiHandler.createMessage", () => {
 
 		expect(streamTextSpy).toHaveBeenCalledWith(
 			expect.objectContaining({
-				maxOutputTokens: 8_192,
+				maxOutputTokens: 8_191,
 			}),
 		);
 	});
