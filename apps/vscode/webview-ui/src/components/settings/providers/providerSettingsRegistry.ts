@@ -142,6 +142,15 @@ const GENERIC_PROVIDER_PRESENTATION_OVERRIDES: Record<string, GenericProviderPre
 		fallbackName: "ai&",
 		signupUrl: "https://console.aiand.com/",
 	},
+	malibu: {
+		allowsCustomIds: true,
+		fallbackName: "Malibu",
+		signupUrl: "https://malibu.tech/console/keys/?ref=ghcline",
+		baseUrlField: {
+			label: "Base URL",
+			placeholder: "https://api.malibu.tech/v1",
+		},
+	},
 	"zai-coding-plan": {
 		fallbackName: "Z.AI Coding Plan",
 	},

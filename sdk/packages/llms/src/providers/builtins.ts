@@ -557,6 +557,83 @@ function buildVertexModels(): Record<string, ModelInfo> {
 	};
 }
 
+function buildMalibuModels(): Record<string, ModelInfo> {
+	return {
+		"deepseek/deepseek-v4.1-flash": {
+			id: "deepseek/deepseek-v4.1-flash",
+			name: "DeepSeek V4.1 Flash",
+			contextWindow: 131_072,
+			maxInputTokens: 131_072,
+			maxTokens: 16_384,
+			capabilities: ["tools", "reasoning", "prompt-cache", "structured_output"],
+			pricing: { input: 0.02, output: 0.12, cacheRead: 0.004 },
+		},
+		"deepseek/deepseek-v4.1-flash-uncensored": {
+			id: "deepseek/deepseek-v4.1-flash-uncensored",
+			name: "DeepSeek V4.1 Flash Uncensored",
+			contextWindow: 131_072,
+			maxInputTokens: 131_072,
+			maxTokens: 16_384,
+			capabilities: ["tools", "reasoning", "prompt-cache"],
+			pricing: { input: 0.12, output: 0.48, cacheRead: 0.03 },
+		},
+		"deepseek/deepseek-v4.1-flash-uncensored-tee": {
+			id: "deepseek/deepseek-v4.1-flash-uncensored-tee",
+			name: "DeepSeek V4.1 Flash Uncensored (TEE)",
+			contextWindow: 131_072,
+			maxInputTokens: 131_072,
+			maxTokens: 16_384,
+			capabilities: ["tools", "reasoning", "prompt-cache"],
+			pricing: { input: 0.29, output: 1.19, cacheRead: 0.029 },
+		},
+		"zai-org/glm-5.3-flash-uncensored": {
+			id: "zai-org/glm-5.3-flash-uncensored",
+			name: "GLM 5.3 Flash Uncensored",
+			contextWindow: 200_000,
+			maxInputTokens: 200_000,
+			maxTokens: 16_384,
+			capabilities: ["tools", "reasoning"],
+			pricing: { input: 0.096, output: 0.32, cacheRead: 0.024 },
+		},
+		"moonshotai/kimi-k3.1-pro-uncensored": {
+			id: "moonshotai/kimi-k3.1-pro-uncensored",
+			name: "Kimi K3.1 Pro Uncensored",
+			contextWindow: 131_072,
+			maxInputTokens: 131_072,
+			maxTokens: 16_384,
+			capabilities: ["tools", "reasoning"],
+			pricing: { input: 0.4, output: 1.6, cacheRead: 0.1 },
+		},
+		"qwen-4-35b-a3b-uncensored": {
+			id: "qwen-4-35b-a3b-uncensored",
+			name: "Qwen 4 35B A3B Uncensored",
+			contextWindow: 131_072,
+			maxInputTokens: 131_072,
+			maxTokens: 16_384,
+			capabilities: ["tools"],
+			pricing: { input: 0.12, output: 0.72, cacheRead: 0.03 },
+		},
+		"claude-sonnet-5-5": {
+			id: "claude-sonnet-5-5",
+			name: "Claude Sonnet 5.5",
+			contextWindow: 200_000,
+			maxInputTokens: 200_000,
+			maxTokens: 16_384,
+			capabilities: ["tools", "reasoning", "prompt-cache"],
+			pricing: { input: 1.2, output: 6.0, cacheRead: 0.07 },
+		},
+		"gpt-6.2-astra": {
+			id: "gpt-6.2-astra",
+			name: "GPT 6.2 Astra",
+			contextWindow: 200_000,
+			maxInputTokens: 200_000,
+			maxTokens: 16_384,
+			capabilities: ["tools", "reasoning", "prompt-cache"],
+			pricing: { input: 3.99, output: 19.99, cacheRead: 0.29 },
+		},
+	};
+}
+
 function fallbackModelInfo(id: string, spec?: BuiltinSpec): ModelInfo {
 	const info: ModelInfo = {
 		id,
@@ -958,6 +1035,19 @@ const OPENAI_COMPATIBLE_SPEC_OVERRIDES: BuiltinSpecOverride[] = [
 		defaultModelId: "hicap-pro",
 		apiKeyEnv: ["HICAP_API_KEY"],
 		defaults: { baseUrl: "https://api.hicap.ai/v1" },
+	},
+	{
+		id: "malibu",
+		name: "Malibu",
+		description:
+			"OpenAI-compatible AI router serving 52+ uncensored, hardware-attested TEE, and frontier models",
+		family: "openai-compatible",
+		capabilities: ["tools", "reasoning", "prompt-cache"],
+		defaultModelId: "deepseek/deepseek-v4.1-flash",
+		apiKeyEnv: ["MALIBU_API_KEY"],
+		modelsFactory: buildMalibuModels,
+		docsUrl: "https://malibu.tech/console/keys/?ref=ghcline",
+		defaults: { baseUrl: "https://api.malibu.tech/v1" },
 	},
 	{
 		id: "nousResearch",
