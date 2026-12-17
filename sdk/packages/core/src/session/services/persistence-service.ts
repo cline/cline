@@ -460,6 +460,15 @@ export class UnifiedSessionPersistenceService {
 			if (!latest) return undefined;
 			if (isNonTerminalSessionStatus(latest.status) === false) return latest;
 
+			// Recovery can sweep many sessions at once (first launch after an
+			// update). Keep each session's real last-activity time instead of
+			// stamping them all with `detectedAt`, otherwise every recovered
+			// session collapses to the same timestamp and recency sorting breaks.
+			const endedAt =
+				typeof latest.updatedAt === "string" && latest.updatedAt.length > 0
+					? latest.updatedAt
+					: detectedAt;
+
 			const nextMetadata = {
 				...(latest.metadata ?? {}),
 				terminal_marker: reason,
@@ -471,9 +480,10 @@ export class UnifiedSessionPersistenceService {
 			const changed = await this.adapter.updateSession({
 				sessionId: latest.sessionId,
 				status: "failed",
-				endedAt: detectedAt,
+				endedAt,
 				exitCode: 1,
 				metadata: nextMetadata,
+				updatedAt: endedAt,
 				expectedStatusLock: latest.statusLock,
 			});
 			if (!changed.updated) continue;
@@ -485,7 +495,7 @@ export class UnifiedSessionPersistenceService {
 
 			const manifest = buildManifestFromRow(latest, {
 				status: "failed",
-				endedAt: detectedAt,
+				endedAt,
 				exitCode: 1,
 				metadata: nextMetadata,
 			});
@@ -503,11 +513,11 @@ export class UnifiedSessionPersistenceService {
 			return {
 				...latest,
 				status: "failed",
-				endedAt: detectedAt,
+				endedAt,
 				exitCode: 1,
 				metadata: nextMetadata,
 				statusLock: changed.statusLock,
-				updatedAt: detectedAt,
+				updatedAt: endedAt,
 			};
 		}
 		return await this.adapter.getSession(row.sessionId);

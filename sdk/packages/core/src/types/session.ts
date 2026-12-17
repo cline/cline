@@ -114,6 +114,8 @@ export interface PersistedSessionUpdateInput {
 	agentId?: string | null;
 	conversationId?: string | null;
 	setRunning?: boolean;
+	/** Write time for the row. Defaults to now; recovery passes last activity. */
+	updatedAt?: string;
 }
 
 export interface SessionPersistenceAdapter {
