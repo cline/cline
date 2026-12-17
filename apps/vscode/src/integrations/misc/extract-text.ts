@@ -11,6 +11,39 @@ import { truncateContent } from "@/shared/content-limits"
 import { Logger } from "@/shared/services/Logger"
 import { sanitizeNotebookForLLM } from "./notebook-utils"
 
+const MAX_TEXT_FILE_BYTES = 20 * 1000 * 1024
+
+/** Some Python sources with a PEP 263 encoding declaration look binary to a byte heuristic. */
+export async function extractDeclaredPythonText(filePath: string, size: number): Promise<string | undefined> {
+	if (size > MAX_TEXT_FILE_BYTES) {
+		return undefined
+	}
+	const bytes = await fs.readFile(filePath)
+	const [first, second] = bytes
+		.subarray(0, 512)
+		.toString("latin1")
+		.split(/\r\n?|\n/, 2)
+	const cookie = /^[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)/
+	const encoding = first.match(cookie)?.[1] ?? (/^[ \t\f]*(?:#|$)/.test(first) && second?.match(cookie)?.[1])
+	if (!encoding || !iconv.encodingExists(encoding)) {
+		return undefined
+	}
+	try {
+		const decoder = new TextDecoder(encoding, { fatal: true })
+		if (decoder.decode(Buffer.from("# coding:")) !== "# coding:") {
+			return undefined
+		}
+		const text = decoder.decode(bytes)
+		// biome-ignore lint/suspicious/noControlCharactersInRegex: Reject control bytes other than ordinary source whitespace.
+		if (/[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f]/.test(text) || !iconv.encode(text, encoding).equals(bytes)) {
+			return undefined
+		}
+		return truncateContent(text)
+	} catch {
+		return undefined
+	}
+}
+
 export async function detectEncoding(fileBuffer: Buffer, fileExtension?: string): Promise<string> {
 	const detected = chardet.detect(fileBuffer)
 	if (typeof detected === "string") {
@@ -63,7 +96,7 @@ async function callTextExtractionFunctions(filePath: string): Promise<string> {
 		default:
 			// Check file size with stat() first - faster than reading entire file for size check
 			const fileStat = await fs.stat(filePath)
-			if (fileStat.size > 20 * 1000 * 1024) {
+			if (fileStat.size > MAX_TEXT_FILE_BYTES) {
 				// 20MB limit (20 * 1000 * 1024 bytes, decimal MB)
 				throw new Error(`File is too large to read into context.`)
 			}

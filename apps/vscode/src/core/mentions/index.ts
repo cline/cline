@@ -1,5 +1,5 @@
 import { diagnosticsToProblemsString } from "@integrations/diagnostics"
-import { extractTextFromFile } from "@integrations/misc/extract-text"
+import { extractDeclaredPythonText, extractTextFromFile } from "@integrations/misc/extract-text"
 import { openFile } from "@integrations/misc/open-file"
 import { UrlContentFetcher } from "@services/browser/UrlContentFetcher"
 import { telemetryService } from "@services/telemetry"
@@ -220,7 +220,7 @@ export async function parseMentions(
 					telemetryService.captureMentionFailed(mentionType, "not_found", errorMsg)
 				} else {
 					try {
-						const content = await getFileOrFolderContent(mentionPath, targetRoot.path)
+						const content = await getFileOrFolderContent(mentionPath, targetRoot.path, true)
 						if (mention.endsWith("/")) {
 							parsedText += `\n\n<folder_content path="${mentionPath}" workspace="${workspaceHint}">\n${content}\n</folder_content>`
 						} else {
@@ -248,7 +248,7 @@ export async function parseMentions(
 			} else {
 				// Legacy single workspace mode
 				try {
-					const content = await getFileOrFolderContent(mentionPath, cwd)
+					const content = await getFileOrFolderContent(mentionPath, cwd, true)
 					if (mention.endsWith("/")) {
 						parsedText += `\n\n<folder_content path="${mentionPath}">\n${content}\n</folder_content>`
 					} else {
@@ -331,7 +331,7 @@ export async function parseMentions(
 	return parsedText
 }
 
-async function getFileOrFolderContent(mentionPath: string, cwd: string): Promise<string> {
+async function getFileOrFolderContent(mentionPath: string, cwd: string, explicitWorkspace = false): Promise<string> {
 	const absPath = path.resolve(cwd, mentionPath)
 
 	try {
@@ -340,6 +340,16 @@ async function getFileOrFolderContent(mentionPath: string, cwd: string): Promise
 		if (stats.isFile()) {
 			const isBinary = await isBinaryFile(absPath).catch(() => false)
 			if (isBinary) {
+				if (explicitWorkspace && path.extname(mentionPath) === ".py") {
+					const [root, file] = await Promise.all([fs.realpath(cwd), fs.realpath(absPath)])
+					const relative = path.relative(root, file)
+					if (relative && !relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative)) {
+						const source = await extractDeclaredPythonText(file, stats.size)
+						if (source !== undefined) {
+							return source
+						}
+					}
+				}
 				return "(Binary file, unable to display content)"
 			}
 			const content = await extractTextFromFile(absPath)
