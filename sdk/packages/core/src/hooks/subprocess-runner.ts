@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { StringDecoder } from "node:string_decoder";
 import {
 	augmentNodeCommandForDebug,
 	withResolvedClineBuildEnv,
@@ -201,6 +202,11 @@ export async function runSubprocessEvent(
 	});
 	let stdout = "";
 	let stderr = "";
+	// Decoding a chunk on its own replaces a multi-byte character whose bytes
+	// straddle two chunks. A decoder per stream keeps the incomplete sequence
+	// buffered until its remaining bytes arrive.
+	const stdoutDecoder = new StringDecoder("utf8");
+	const stderrDecoder = new StringDecoder("utf8");
 	let timedOut = false;
 	let timeoutId: NodeJS.Timeout | undefined;
 
@@ -209,11 +215,21 @@ export async function runSubprocessEvent(
 		throw new Error("runSubprocessEvent failed to create stdout/stderr pipes");
 	}
 	child.stdout?.on("data", (chunk: Buffer | string) => {
-		stdout += chunk.toString();
+		stdout += typeof chunk === "string" ? chunk : stdoutDecoder.write(chunk);
 	});
 	child.stderr?.on("data", (chunk: Buffer | string) => {
-		stderr += chunk.toString();
+		stderr += typeof chunk === "string" ? chunk : stderrDecoder.write(chunk);
 	});
+	// Flush any trailing partial multi-byte sequence when the result settles.
+	// Settlement is either the "close" event, where the pipes reached EOF, or
+	// the exit fallback after the grace period, where a grandchild still holds
+	// the pipe open, so this is not an EOF-only path. end() reports a sequence
+	// that is still incomplete as a replacement character, which is what
+	// decoding that chunk on its own already did.
+	const flushDecoders = () => {
+		stdout += stdoutDecoder.end();
+		stderr += stderrDecoder.end();
+	};
 
 	// Install all lifecycle listeners before yielding. Fast commands can close
 	// while stdin is being flushed, especially on Windows; attaching the result
@@ -246,6 +262,7 @@ export async function runSubprocessEvent(
 			}
 			done = true;
 			clearTimers();
+			flushDecoders();
 			const { parsedJson, parseError } = parseStdout(stdout);
 			resolve({
 				exitCode,
