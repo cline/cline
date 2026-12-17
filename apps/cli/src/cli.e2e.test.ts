@@ -215,7 +215,7 @@ describe("cli e2e", () => {
 		expect(asText(result.stderr)).not.toContain(
 			"JSON output mode requires a prompt argument or piped stdin",
 		);
-		expect(asText(result.stdout)).toContain('"hookEventName":"agent_start"');
+		expect(asText(result.stdout)).toContain('"type":"iteration_start"');
 	}, 30_000);
 
 	it("accepts a socket stdin prompt in json mode", () => {
@@ -234,7 +234,7 @@ describe("cli e2e", () => {
 		expect(asText(result.stderr)).not.toContain(
 			"JSON output mode requires a prompt argument or piped stdin",
 		);
-		expect(asText(result.stdout)).toContain('"hookEventName":"agent_start"');
+		expect(asText(result.stdout)).toContain('"type":"iteration_start"');
 	}, 30_000);
 
 	it("rejects interactive mode with json output", () => {
