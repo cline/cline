@@ -87,6 +87,59 @@ describe("buildSkillsArgs", () => {
 		expect(buildSkillsArgs(["r", "my-skill"])).toContain("cline");
 	});
 
+	it("scopes the add alias `a` to cline", () => {
+		expect(buildSkillsArgs(["a", "owner/repo"])).toEqual([
+			"-y",
+			SKILLS_CLI_PACKAGE,
+			"a",
+			"owner/repo",
+			"--agent",
+			"cline",
+		]);
+		expect(buildSkillsArgs(["-g", "a", "owner/repo"])).toEqual([
+			"-y",
+			SKILLS_CLI_PACKAGE,
+			"-g",
+			"a",
+			"owner/repo",
+			"--agent",
+			"cline",
+		]);
+		expect(buildSkillsArgs(["--global", "a", "./example-skill", "-y"])).toEqual(
+			[
+				"-y",
+				SKILLS_CLI_PACKAGE,
+				"--global",
+				"a",
+				"./example-skill",
+				"-y",
+				"--agent",
+				"cline",
+			],
+		);
+	});
+
+	it("does not inject for `a` when the user already targeted an agent", () => {
+		expect(
+			buildSkillsArgs(["a", "owner/repo", "--agent", "cursor"]),
+		).not.toContain("cline");
+		expect(buildSkillsArgs(["a", "owner/repo", "-a", "cursor"])).not.toContain(
+			"cline",
+		);
+		expect(
+			buildSkillsArgs(["a", "owner/repo", "--agent=cursor"]),
+		).not.toContain("cline");
+		expect(
+			buildSkillsArgs(["--agent", "cursor", "a", "owner/repo"]),
+		).not.toContain("cline");
+		expect(buildSkillsArgs(["-a", "cursor", "a", "owner/repo"])).not.toContain(
+			"cline",
+		);
+		expect(
+			buildSkillsArgs(["--agent=cursor", "a", "owner/repo"]),
+		).not.toContain("cline");
+	});
+
 	it("ignores leading flags when detecting the subcommand", () => {
 		expect(buildSkillsArgs(["--global", "install", "owner/repo"])).toContain(
 			"cline",
