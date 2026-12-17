@@ -924,14 +924,17 @@ function readSelectionFromState(providerId: ProviderId, mode: Mode): ResolvedMod
 		return rememberedSelection ?? providerSettingsSelection
 	}
 
-	if (!isKnownModelIdForProvider(providerId, modelId)) {
+	if (rememberedSelection?.modelId === modelId) {
+		return rememberedSelection
+	}
+
+	const hasProviderSpecificModelIdKey =
+		getModelIdKey(providerId, mode) !== modePair(mode, "planModeApiModelId", "actModeApiModelId")
+	if (!hasProviderSpecificModelIdKey && !isKnownModelIdForProvider(providerId, modelId)) {
 		return rememberedSelection ?? providerSettingsSelection
 	}
 
-	if (!rememberedSelection || rememberedSelection.modelId !== modelId) {
-		return providerSettingsSelection
-	}
-	return rememberedSelection
+	return resolveSelection({ providerId, modelId })
 }
 
 /**

@@ -482,6 +482,121 @@ describe("createProviderConfigStore", () => {
 		})
 	})
 
+	it.each([
+		["ollama", "planModeOllamaModelId", "actModeOllamaModelId"],
+		["lmstudio", "planModeLmStudioModelId", "actModeLmStudioModelId"],
+	] as const)("restores separate %s Plan and Act selections from state after reload", async (provider, planKey, actKey) => {
+		const { createProviderConfigStore } = await import("./store")
+		mocks.setApiConfiguration({
+			planActSeparateModelsSetting: true,
+			planModeApiProvider: provider,
+			actModeApiProvider: provider,
+			[planKey]: "local-plan-model:latest",
+			[actKey]: "local-act-model:latest",
+		})
+		mocks.setProviderSettings({ [provider]: { provider, model: "local-act-model:latest" } })
+		const store = createProviderConfigStore()
+		const providerId = parseProviderId(provider)
+
+		expect(store.readSelection(providerId, "plan")?.modelId).toBe("local-plan-model:latest")
+		expect(store.readSelection(providerId, "act")?.modelId).toBe("local-act-model:latest")
+	})
+
+	it("restores separate Plan and Act catalog selections from the shared model id slot after reload", async () => {
+		const { createProviderConfigStore } = await import("./store")
+		mocks.setGeneratedModels("deepseek", { "deepseek-plan": modelInfoA, "deepseek-act": modelInfoB })
+		mocks.setApiConfiguration({
+			planActSeparateModelsSetting: true,
+			planModeApiProvider: "deepseek",
+			actModeApiProvider: "deepseek",
+			planModeApiModelId: "deepseek-plan",
+			actModeApiModelId: "deepseek-act",
+		})
+		mocks.setProviderSettings({ deepseek: { provider: "deepseek", model: "deepseek-act" } })
+		const store = createProviderConfigStore()
+		const providerId = parseProviderId("deepseek")
+
+		expect(store.readSelection(providerId, "plan")).toMatchObject({ modelId: "deepseek-plan", modelInfo: modelInfoA })
+		expect(store.readSelection(providerId, "act")).toMatchObject({ modelId: "deepseek-act", modelInfo: modelInfoB })
+	})
+
+	it("ignores a shared model id slot holding an id outside the active provider's catalog after reload", async () => {
+		const { createProviderConfigStore } = await import("./store")
+		mocks.setGeneratedModels("anthropic", { "claude-act": modelInfoB })
+		mocks.setApiConfiguration({ planModeApiProvider: "anthropic", planModeApiModelId: "gemini-x" })
+		mocks.setProviderSettings({ anthropic: { provider: "anthropic", model: "claude-act" } })
+		const store = createProviderConfigStore()
+
+		expect(store.readSelection(parseProviderId("anthropic"), "plan")?.modelId).toBe("claude-act")
+	})
+
+	it("keeps the remembered selection when the shared model id slot holds an id outside the active provider's catalog", async () => {
+		const { createProviderConfigStore } = await import("./store")
+		mocks.setGeneratedModels("deepseek", { "deepseek-plan": modelInfoA, "deepseek-act": modelInfoB })
+		mocks.setApiConfiguration({
+			planActSeparateModelsSetting: true,
+			planModeApiProvider: "deepseek",
+			actModeApiProvider: "deepseek",
+		})
+		const store = createProviderConfigStore()
+		const providerId = parseProviderId("deepseek")
+
+		store.commitSelection(providerId, "plan", { providerId, modelId: "deepseek-plan" })
+		store.commitSelection(providerId, "act", { providerId, modelId: "deepseek-act" })
+		mocks.setApiConfiguration({ ...mocks.getApiConfiguration(), planModeApiModelId: "gemini-x" })
+
+		expect(store.readSelection(providerId, "plan")?.modelId).toBe("deepseek-plan")
+	})
+
+	it("keeps the remembered selection metadata when it matches the state model id", async () => {
+		const { createProviderConfigStore } = await import("./store")
+		mocks.setApiConfiguration({ planModeApiProvider: "ollama" })
+		const store = createProviderConfigStore()
+		const providerId = parseProviderId("ollama")
+		const selection = selectionFromModelInfo(providerId, "local-plan-model:latest", modelInfoA)
+
+		store.commitSelection(providerId, "plan", selection, modelInfoB)
+
+		expect(store.readSelection(providerId, "plan")).toMatchObject({
+			modelId: "local-plan-model:latest",
+			overrides: selection.overrides,
+			modelInfoSource: "catalog",
+			baseModelInfo: modelInfoB,
+		})
+	})
+
+	it("prefers the state model id over a remembered selection for a different model", async () => {
+		const { createProviderConfigStore } = await import("./store")
+		mocks.setApiConfiguration({ planModeApiProvider: "ollama" })
+		const store = createProviderConfigStore()
+		const providerId = parseProviderId("ollama")
+
+		store.commitSelection(providerId, "plan", { providerId, modelId: "local-plan-model:latest" })
+		mocks.setApiConfiguration({ ...mocks.getApiConfiguration(), planModeOllamaModelId: "local-other-model:latest" })
+
+		expect(store.readSelection(providerId, "plan")?.modelId).toBe("local-other-model:latest")
+	})
+
+	it("mirrors local provider selections to both modes when separate models are disabled", async () => {
+		const { createProviderConfigStore } = await import("./store")
+		mocks.setApiConfiguration({
+			planActSeparateModelsSetting: false,
+			planModeApiProvider: "ollama",
+			actModeApiProvider: "ollama",
+		})
+		const store = createProviderConfigStore()
+		const providerId = parseProviderId("ollama")
+
+		store.commitSelection(providerId, "plan", { providerId, modelId: "local-model:latest" })
+
+		expect(mocks.getApiConfiguration()).toMatchObject({
+			planModeOllamaModelId: "local-model:latest",
+			actModeOllamaModelId: "local-model:latest",
+		})
+		expect(store.readSelection(providerId, "plan")?.modelId).toBe("local-model:latest")
+		expect(store.readSelection(providerId, "act")?.modelId).toBe("local-model:latest")
+	})
+
 	it("does not combine a generic provider's remembered model info with another provider's active model id", async () => {
 		const { createProviderConfigStore } = await import("./store")
 		const store = createProviderConfigStore()
