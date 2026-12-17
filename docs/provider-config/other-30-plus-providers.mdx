@@ -37,6 +37,7 @@ Use this page for providers that follow the same setup pattern.
   - [Together](#together)
   - [Vercel AI Gateway](#vercel-ai-gateway)
   - [VS Code Language Model API](#vs-code-language-model-api)
+  - [Vuto](#vuto)
   - [xAI (Grok)](#xai-grok)
 
 ## Shared Configuration in Cline
@@ -361,6 +362,17 @@ VS Code Language Model API support lets Cline use models exposed by the VS Code 
 1. Use VS Code with LM API-compatible model access configured.
 2. Ensure the language model integration is available in your environment.
 3. In Cline, select **VS Code Language Model API**.
+
+### Vuto
+Vuto offers Vuto 2 (`vuto-2`, 524k context, prompt caching, vision, and tool calling) through an OpenAI-compatible API.
+
+**Website:** [https://vuto.ai/developers](https://vuto.ai/developers)
+
+#### Basic Setup
+
+1. Create an API key in the [Vuto Console](https://vuto.ai/console/keys).
+2. In Cline, choose **Vuto** and paste your `VUTO_API_KEY`.
+3. Select `vuto-2` (default base URL: `https://vuto.ai/v2`).
 
 ### xAI (Grok)
 xAI provides Grok models through its API platform.
