@@ -14,15 +14,19 @@ export type ReasoningEffortValue = ReasoningLevel;
 export const DEFAULT_REASONING_EFFORT: ReasoningEffortValue | undefined =
 	undefined;
 
+function isReasoningEffortValue(value: string): value is ReasoningEffortValue {
+	return Object.hasOwn(REASONING_EFFORT_RATIOS, value);
+}
+
 export function resolveEffectiveReasoningEffort(
 	reasoningEffort?: string,
 	thinking?: boolean,
 ): ReasoningEffortValue | undefined {
-	if (
-		typeof reasoningEffort === "string" &&
-		reasoningEffort.toLowerCase() in REASONING_EFFORT_RATIOS
-	) {
-		return reasoningEffort.toLowerCase() as ReasoningEffortValue;
+	if (typeof reasoningEffort === "string") {
+		const normalizedEffort = reasoningEffort.toLowerCase();
+		if (isReasoningEffortValue(normalizedEffort)) {
+			return normalizedEffort;
+		}
 	}
 
 	return thinking ? DEFAULT_REASONING_EFFORT : undefined;
@@ -35,11 +39,14 @@ export function resolveReasoningEffortRatio(
 	const normalizedEffort =
 		typeof effort === "string" ? effort.toLowerCase() : undefined;
 
-	if (normalizedEffort && normalizedEffort in REASONING_EFFORT_RATIOS) {
-		return REASONING_EFFORT_RATIOS[normalizedEffort as ReasoningEffortValue];
+	if (normalizedEffort && isReasoningEffortValue(normalizedEffort)) {
+		return REASONING_EFFORT_RATIOS[normalizedEffort];
 	}
 
-	if (options?.fallbackEffort) {
+	if (
+		options?.fallbackEffort &&
+		isReasoningEffortValue(options.fallbackEffort)
+	) {
 		return REASONING_EFFORT_RATIOS[options.fallbackEffort];
 	}
 
