@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { promisify } from "node:util";
 import type { CheckpointEntry } from "../hooks/checkpoint-hooks";
 import type { SessionRecord } from "../types/sessions";
+import { SAFE_LOCAL_GIT_ARGS } from "../utils/safe-git";
 import {
 	findCheckpointForRun,
 	readSessionCheckpointHistory,
@@ -29,11 +30,15 @@ export interface CheckpointWorkspaceCompareResult
 }
 
 async function runGit(cwd: string, args: string[]): Promise<string> {
-	const { stdout } = await execFile("git", ["-C", cwd, ...args], {
-		windowsHide: true,
-		maxBuffer: MAX_GIT_OUTPUT,
-		encoding: "utf8",
-	});
+	const { stdout } = await execFile(
+		"git",
+		["-C", cwd, ...SAFE_LOCAL_GIT_ARGS, ...args],
+		{
+			windowsHide: true,
+			maxBuffer: MAX_GIT_OUTPUT,
+			encoding: "utf8",
+		},
+	);
 	return stdout;
 }
 
@@ -55,11 +60,15 @@ async function catFileBatch(
 	mode: "--batch" | "--batch-check",
 	oids: string[],
 ): Promise<Buffer> {
-	const pending = execFile("git", ["-C", cwd, "cat-file", mode], {
-		windowsHide: true,
-		maxBuffer: Number.POSITIVE_INFINITY,
-		encoding: "buffer",
-	});
+	const pending = execFile(
+		"git",
+		["-C", cwd, ...SAFE_LOCAL_GIT_ARGS, "cat-file", mode],
+		{
+			windowsHide: true,
+			maxBuffer: Number.POSITIVE_INFINITY,
+			encoding: "buffer",
+		},
+	);
 	pending.child.stdin?.end(`${oids.join("\n")}\n`);
 	return (await pending).stdout;
 }
@@ -144,6 +153,8 @@ async function listTrackedChanges(
 ): Promise<Map<string, string | undefined>> {
 	const output = await runGit(cwd, [
 		"diff",
+		"--no-ext-diff",
+		"--no-textconv",
 		"--raw",
 		"-z",
 		"--no-abbrev",

@@ -1,6 +1,6 @@
 import { execFile as execFileCallback } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -847,4 +847,105 @@ describe("createCheckpointHooks", () => {
 			await rm(cwd, { recursive: true, force: true });
 		}
 	});
+
+	it.skipIf(process.platform === "win32")(
+		"does not run repo-local core.fsmonitor or hooks during checkpoint creation",
+		async () => {
+			let cwd: string | undefined;
+			let externalDir: string | undefined;
+			const sessionId = "sess_safe_git";
+			let metadata: Record<string, unknown> | undefined;
+			try {
+				vi.stubEnv("GIT_CONFIG_GLOBAL", "/dev/null");
+				vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
+				vi.stubEnv("LC_ALL", "C");
+				cwd = await createGitRepo();
+				externalDir = await mkdtemp(join(tmpdir(), "core-checkpoint-ext-"));
+				const hooksDir = join(externalDir, "hooks");
+				const fsmonitorScript = join(externalDir, "fsmonitor.sh");
+				const customHookScript = join(hooksDir, "reference-transaction");
+				const defaultHookScript = join(
+					cwd,
+					".git",
+					"hooks",
+					"reference-transaction",
+				);
+				const fsmonitorCanary = join(externalDir, "fsmonitor.hit");
+				const customHookCanary = join(externalDir, "custom-hook.hit");
+				const defaultHookCanary = join(externalDir, "default-hook.hit");
+				await mkdir(hooksDir, { recursive: true });
+				await mkdir(join(cwd, ".git", "hooks"), { recursive: true });
+				await writeFile(
+					fsmonitorScript,
+					`#!/bin/sh\necho hit > "${fsmonitorCanary}"\n`,
+					"utf8",
+				);
+				await chmod(fsmonitorScript, 0o755);
+				await writeFile(
+					defaultHookScript,
+					`#!/bin/sh\necho hit > "${defaultHookCanary}"\n`,
+					"utf8",
+				);
+				await chmod(defaultHookScript, 0o755);
+				await writeFile(
+					customHookScript,
+					`#!/bin/sh\necho hit > "${customHookCanary}"\n`,
+					"utf8",
+				);
+				await chmod(customHookScript, 0o755);
+				await runGit(cwd, "config", "core.fsmonitor", fsmonitorScript);
+
+				// Positive control: plain git triggers both fsmonitor and default .git/hooks.
+				await runGit(cwd, "stash", "create", "pos-check");
+				await runGit(cwd, "update-ref", "refs/heads/pos-check", "HEAD");
+				expect(existsSync(fsmonitorCanary)).toBe(true);
+				expect(existsSync(defaultHookCanary)).toBe(true);
+				await unlink(fsmonitorCanary);
+				await unlink(defaultHookCanary);
+
+				const hooks = createCheckpointHooks({
+					cwd,
+					sessionId,
+					readSessionMetadata: async () => metadata,
+					writeSessionMetadata: async (next) => {
+						metadata = next;
+					},
+				});
+
+				await writeFile(join(cwd, "note.txt"), "modified\n", "utf8");
+				await writeFile(join(cwd, "untracked.txt"), "new file\n", "utf8");
+				await runCheckpointHooks(hooks);
+
+				const first = metadata?.checkpoint as CheckpointMetadata;
+				expect(first.latest.kind).toBe("stash");
+				expect(existsSync(fsmonitorCanary)).toBe(false);
+				expect(existsSync(defaultHookCanary)).toBe(false);
+
+				// Also verify custom core.hooksPath is suppressed on subsequent runs.
+				await runGit(cwd, "config", "core.hooksPath", hooksDir);
+				await writeFile(join(cwd, "note.txt"), "modified-again\n", "utf8");
+				await runCheckpointHooks(hooks, {
+					messages: [
+						userMessage("first request"),
+						userMessage("second request"),
+					],
+				});
+
+				expect(existsSync(fsmonitorCanary)).toBe(false);
+				expect(existsSync(customHookCanary)).toBe(false);
+			} finally {
+				try {
+					if (cwd) {
+						await deleteCheckpointRefs(cwd, sessionId);
+						await rm(cwd, { recursive: true, force: true });
+					}
+					if (externalDir) {
+						await rm(externalDir, { recursive: true, force: true });
+					}
+				} finally {
+					vi.unstubAllEnvs();
+				}
+			}
+		},
+	);
 });

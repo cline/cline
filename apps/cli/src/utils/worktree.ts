@@ -4,6 +4,7 @@ import { access, mkdir, rm } from "node:fs/promises";
 import * as path from "node:path";
 import { promisify } from "node:util";
 import { resolveClineDir } from "@cline/shared/storage";
+import { SAFE_LOCAL_GIT_ARGS } from "./safe-git";
 
 const execFileAsync = promisify(execFile);
 const TASK_ID_LENGTH = 5;
@@ -58,7 +59,7 @@ async function getGitRootPath(cwd: string): Promise<string | null> {
 	try {
 		const { stdout } = await execFileAsync(
 			"git",
-			["-C", cwd, "rev-parse", "--show-toplevel"],
+			["-C", cwd, ...SAFE_LOCAL_GIT_ARGS, "rev-parse", "--show-toplevel"],
 			{ windowsHide: true },
 		);
 		const root = stdout.trim();
@@ -125,7 +126,16 @@ export async function createTaskWorktree(options: {
 		await mkdir(parentDir, { recursive: true });
 		await execFileAsync(
 			"git",
-			["-C", repoRoot, "worktree", "add", "--detach", worktreePath, "HEAD"],
+			[
+				"-C",
+				repoRoot,
+				...SAFE_LOCAL_GIT_ARGS,
+				"worktree",
+				"add",
+				"--detach",
+				worktreePath,
+				"HEAD",
+			],
 			{ windowsHide: true },
 		);
 		return {

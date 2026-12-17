@@ -6,6 +6,7 @@ import { type HookEventPayload, parseHookEventPayload } from "@cline/shared";
 import { ensureHookLogDir } from "@cline/shared/storage";
 import { nanoid } from "nanoid";
 import { commanderToParsedArgs, createProgram } from "../commands/program";
+import { SAFE_LOCAL_GIT_ARGS } from "./safe-git";
 import type { ParsedArgs } from "./types";
 
 export function sanitizeSessionToken(value: string): string {
@@ -41,9 +42,13 @@ export function randomSessionId(): string {
 }
 
 export function resolveWorkspaceRoot(cwd: string): string {
-	const result = spawnSync("git", ["-C", cwd, "rev-parse", "--show-toplevel"], {
-		encoding: "utf8",
-	});
+	const result = spawnSync(
+		"git",
+		["-C", cwd, ...SAFE_LOCAL_GIT_ARGS, "rev-parse", "--show-toplevel"],
+		{
+			encoding: "utf8",
+		},
+	);
 	if (result.status === 0) {
 		const value = result.stdout.trim();
 		if (value) {

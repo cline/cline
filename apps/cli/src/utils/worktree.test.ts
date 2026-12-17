@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import {
 	access,
+	chmod,
 	mkdir,
 	mkdtemp,
 	realpath,
@@ -163,4 +165,39 @@ describe("createTaskWorktree", () => {
 		expect(nullByte.success).toBe(false);
 		expect(nullByte.message).toMatch(/Invalid worktree id/);
 	});
+
+	it.skipIf(process.platform === "win32")(
+		"does not run repo-local core.fsmonitor or post-checkout hooks when creating a worktree",
+		async () => {
+			const hooksDir = path.join(sandboxRoot, "hooks");
+			const fsmonitorScript = path.join(sandboxRoot, "fsmonitor.sh");
+			const postCheckoutHook = path.join(hooksDir, "post-checkout");
+			const fsmonitorCanary = path.join(sandboxRoot, "fsmonitor.hit");
+			const hookCanary = path.join(sandboxRoot, "hook.hit");
+			await mkdir(hooksDir, { recursive: true });
+			await writeFile(
+				fsmonitorScript,
+				`#!/bin/sh\necho hit > "${fsmonitorCanary}"\n`,
+				"utf8",
+			);
+			await chmod(fsmonitorScript, 0o755);
+			await writeFile(
+				postCheckoutHook,
+				`#!/bin/sh\necho hit > "${hookCanary}"\n`,
+				"utf8",
+			);
+			await chmod(postCheckoutHook, 0o755);
+			git(repoPath, ["config", "core.fsmonitor", fsmonitorScript]);
+			git(repoPath, ["config", "core.hooksPath", hooksDir]);
+
+			const result = await createTaskWorktree({
+				cwd: repoPath,
+				taskId: "safe-wt",
+			});
+
+			expect(result.success).toBe(true);
+			expect(existsSync(fsmonitorCanary)).toBe(false);
+			expect(existsSync(hookCanary)).toBe(false);
+		},
+	);
 });

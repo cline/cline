@@ -158,7 +158,6 @@ import {
 	uninstallLocalPrimitive,
 	uninstallMarketplaceEntryForDesktopCommand,
 } from "./marketplace";
-
 import {
 	cancelMcpOAuthAuthorization,
 	runMcpOAuthAuthorization,
@@ -183,6 +182,7 @@ import {
 import { getPullRequestStatus } from "./pull-request";
 import { capturePullRequestEvent } from "./pull-request-telemetry";
 import { resolveDesktopRemoteHelper } from "./remote-helper";
+import { buildSafeLocalGitArgs, SAFE_LOCAL_GIT_ARGS } from "./safe-git";
 import {
 	getSessionChanges,
 	localGit,
@@ -877,11 +877,15 @@ async function runGit(
 		const remote = ctx.remoteEnvironments;
 		if (!remote) throw new Error("Remote environment service is unavailable");
 		const result = await remote
-			.run(binding.environmentId, { command: "git", args, cwd })
+			.run(binding.environmentId, {
+				command: "git",
+				args: [...buildSafeLocalGitArgs("linux"), ...args],
+				cwd,
+			})
 			.catch(() => undefined);
 		return result?.stdout;
 	}
-	const result = await execFileAsync("git", args, {
+	const result = await execFileAsync("git", [...SAFE_LOCAL_GIT_ARGS, ...args], {
 		cwd,
 		encoding: "utf8",
 	}).catch(() => undefined);
@@ -906,9 +910,15 @@ async function runGitStrict(
 	binding: ReturnType<typeof getRuntimeBinding>,
 	cwd: string,
 	args: string[],
-	options: { background?: boolean } = {},
+	options: { background?: boolean; safeLocal?: boolean } = {},
 ): Promise<string> {
 	const env = options.background ? BACKGROUND_GIT_ENV : NON_INTERACTIVE_GIT_ENV;
+	const localArgs = options.safeLocal
+		? binding.kind === "ssh"
+			? buildSafeLocalGitArgs("linux")
+			: SAFE_LOCAL_GIT_ARGS
+		: [];
+	const effectiveArgs = localArgs.length > 0 ? [...localArgs, ...args] : args;
 	if (binding.kind === "ssh") {
 		const remote = ctx.remoteEnvironments;
 		if (!remote) throw new Error("Remote environment service is unavailable");
@@ -917,14 +927,14 @@ async function runGitStrict(
 			args: [
 				...Object.entries(env).map(([key, value]) => `${key}=${value}`),
 				"git",
-				...args,
+				...effectiveArgs,
 			],
 			cwd,
 		});
 		return result.stdout;
 	}
 	try {
-		const result = await execFileAsync("git", args, {
+		const result = await execFileAsync("git", effectiveArgs, {
 			cwd,
 			encoding: "utf8",
 			env: { ...process.env, ...env },
@@ -992,7 +1002,7 @@ async function createGitWorktree(
 ): Promise<{ path: string; branch: string }> {
 	const { stdout } = await execFileAsync(
 		"git",
-		["rev-parse", "--show-toplevel"],
+		[...SAFE_LOCAL_GIT_ARGS, "rev-parse", "--show-toplevel"],
 		{ cwd, encoding: "utf8" },
 	).catch(() => {
 		throw new Error(`Not a git repository: ${cwd}`);
@@ -1008,7 +1018,17 @@ async function createGitWorktree(
 	mkdirSync(dirname(worktreePath), { recursive: true });
 	await execFileAsync(
 		"git",
-		["-C", repoRoot, "worktree", "add", "-b", branch, worktreePath, "HEAD"],
+		[
+			"-C",
+			repoRoot,
+			...SAFE_LOCAL_GIT_ARGS,
+			"worktree",
+			"add",
+			"-b",
+			branch,
+			worktreePath,
+			"HEAD",
+		],
 		{ encoding: "utf8" },
 	);
 	return { path: worktreePath, branch };
@@ -1031,9 +1051,13 @@ async function removeTaskWorktree(
 	worktreePath: string,
 ): Promise<{ path: string; repoRoot?: string }> {
 	const git = (args: string[]) =>
-		execFileAsync("git", ["-C", worktreePath, ...args], {
-			encoding: "utf8",
-		}).then((result) => result.stdout.trim());
+		execFileAsync(
+			"git",
+			[...SAFE_LOCAL_GIT_ARGS, "-C", worktreePath, ...args],
+			{
+				encoding: "utf8",
+			},
+		).then((result) => result.stdout.trim());
 	const branch = `cline/${basename(dirname(worktreePath))}`;
 	let repoRoot: string | undefined;
 	try {
@@ -1044,9 +1068,13 @@ async function removeTaskWorktree(
 		]);
 		repoRoot = dirname(commonDir);
 		await git(["worktree", "remove", "--force", worktreePath]);
-		await execFileAsync("git", ["-C", repoRoot, "branch", "-D", branch], {
-			encoding: "utf8",
-		}).catch(() => undefined);
+		await execFileAsync(
+			"git",
+			[...SAFE_LOCAL_GIT_ARGS, "-C", repoRoot, "branch", "-D", branch],
+			{
+				encoding: "utf8",
+			},
+		).catch(() => undefined);
 	} catch (error) {
 		ctx.logger?.error?.("Failed to remove task worktree", {
 			worktreePath,
@@ -1059,9 +1087,10 @@ async function removeTaskWorktree(
 }
 
 const REMOTE_FILE_SEARCH_OUTPUT_LIMIT_BYTES = 256 * 1024;
+const REMOTE_SAFE_GIT_FLAGS = buildSafeLocalGitArgs("linux").join(" ");
 const REMOTE_FILE_SEARCH_SCRIPT =
-	"if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then " +
-	"git -c core.quotePath=false ls-files --cached --others --exclude-standard; " +
+	`if git ${REMOTE_SAFE_GIT_FLAGS} rev-parse --is-inside-work-tree >/dev/null 2>&1; then ` +
+	`git ${REMOTE_SAFE_GIT_FLAGS} -c core.quotePath=false ls-files --cached --others --exclude-standard; ` +
 	"else find . -type d '(' -name .git -o -name node_modules ')' -prune -o -type f -print; fi | " +
 	`head -c ${REMOTE_FILE_SEARCH_OUTPUT_LIMIT_BYTES}`;
 
@@ -3534,10 +3563,9 @@ export async function handleCommand(
 				? args.cwd.trim()
 				: binding.workspaceRoot;
 		const root = (
-			await runGitStrict(ctx, binding, cwd, [
-				"rev-parse",
-				"--show-toplevel",
-			]).catch(() => "")
+			await runGitStrict(ctx, binding, cwd, ["rev-parse", "--show-toplevel"], {
+				safeLocal: true,
+			}).catch(() => "")
 		).trim();
 		if (!root) {
 			return { unavailableReason: "This workspace is not a git repository." };
@@ -3586,15 +3614,16 @@ export async function handleCommand(
 		// relative, so every call after discovery runs from the root even when
 		// the workspace is a subfolder of the repository.
 		const root = (
-			await runGitStrict(ctx, binding, cwd, [
-				"rev-parse",
-				"--show-toplevel",
-			]).catch(() => "")
+			await runGitStrict(ctx, binding, cwd, ["rev-parse", "--show-toplevel"], {
+				safeLocal: true,
+			}).catch(() => "")
 		).trim();
+		const readGit = (gitArgs: string[]) =>
+			runGitStrict(ctx, binding, root || cwd, gitArgs, { safeLocal: true });
 		const git = (gitArgs: string[]) =>
 			runGitStrict(ctx, binding, root || cwd, gitArgs);
 		if (command === "get_source_control_state") {
-			return await getSourceControlState(git, binding.environmentId, {
+			return await getSourceControlState(readGit, binding.environmentId, {
 				readUntracked:
 					binding.kind === "local" && root
 						? async (path) =>
@@ -3605,7 +3634,7 @@ export async function handleCommand(
 		if (!root) throw new Error("Not a git repository");
 		const commit = typeof args?.commit === "string" ? args.commit.trim() : "";
 		if (command === "get_commit_details") {
-			return await getCommitDetails(git, binding.environmentId, commit);
+			return await getCommitDetails(readGit, binding.environmentId, commit);
 		}
 		if (command === "get_git_file_diff") {
 			// Git's filename as-is: leading or trailing spaces are part of it.
@@ -3617,7 +3646,7 @@ export async function handleCommand(
 					: undefined;
 			if (commit) {
 				return await getCommitFileDiff(
-					git,
+					readGit,
 					binding.environmentId,
 					commit,
 					path,
@@ -3625,7 +3654,7 @@ export async function handleCommand(
 				);
 			}
 			return await getGitFileDiff(
-				git,
+				readGit,
 				async (relative, { symlink }) => {
 					const absolute =
 						binding.kind === "local"
@@ -3677,7 +3706,10 @@ export async function handleCommand(
 		await runSourceControlAction(
 			action.type === "fetch"
 				? (gitArgs) =>
-						runGitStrict(ctx, binding, root, gitArgs, { background: true })
+						runGitStrict(ctx, binding, root, gitArgs, {
+							background: true,
+							safeLocal: true,
+						})
 				: git,
 			action,
 		);

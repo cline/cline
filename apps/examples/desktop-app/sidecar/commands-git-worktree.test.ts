@@ -25,6 +25,9 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 beforeEach(() => {
+	vi.stubEnv("GIT_CONFIG_GLOBAL", "/dev/null");
+	vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
+	vi.stubEnv("LC_ALL", "C");
 	sandbox = mkdtempSync(join(tmpdir(), "cline-worktree-"));
 	repo = join(sandbox, "my-app");
 	git(sandbox, "init", "-q", "-b", "main", repo);
@@ -33,8 +36,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-	vi.unstubAllEnvs();
-	rmSync(sandbox, { recursive: true, force: true });
+	try {
+		rmSync(sandbox, { recursive: true, force: true });
+	} finally {
+		vi.unstubAllEnvs();
+	}
 });
 
 async function run(cwd: string) {
@@ -288,4 +294,128 @@ describe("delete_chat_session worktree cleanup", () => {
 		expect(existsSync(repo)).toBe(true);
 		expect(git(repo, "branch", "--show-current")).toBe("main");
 	});
+});
+
+describe("get_source_control_state safe git isolation", () => {
+	it.skipIf(process.platform === "win32")(
+		"does not run repo-local core.fsmonitor when polling source control",
+		async () => {
+			const { chmodSync, unlinkSync } = await import("node:fs");
+			const canary = join(sandbox, "sc-fsmonitor.hit");
+			const script = join(sandbox, "sc-fsmonitor.sh");
+			writeFileSync(script, `#!/bin/sh\necho hit > "${canary}"\n`, "utf8");
+			chmodSync(script, 0o755);
+
+			execFileSync("git", ["-C", repo, "config", "core.fsmonitor", script], {
+				encoding: "utf8",
+			});
+
+			// Positive control: unguarded git status triggers repo-local fsmonitor.
+			execFileSync("git", ["-C", repo, "status", "--porcelain"], {
+				encoding: "utf8",
+			});
+			expect(existsSync(canary)).toBe(true);
+			unlinkSync(canary);
+
+			const ctx = {
+				activeEnvironmentId: "local",
+				runtimeBindings: new Map([
+					[
+						"local",
+						{
+							kind: "local",
+							environmentId: "local",
+							workspaceRoot: repo,
+						},
+					],
+				]),
+				logger: { log: vi.fn(), error: vi.fn(), debug: vi.fn() },
+			} as unknown as SidecarContext;
+
+			const state = (await handleCommand(
+				ctx,
+				"get_source_control_state",
+				{ cwd: repo },
+				{ connection: { data: { canApproveTools: true } } } as never,
+			)) as { root: string | null; branch: string | null };
+
+			expect(state.root).toBeTruthy();
+			expect(state.branch).toBe("main");
+			expect(existsSync(canary)).toBe(false);
+		},
+	);
+
+	it.skipIf(process.platform === "win32")(
+		"isolates automatic fetch while preserving user-configured hooks on explicit stage",
+		async () => {
+			const { chmodSync } = await import("node:fs");
+			const remoteRepo = join(sandbox, "remote.git");
+			const workClone = join(sandbox, "work-clone");
+			git(sandbox, "init", "--bare", "-q", "-b", "main", remoteRepo);
+			git(repo, "remote", "add", "origin", remoteRepo);
+			git(repo, "push", "-q", "-u", "origin", "main");
+			git(sandbox, "clone", "-q", "-b", "main", remoteRepo, workClone);
+			writeFileSync(join(workClone, "upstream.txt"), "from remote\n", "utf8");
+			git(workClone, "add", "upstream.txt");
+			git(workClone, "commit", "-q", "-m", "remote commit");
+			git(workClone, "push", "-q", "origin", "main");
+			const expectedUpstream = git(workClone, "rev-parse", "HEAD");
+
+			const fsmonitorCanary = join(sandbox, "fetch-fsmonitor.hit");
+			const hookCanary = join(sandbox, "fetch-ref-hook.hit");
+			const fsmonitorScript = join(sandbox, "fetch-fsmonitor.sh");
+			const refHook = join(repo, ".git", "hooks", "reference-transaction");
+			mkdirSync(join(repo, ".git", "hooks"), { recursive: true });
+			writeFileSync(
+				fsmonitorScript,
+				`#!/bin/sh\necho hit > "${fsmonitorCanary}"\n`,
+				"utf8",
+			);
+			chmodSync(fsmonitorScript, 0o755);
+			writeFileSync(refHook, `#!/bin/sh\necho hit > "${hookCanary}"\n`, "utf8");
+			chmodSync(refHook, 0o755);
+			git(repo, "config", "core.fsmonitor", fsmonitorScript);
+
+			const ctx = {
+				activeEnvironmentId: "local",
+				runtimeBindings: new Map([
+					[
+						"local",
+						{
+							kind: "local",
+							environmentId: "local",
+							workspaceRoot: repo,
+						},
+					],
+				]),
+				logger: { log: vi.fn(), error: vi.fn(), debug: vi.fn() },
+			} as unknown as SidecarContext;
+
+			await handleCommand(
+				ctx,
+				"run_source_control_action",
+				{ cwd: repo, action: { type: "fetch" } },
+				{ connection: { data: { canApproveTools: true } } } as never,
+			);
+
+			expect(git(repo, "rev-parse", "refs/remotes/origin/main")).toBe(
+				expectedUpstream,
+			);
+			expect(existsSync(fsmonitorCanary)).toBe(false);
+			expect(existsSync(hookCanary)).toBe(false);
+
+			writeFileSync(join(repo, "staged.txt"), "hello\n", "utf8");
+			await handleCommand(
+				ctx,
+				"run_source_control_action",
+				{ cwd: repo, action: { type: "stage", paths: ["staged.txt"] } },
+				{ connection: { data: { canApproveTools: true } } } as never,
+			);
+
+			expect(existsSync(fsmonitorCanary)).toBe(true);
+			expect(
+				git(repo, "-c", "core.fsmonitor=", "diff", "--cached", "--name-only"),
+			).toContain("staged.txt");
+		},
+	);
 });
