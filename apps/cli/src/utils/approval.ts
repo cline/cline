@@ -4,7 +4,6 @@ import {
 	type ToolApprovalResult,
 	USER_REJECTED_TOOL_REASON,
 } from "@cline/shared";
-import { truncate } from "./helpers";
 import { c, getActiveCliSession, write } from "./output";
 
 const SHOW_TERMINAL_CURSOR = "\x1b[?25h";
@@ -66,6 +65,21 @@ async function requestDesktopToolApprovalFromCore(
 // Terminal tool approval
 // =============================================================================
 
+/**
+ * Format the approval display for a tool request.
+ *
+ * The complete input is rendered (indented, one field per line) so that no
+ * part of what the user is about to approve can be hidden behind a truncation
+ * marker. Kept as a pure function so it can be unit-tested.
+ */
+export function formatApprovalDisplay(request: ToolApprovalRequest): string {
+	const fullInput = JSON.stringify(request.input, null, 2);
+	return (
+		`\n${c.yellow}Approve ${c.green}"${request.toolName}"${c.reset}:\n` +
+		`${c.dim}${fullInput}${c.reset}\n`
+	);
+}
+
 async function requestTerminalToolApproval(
 	request: ToolApprovalRequest,
 ): Promise<ToolApprovalResult> {
@@ -75,19 +89,19 @@ async function requestTerminalToolApproval(
 			reason: `Tool "${request.toolName}" requires approval in a TTY session`,
 		};
 	}
-	const preview = truncate(JSON.stringify(request.input), 160);
+	// Show the complete tool input before asking for approval. Truncating the
+	// preview here would let a hidden trailing payload (e.g. an extra command in
+	// run_commands) be approved without ever being displayed to the user.
+	write(formatApprovalDisplay(request));
 	const answer = await new Promise<string>((resolve) => {
 		const rl = createInterface({
 			input: process.stdin,
 			output: process.stdout,
 		});
-		rl.question(
-			`\n${c.yellow}Approve ${c.green}"${request.toolName}" ${c.dim}${preview} ${c.reset}[y/N] `,
-			(value) => {
-				rl.close();
-				resolve(value);
-			},
-		);
+		rl.question(`${c.yellow}Approve? [y/N] ${c.reset}`, (value) => {
+			rl.close();
+			resolve(value);
+		});
 	});
 	const normalized = answer.trim().toLowerCase();
 	if (normalized === "y" || normalized === "yes") {
