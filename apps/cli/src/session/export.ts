@@ -831,6 +831,15 @@ function renderToolUseHTML(
     </div>`;
 }
 
+// A final newline ends the last line. It does not start another one.
+function splitLines(text: string): string[] {
+	const lines = text.split("\n");
+	if (lines.at(-1) === "") {
+		lines.pop();
+	}
+	return lines;
+}
+
 function renderDiffHTML(
 	oldText: string,
 	newText: string,
@@ -838,25 +847,23 @@ function renderDiffHTML(
 	isNewFile: boolean,
 	_result?: ToolResultContent,
 ): string {
-	const oldLines = oldText.split("\n");
-	const newLines = newText.split("\n");
+	const oldLines = splitLines(oldText);
+	const newLines = splitLines(newText);
 
 	// Simple diff: show removed lines then added lines
 	let diffHTML = "";
 	let addedCount = 0;
 	let removedCount = 0;
 
-	if (oldText) {
-		oldLines.forEach((line, i) => {
-			removedCount++;
-			diffHTML += `
-        <div class="diff-line removed">
-          <div class="line-num">${i + 1}</div>
-          <div class="line-indicator removed">-</div>
-          <div class="line-content removed">${escapeHtml(line) || " "}</div>
-        </div>`;
-		});
-	}
+	oldLines.forEach((line, i) => {
+		removedCount++;
+		diffHTML += `
+      <div class="diff-line removed">
+        <div class="line-num">${i + 1}</div>
+        <div class="line-indicator removed">-</div>
+        <div class="line-content removed">${escapeHtml(line) || " "}</div>
+      </div>`;
+	});
 
 	newLines.forEach((line, i) => {
 		addedCount++;
