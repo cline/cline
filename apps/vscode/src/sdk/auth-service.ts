@@ -1132,13 +1132,19 @@ export class AuthService {
 			await telemetryService.identifyAccount(authInfo.userInfo)
 		}
 		const userId = authInfo?.userInfo?.id || null
-		await featureFlagsService.poll(userId)
+		await this.refreshFeatureFlags(userId)
 		for (const controller of uniqueControllers) {
 			controller.invalidateProviderListings()
 		}
 
 		// Update state in webviews once per unique controller
 		await Promise.all(Array.from(uniqueControllers).map((c) => c.postStateToWebview()))
+	}
+
+	async refreshFeatureFlags(userId = this._clineAuthInfo?.userInfo?.id || null): Promise<void> {
+		await featureFlagsService
+			.poll(userId)
+			.catch((error) => Logger.error("[SdkAuthService] Feature flag refresh failed:", error))
 	}
 
 	// ---- Provider-specific auth callbacks ----

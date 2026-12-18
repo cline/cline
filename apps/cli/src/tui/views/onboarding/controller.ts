@@ -17,6 +17,11 @@ import {
 	getIndividualPlanFeatures,
 } from "../../../utils/cline-pass-errors";
 import {
+	clineProviderCapabilities,
+	getClineProviderStage,
+	isClineProviderRemoved,
+} from "../../../utils/cline-provider-stage";
+import {
 	checkLocalCliInstalled,
 	getLocalCliInfo,
 	type LocalCliStatus,
@@ -91,15 +96,18 @@ export function useOnboardingController(props: OnboardingControllerProps) {
 		() => props.providerSettingsManager ?? new ProviderSettingsManager(),
 		[props.providerSettingsManager],
 	);
+	const clineProviderStage = useMemo(() => getClineProviderStage(), []);
 	const menuOptions = useMemo(
 		() =>
 			getMainMenuOptions({
 				isClinePassEnabled: true,
+				clineProviderStage,
 			}),
-		[],
+		[clineProviderStage],
 	);
 	const [step, setStep] = useState<OnboardingStep>("menu");
 	const [menuSelected, setMenuSelected] = useState(0);
+	const [menuNote, setMenuNote] = useState("");
 	const [oauthProvider, setOauthProvider] = useState("");
 	const [authStatus, setAuthStatus] = useState("");
 	const [authUrl, setAuthUrl] = useState("");
@@ -147,20 +155,27 @@ export function useOnboardingController(props: OnboardingControllerProps) {
 
 	const providerItems: SearchableItem[] = useMemo(
 		() =>
-			providers.map((p) => ({
-				key: p.id,
-				label: p.name,
-				section: getProviderSection(p),
-				detail: p.isOAuth
-					? "(OAuth)"
-					: p.isLocalAuth
-						? "(local CLI)"
-						: undefined,
-				searchText: `${p.name} ${p.id}`,
-				rightLabel: p.hasAuth ? "\u25cf" : undefined,
-				rightLabelColor: theme.accents.success,
-			})),
-		[providers, theme.accents.success],
+			providers
+				// Still selectable in Settings; not offered as a provider here.
+				.filter(
+					(p) =>
+						clineProviderCapabilities(clineProviderStage).canSignUp ||
+						!isClineProvider(p.id),
+				)
+				.map((p) => ({
+					key: p.id,
+					label: p.name,
+					section: getProviderSection(p),
+					detail: p.isOAuth
+						? "(OAuth)"
+						: p.isLocalAuth
+							? "(local CLI)"
+							: undefined,
+					searchText: `${p.name} ${p.id}`,
+					rightLabel: p.hasAuth ? "\u25cf" : undefined,
+					rightLabelColor: theme.accents.success,
+				})),
+		[providers, clineProviderStage, theme.accents.success],
 	);
 
 	const providerList = useSearchableList(providerItems);
@@ -395,6 +410,13 @@ export function useOnboardingController(props: OnboardingControllerProps) {
 
 	const handleAuthComplete = useCallback(
 		(providerId: OnboardingOAuthProviderId) => {
+			if (isClineProviderRemoved(providerId)) {
+				// Signed in, but the provider itself is retired: pick another one.
+				setMenuNote("Signed in to Cline. Choose another provider to continue.");
+				setMenuSelected(0);
+				setStep("menu");
+				return;
+			}
 			if (providerId === "cline-pass") {
 				transitionToClinePassSubscription();
 				return;
@@ -850,6 +872,7 @@ export function useOnboardingController(props: OnboardingControllerProps) {
 	return {
 		providerSettingsManager,
 		showMenu: () => setStep("menu"),
+		menuNote,
 		activeProviderName,
 		activeProviderId,
 		authError,

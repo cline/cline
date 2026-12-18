@@ -1,3 +1,4 @@
+import { CLINE_PROVIDER_REMOVED_GUIDANCE } from "@shared/cline-provider-stage"
 import type { ClineMessage } from "@shared/ExtensionMessage"
 import { memo } from "react"
 import { ClineAuthStatus } from "@/components/account/ClineAuthStatus"
@@ -10,6 +11,7 @@ import OrgClinePassRestrictionError from "@/components/chat/OrgClinePassRestrict
 import SpendLimitError from "@/components/chat/SpendLimitError"
 import { Button } from "@/components/ui/button"
 import { useClineAuth, useClineSignIn } from "@/context/ClineAuthContext"
+import { useExtensionState } from "@/context/ExtensionStateContext"
 import { ClineError, ClineErrorType, MODEL_NOT_FOUND_GUIDANCE } from "../../../../src/services/error/ClineError"
 
 const _errorColor = "var(--vscode-errorForeground)"
@@ -25,6 +27,7 @@ interface ErrorRowProps {
 const ErrorRow = memo((props: ErrorRowProps) => {
 	const { message, errorType, apiRequestFailedMessage, apiReqStreamingFailedMessage, retryFailedRequest } = props
 	const { clineUser } = useClineAuth()
+	const { navigateToSettings } = useExtensionState()
 	const rawApiError = apiRequestFailedMessage || apiReqStreamingFailedMessage
 
 	const { isLoginLoading, authStatusMessage, handleSignIn } = useClineSignIn()
@@ -178,6 +181,18 @@ const ErrorRow = memo((props: ErrorRowProps) => {
 							{/* Display raw API error if different from parsed error message */}
 							{errorMessage !== rawApiError && <div>{rawApiError}</div>}
 						</p>
+					)
+				}
+
+				// A task blocked after the Cline provider removal: guidance, not a crash.
+				if (message.text?.endsWith(CLINE_PROVIDER_REMOVED_GUIDANCE)) {
+					return (
+						<div className="flex flex-col items-start gap-2 rounded-sm bg-quote p-2">
+							<p className="m-0 wrap-anywhere">{message.text}</p>
+							<Button onClick={() => navigateToSettings("api-config")} size="sm" variant="secondary">
+								Open settings
+							</Button>
+						</div>
 					)
 				}
 

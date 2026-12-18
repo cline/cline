@@ -1,6 +1,8 @@
 import { createContextCompactionPrepareTurn } from "@cline/core"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { StateManager } from "@/core/storage/StateManager"
+import { featureFlagsService } from "@/services/feature-flags"
+import { CLINE_PROVIDER_REMOVED_MESSAGE } from "@/shared/cline-provider-stage"
 import { SdkCompactionCoordinator, type SdkCompactionCoordinatorOptions } from "./sdk-compaction-coordinator"
 
 vi.mock("@cline/core", () => ({
@@ -12,6 +14,10 @@ vi.mock("@cline/core", () => ({
 }))
 
 const mockCreateContextCompactionPrepareTurn = createContextCompactionPrepareTurn as unknown as ReturnType<typeof vi.fn>
+
+vi.mock("@/services/feature-flags", () => ({
+	featureFlagsService: { getClineProviderStage: vi.fn() },
+}))
 
 vi.mock("@/shared/services/Logger", () => ({
 	Logger: {
@@ -25,6 +31,8 @@ vi.mock("@/shared/services/Logger", () => ({
 describe("SdkCompactionCoordinator", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
+		// The real stage is hardcoded to "removed"; default to an open one so unrelated tests keep their Cline fixtures.
+		vi.mocked(featureFlagsService.getClineProviderStage).mockReturnValue({ stage: "paused" })
 	})
 
 	it("reports when there is no active session or displayed task", async () => {
@@ -251,6 +259,23 @@ describe("SdkCompactionCoordinator", () => {
 			expect.anything(),
 		)
 	})
+	it("does not resume a displayed Cline task for compaction after removal", async () => {
+		vi.mocked(featureFlagsService.getClineProviderStage).mockReturnValue({ stage: "removed" })
+		const { coordinator, options, resumedHost } = makeCoordinator({
+			activeSession: undefined,
+			displayedTaskId: "history-task",
+		})
+		vi.mocked(options.sessionConfigBuilder.build).mockResolvedValueOnce({ providerId: "cline", modelId: "model" } as never)
+
+		await coordinator.compactTask()
+
+		expect(resumedHost.start).not.toHaveBeenCalled()
+		expect(options.messages.appendAndEmit).toHaveBeenCalledWith(
+			[expect.objectContaining({ text: CLINE_PROVIDER_REMOVED_MESSAGE })],
+			expect.anything(),
+		)
+	})
+
 	it("resumes a displayed history task in an isolated host, compacts it, then disposes it", async () => {
 		const { coordinator, options, resumedHost } = makeCoordinator({
 			activeSession: undefined,

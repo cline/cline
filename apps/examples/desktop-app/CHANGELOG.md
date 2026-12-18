@@ -1,5 +1,19 @@
 # Cline Desktop Changelog
 
+## 0.0.52
+
+- Local Models: downloaded models now come first and run from there. Each has a context length slider. You can download any model by name or by pasting a Hugging Face link, and catalog models link to their page
+- Local Models: set a runtime's server URL and API key from the page, under the runtime picker
+- Switching to a local model unloads the previous one first. On Ollama, the app now says when a model didn't load for lack of memory
+- Onboarding has a **Run local model** card that finishes setup and opens the Local Models page
+- Cline now asks before starting in a folder you haven't trusted, since a folder's rules, skills, hooks and plugins load automatically. The app's launch folder only becomes the default workspace if it is already trusted
+- Switching from a reasoning model to one without reasoning support now clears the thinking level. Before, Ollama rejected the run with `"<model>" does not support thinking` until the page was reloaded
+- Skills: the model now sees each skill's description, and can resolve files a skill refers to relative to the skill's folder
+- Compaction summaries keep the output of `run_commands` and `read_files`. Before, the summarizer saw those results as empty
+- Anthropic and Bedrock: prompt caching now advances through tool loops, so long tool runs no longer re-send every turn uncached
+- Security: Next.js updated to 16.4.6
+- Refreshed the model catalog. Adds 8 providers and drops AI21 Labs, Clarifai, Jad AI and LLM Tech. Default models change for 90 providers
+
 ## 0.0.51
 
 - Refreshed the model catalog. The OpenAI provider no longer lists ids the upstream catalog marks deprecated, including `gpt-4o`, `gpt-4.1`, `gpt-5`, `gpt-5-mini`, `gpt-5.1`, `gpt-5.3-codex`, `o3` and `o3-pro`. `gpt-5.3-codex-spark` is no longer listed for ChatGPT subscriptions. Adds the Concentrate and Prima Labs providers

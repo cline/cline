@@ -16,6 +16,7 @@ import {
 } from "../commands/auth";
 import type { CliLoggerAdapter } from "../logging/adapter";
 import { resolveSystemPrompt } from "../runtime/prompt";
+import { assertClineProviderAvailable } from "../utils/cline-provider-stage";
 import { resolveCliSessionMetadata } from "../utils/enterprise";
 import { resolveWorkspaceRoot } from "../utils/helpers";
 import {
@@ -71,6 +72,7 @@ export async function buildConnectorStartRequest(input: {
 			lastUsedProviderSettings?.provider ||
 			"cline",
 	);
+	assertClineProviderAvailable(provider);
 	let selectedProviderSettings =
 		providerSettingsManager.getProviderSettings(provider);
 	const persistedApiKey = getPersistedProviderApiKey(

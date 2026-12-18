@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Slider } from "@/components/ui/slider";
 import { useAccount } from "@/contexts/account-context";
+import { useFeatureFlags } from "@/hooks/use-feature-flags";
 import {
 	DEFAULT_APP_FONT_SIZE,
 	isAppFontSize,
@@ -29,6 +30,7 @@ import {
 	readStoredAppIcon,
 	setStoredAppIcon,
 } from "@/lib/app-icon";
+import { isClineManagedProvider } from "@/lib/cline-provider-stage";
 import { desktopClient } from "@/lib/desktop-client";
 import { readModelSelectionStorageFromWindow } from "@/lib/model-selection";
 import { resetOnboarding } from "@/lib/onboarding";
@@ -447,19 +449,25 @@ export function SettingsView({
 		[loadProviderModels],
 	);
 
+	// Hidden only from the list; saved settings and credentials stay untouched.
+	const { capabilities } = useFeatureFlags();
+	const visibleProviders = capabilities.canUseClineProvider
+		? providers
+		: providers.filter((provider) => !isClineManagedProvider(provider.id));
 	// The detail panel is always open: with no explicit selection, default to
 	// the provider the chat uses, then the first connected one, then the first.
 	const effectiveSelectedProviderId =
 		selectedProviderId ??
-		providers.find(
+		visibleProviders.find(
 			(provider) =>
 				provider.id === inUseProviderId && isProviderConnected(provider),
 		)?.id ??
-		providers.find(isProviderConnected)?.id ??
-		providers[0]?.id ??
+		visibleProviders.find(isProviderConnected)?.id ??
+		visibleProviders[0]?.id ??
 		null;
 	const selectedProvider = effectiveSelectedProviderId
-		? (providers.find((p) => p.id === effectiveSelectedProviderId) ?? null)
+		? (visibleProviders.find((p) => p.id === effectiveSelectedProviderId) ??
+			null)
 		: null;
 
 	const usesOAuth = (provider: Provider) =>
@@ -591,7 +599,7 @@ export function SettingsView({
 				<ProviderListContent
 					onAddProvider={openAddProvider}
 					onConfigure={openProviderDetail}
-					providers={providers}
+					providers={visibleProviders}
 					selectedProviderId={selectedProvider.id}
 					variant="panel"
 				/>
@@ -624,7 +632,7 @@ export function SettingsView({
 		<ProviderListContent
 			onAddProvider={openAddProvider}
 			onConfigure={openProviderDetail}
-			providers={providers}
+			providers={visibleProviders}
 		/>
 	);
 

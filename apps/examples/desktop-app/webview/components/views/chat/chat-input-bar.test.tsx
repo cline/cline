@@ -13,6 +13,7 @@ import { WorkspaceProvider } from "@/contexts/workspace-context";
 import { getInitialChatConfig } from "@/hooks/chat-session/constants";
 import { PromptDraftCache, usePromptDraft } from "@/hooks/use-prompt-draft";
 import type { ChatSessionStatus } from "@/lib/chat-schema";
+import { clineProviderCapabilities as realCapabilities } from "@/lib/cline-provider-stage";
 import { desktopClient } from "@/lib/desktop-client";
 import {
 	MODEL_SELECTION_STORAGE_KEY,
@@ -112,6 +113,18 @@ vi.mock("@/lib/streaming-transcription", () => ({
 }));
 
 vi.mock("@/hooks/use-toast", () => ({ toast: toastMock }));
+const stageFlags = vi.hoisted(() => ({
+	stage: undefined as { stage: "removed" } | undefined,
+}));
+vi.mock("@/hooks/use-feature-flags", () => ({
+	useFeatureFlags: () => ({
+		clineProviderStage: stageFlags.stage,
+		capabilities: realCapabilities(stageFlags.stage),
+	}),
+}));
+afterEach(() => {
+	stageFlags.stage = undefined;
+});
 
 let container: HTMLDivElement;
 let root: Root;
@@ -2815,7 +2828,12 @@ describe("ChatInputBar", () => {
 		expect(optionLabels[2]).toContain("Other Model");
 	});
 
-	it("opens model settings from the provider picker's set-up row", async () => {
+	it.each([
+		[undefined, ["Cline", "Cline Pass", "Set up another provider"]],
+		// The saved Cline choice stays so its send fails visibly instead of switching.
+		[{ stage: "removed" as const }, ["Cline", "Set up another provider"]],
+	])("opens model settings from the provider picker's set-up row (stage %o)", async (stage, expected) => {
+		stageFlags.stage = stage;
 		loadProviderModelCatalogMock.mockResolvedValue({
 			providers: [],
 			enabledProviderIds: ["cline", "cline-pass"],
@@ -2880,13 +2898,9 @@ describe("ChatInputBar", () => {
 		const options = [...(panel?.querySelectorAll('[role="option"]') ?? [])];
 		// Both Cline entries list (one sign-in configures both); the set-up
 		// row trails the real providers.
-		expect(options.map((option) => option.textContent)).toEqual([
-			"Cline",
-			"Cline Pass",
-			"Set up another provider",
-		]);
+		expect(options.map((option) => option.textContent)).toEqual(expected);
 
-		await act(async () => (options[2] as HTMLButtonElement).click());
+		await act(async () => (options.at(-1) as HTMLButtonElement).click());
 		expect(onOpenModelSettings).toHaveBeenCalledTimes(1);
 		expect(onProviderChange).not.toHaveBeenCalled();
 		// The row is an action, not a selection: the trigger still shows Cline.

@@ -3,6 +3,7 @@ import { BANNER_DATA, BannerAction, BannerActionType, BannerCardData } from "@sh
 import { EmptyRequest } from "@shared/proto/cline/common"
 import type { Worktree } from "@shared/proto/cline/worktree"
 import { TrackWorktreeViewOpenedRequest } from "@shared/proto/cline/worktree"
+import { isClineManagedProvider } from "@shared/utils/cline"
 import { GitBranch, Sparkles } from "lucide-react"
 import React, { useCallback, useEffect, useMemo, useState } from "react"
 import RunningCloudTasks from "@/components/cloud/RunningCloudTasks"
@@ -19,6 +20,7 @@ import CreateWorktreeModal from "@/components/worktrees/CreateWorktreeModal"
 import { useClineAuth } from "@/context/ClineAuthContext"
 import { useExtensionState } from "@/context/ExtensionStateContext"
 import { useClinePassPromo } from "@/hooks/useClinePassPromo"
+import { useClineProviderCapabilities } from "@/hooks/useClineProviderCapabilities"
 import { AccountServiceClient, StateServiceClient, UiServiceClient, WorktreeServiceClient } from "@/services/grpc-client"
 import { convertBannerData } from "@/utils/bannerUtils"
 import { getCurrentPlatform } from "@/utils/platformUtils"
@@ -27,6 +29,16 @@ import { WelcomeSectionProps } from "../../types/chatTypes"
 
 // Shares the legacy extension's banner id so a dismissal there carries over here.
 const CLINE_PASS_PROMO_BANNER_ID = "cline-pass-home-promo-v2"
+
+/** Banner actions that sign users in to Cline or switch them to a Cline provider. isClineUserOnly is audience targeting, not content. */
+export function pushesClineProvider(banner: BannerCardData): boolean {
+	return !!banner.actions?.some(
+		(action) =>
+			action.action === BannerActionType.ShowAccount ||
+			action.action === BannerActionType.SetModel ||
+			(action.action === BannerActionType.ShowApiSettings && isClineManagedProvider(action.arg)),
+	)
+}
 
 /**
  * Welcome section shown when there's no active task
@@ -78,6 +90,16 @@ export const WelcomeSection: React.FC<WelcomeSectionProps> = ({
 		welcomeBanners,
 		cloudSessionsEnabled,
 	} = useExtensionState()
+	const { canSignUp } = useClineProviderCapabilities()
+	// Stop Cline sign-up and switch nudges once a provider stage is set.
+	const isClineCommercialBanner = useCallback(
+		(banner: BannerCardData) => !canSignUp && pushesClineProvider(banner),
+		[canSignUp],
+	)
+	const visibleWelcomeBanners = useMemo(
+		() => welcomeBanners?.filter((banner) => !isClineCommercialBanner(banner)),
+		[isClineCommercialBanner, welcomeBanners],
+	)
 	const { handleFieldsChange } = useApiConfigurationHandlers()
 	const { isClinePassEnabled, isUsingClinePass, openSubscribePage, switchToClinePassProvider } = useClinePassPromo()
 	// Seeded from the session-scoped record so dismissals survive unmounts.
@@ -85,11 +107,11 @@ export const WelcomeSection: React.FC<WelcomeSectionProps> = ({
 
 	// Open modal once we have welcome banners
 	useEffect(() => {
-		if (showAnnouncement && !hasShownWhatsNewModal && welcomeBanners && welcomeBanners.length > 0) {
+		if (showAnnouncement && !hasShownWhatsNewModal && visibleWelcomeBanners && visibleWelcomeBanners.length > 0) {
 			setShowWhatsNewModal(true)
 			setHasShownWhatsNewModal(true)
 		}
-	}, [welcomeBanners, showAnnouncement, hasShownWhatsNewModal])
+	}, [visibleWelcomeBanners, showAnnouncement, hasShownWhatsNewModal])
 
 	const handleCloseWhatsNewModal = useCallback(() => {
 		setShowWhatsNewModal(false)
@@ -145,7 +167,7 @@ export const WelcomeSection: React.FC<WelcomeSectionProps> = ({
 	const bannerConfig = useMemo((): BannerCardData[] => {
 		// Filter banners based on version tracking and user status
 		return BANNER_DATA.filter((banner) => {
-			if (isBannerDismissed(banner.id)) {
+			if (isBannerDismissed(banner.id) || isClineCommercialBanner(banner)) {
 				return false
 			}
 
@@ -159,7 +181,7 @@ export const WelcomeSection: React.FC<WelcomeSectionProps> = ({
 
 			return true
 		})
-	}, [isBannerDismissed, clineUser])
+	}, [isBannerDismissed, isClineCommercialBanner, clineUser])
 
 	/**
 	 * Action handler - maps action types to actual implementations
@@ -306,16 +328,18 @@ export const WelcomeSection: React.FC<WelcomeSectionProps> = ({
 		)
 
 		// Add banners from extension state (if any)
-		const extensionStateBanners = (banners ?? []).map((banner) =>
-			convertBannerData(banner, {
-				onAction: handleBannerAction,
-				onDismiss: handleBannerDismiss,
-			}),
-		)
+		const extensionStateBanners = (banners ?? [])
+			.filter((banner) => !isClineCommercialBanner(banner))
+			.map((banner) =>
+				convertBannerData(banner, {
+					onAction: handleBannerAction,
+					onDismiss: handleBannerDismiss,
+				}),
+			)
 
 		// ClinePass promo leads, then extension state banners, then hardcoded banners
 		return [...(clinePassPromoBanner ? [clinePassPromoBanner] : []), ...extensionStateBanners, ...hardcodedBanners]
-	}, [bannerConfig, banners, clineUser, handleBannerAction, handleBannerDismiss, clinePassPromoBanner])
+	}, [bannerConfig, banners, clineUser, handleBannerAction, handleBannerDismiss, clinePassPromoBanner, isClineCommercialBanner])
 
 	return (
 		<div className="flex flex-col flex-1 w-full min-h-0 p-0 m-0">
@@ -324,7 +348,7 @@ export const WelcomeSection: React.FC<WelcomeSectionProps> = ({
 				onClose={handleCloseWhatsNewModal}
 				open={showWhatsNewModal}
 				version={version}
-				welcomeBanners={welcomeBanners}
+				welcomeBanners={visibleWelcomeBanners}
 			/>
 			<div className="overflow-y-auto flex flex-col pb-2.5">
 				<HomeHeader shouldShowQuickWins={shouldShowQuickWins} />
