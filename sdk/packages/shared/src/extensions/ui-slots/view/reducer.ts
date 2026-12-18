@@ -53,15 +53,68 @@ function endsSentLine(
 }
 
 /**
- * At most once per epoch, and never before the first attach reply. An
- * unconfirmed attach re-attaches within its own epoch as well; an old hub
- * sends no envelopes, so that cannot loop.
+ * At most once per epoch, and never before the first attach reply, which
+ * checks the state then on screen itself. An unconfirmed attach re-attaches
+ * within its own epoch as well; an old hub sends no envelopes, so that cannot
+ * loop.
  */
 function makesAttachDue(local: SuggestionsLocal, epoch: number): boolean {
 	if (epoch <= (local.attachDueFor ?? Number.NEGATIVE_INFINITY)) return false;
 	if (local.attachUnconfirmed)
 		return epoch >= (local.boundEpoch ?? Number.NEGATIVE_INFINITY);
 	return local.boundEpoch !== undefined && epoch > local.boundEpoch;
+}
+
+/** Makes an attach due when the envelope `next` took is from an epoch this viewer has not reached. */
+function withAttachDue(
+	local: SuggestionsLocal,
+	next: SuggestionsLocal,
+): SuggestionsLocal {
+	const epoch = next.envelope?.epoch;
+	if (
+		next.envelope === local.envelope ||
+		epoch === undefined ||
+		!makesAttachDue(local, epoch)
+	)
+		return next;
+	return { ...next, attachDue: true, attachDueFor: epoch };
+}
+
+/**
+ * Applies an attach reply. A same-id restart starts without viewers, and its
+ * state can reach the screen before the reply to an attach it never saw: the
+ * reply then names the epoch it replaced, or none. So a state from a newer
+ * epoch than any reply has named makes another attach due, once per epoch. A
+ * state within the reply's own epoch was already held when the attach went
+ * unanswered, and waits for a later envelope or the run's end.
+ */
+function applyAttached(
+	local: SuggestionsLocal,
+	event: Extract<SuggestionsLocalEvent, { type: "attached" }>,
+): SuggestionsLocal {
+	if (event.sessionId !== local.sessionId) return local;
+	const boundEpoch = event.epoch ?? local.boundEpoch;
+	const attachUnconfirmed =
+		event.epoch === undefined || event.outcome === "timeout";
+	const shown = local.envelope?.epoch;
+	const attachDue =
+		shown !== undefined &&
+		shown > (boundEpoch ?? Number.NEGATIVE_INFINITY) &&
+		shown > (local.attachDueFor ?? Number.NEGATIVE_INFINITY);
+	if (
+		!attachDue &&
+		!local.attachDue &&
+		boundEpoch === local.boundEpoch &&
+		attachUnconfirmed === local.attachUnconfirmed
+	)
+		return local;
+	return {
+		...local,
+		boundEpoch,
+		attachUnconfirmed,
+		attachDue,
+		attachDueFor: attachDue ? shown : local.attachDueFor,
+	};
 }
 
 /**
@@ -120,10 +173,6 @@ function applyEnvelope(
 	const applied = applyPluginUiState(local.envelope, envelope);
 	if (applied === local.envelope) return local;
 	const next: SuggestionsLocal = { ...local, envelope: applied };
-	if (makesAttachDue(local, applied.epoch)) {
-		next.attachDue = true;
-		next.attachDueFor = applied.epoch;
-	}
 	if (local.sent && endsSentLine(applied.state, local.sent.revision)) {
 		next.sent = undefined;
 	}
@@ -152,6 +201,8 @@ function applyReply(
 	let next = result.state
 		? applyEnvelope(local, result.state, event.now)
 		: local;
+	// The state an attach reply carries waits for `attached`, which knows the epoch the attach reached.
+	if (event.action.verb !== "attach") next = withAttachDue(local, next);
 	switch (result.outcome) {
 		case "ok":
 			next = withoutWaitFor(next, event.action);
@@ -213,21 +264,13 @@ export function reduceSuggestionsLocal(
 				sessionId: event.sessionId,
 				exposedRevisions: local.exposedRevisions,
 			};
-		case "attached": {
-			if (event.sessionId !== local.sessionId) return local;
-			const boundEpoch = event.epoch ?? local.boundEpoch;
-			const attachUnconfirmed =
-				event.epoch === undefined || event.outcome === "timeout";
-			if (
-				!local.attachDue &&
-				boundEpoch === local.boundEpoch &&
-				attachUnconfirmed === local.attachUnconfirmed
-			)
-				return local;
-			return { ...local, boundEpoch, attachUnconfirmed, attachDue: false };
-		}
+		case "attached":
+			return applyAttached(local, event);
 		case "state":
-			return applyEnvelope(local, event.envelope, event.now);
+			return withAttachDue(
+				local,
+				applyEnvelope(local, event.envelope, event.now),
+			);
 		case "reply":
 			return applyReply(local, event);
 		case "run_started": {

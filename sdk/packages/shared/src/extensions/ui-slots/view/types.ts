@@ -26,7 +26,7 @@ export interface SuggestionsLocal {
 	envelope?: SuggestionsEnvelope;
 	/** Order of the envelope on screen when the last run started: a ready/line state not newer than this is stale. */
 	freshAfter?: PluginUiOrder;
-	/** Epoch from the last attach reply that carried one; a newer envelope sets attachDue. */
+	/** Epoch from the last attach reply that carried one; a newer envelope sets attachDue, whether it arrives later or is on screen at the reply. */
 	boundEpoch?: number;
 	/**
 	 * The last attach reply carried no epoch or timed out, so the viewer may

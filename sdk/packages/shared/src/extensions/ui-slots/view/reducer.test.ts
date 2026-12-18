@@ -106,7 +106,12 @@ describe("sent line", () => {
 describe("ordering in the reducer", () => {
 	it("ignores a state that is not newer than the one held", () => {
 		const local = readyOnScreen(
-			{ type: "attached", sessionId: SESSION, outcome: "ok", epoch: EPOCH - 1 },
+			{
+				type: "attached",
+				sessionId: SESSION,
+				outcome: "timeout",
+				epoch: EPOCH,
+			},
 			{ type: "sent", ref: verifyRef },
 		);
 		const crossing = stateEvent(envelope(nextSet, 1));
@@ -121,7 +126,12 @@ describe("ordering in the reducer", () => {
 		const local = bound(
 			stateEvent(envelope(readyThree, 3)),
 			{ type: "view", ready: true, now: NOW },
-			{ type: "attached", sessionId: SESSION, outcome: "ok", epoch: EPOCH - 1 },
+			{
+				type: "attached",
+				sessionId: SESSION,
+				outcome: "timeout",
+				epoch: EPOCH,
+			},
 			{ type: "sent", ref: verifyRef },
 		);
 

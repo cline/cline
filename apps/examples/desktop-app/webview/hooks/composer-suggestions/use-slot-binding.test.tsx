@@ -163,6 +163,40 @@ describe("useComposerSuggestions", () => {
 		expect(invokedActions("attach")).toHaveLength(2);
 	});
 
+	it.each([
+		["the epoch the restart replaced", { outcome: "ok", epoch: 100 }],
+		[
+			"no epoch",
+			{
+				outcome: "unavailable",
+				state: envelope(readyState("r2"), { epoch: 200 }),
+			},
+		],
+	])("re-attaches once to a restart whose state came before the first attach's reply, which named %s", async (_named, overtaken) => {
+		const firstAttach = deferred<unknown>();
+		let attaches = 0;
+		scriptHub({
+			states: READY_R1,
+			reply: (_sessionId, action) => {
+				if (action.verb !== "attach") return undefined;
+				attaches += 1;
+				return attaches === 1
+					? firstAttach.promise
+					: { outcome: "ok", epoch: 200 };
+			},
+		});
+		await mountTray();
+		await emitState(envelope(readyState("r2"), { epoch: 200 }));
+		expect(invokedActions("attach")).toHaveLength(1);
+
+		await act(async () => firstAttach.resolve(overtaken));
+		await settle();
+		expect(invokedActions("attach")).toHaveLength(2);
+
+		await emitState(envelope(readyState("r3"), { epoch: 200, seq: 2 }));
+		expect(invokedActions("attach")).toHaveLength(2);
+	});
+
 	describe("after an attach that timed out with the plugin's state already held", () => {
 		const dormant = envelope({
 			status: "hidden",

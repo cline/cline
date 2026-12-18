@@ -128,6 +128,70 @@ describe("epoch re-attach", () => {
 		}
 	});
 
+	describe("when a same-id restart's state is on screen before the attach reply", () => {
+		const restarted = envelope(readyThree, 1, { epoch: EPOCH + 5 });
+		const unanswered = {
+			type: "attached",
+			sessionId: SESSION,
+			outcome: "unavailable",
+		} as const;
+
+		it("is due when the reply names the epoch the restart replaced", () => {
+			const local = bound(
+				stateEvent(envelope(readyThree, 1)),
+				stateEvent(restarted),
+				{ type: "attached", sessionId: SESSION, outcome: "ok", epoch: EPOCH },
+			);
+			expect(local.attachDue).toBe(true);
+			expect(local.attachDueFor).toBe(EPOCH + 5);
+
+			const reattached = reduce(local, {
+				type: "attached",
+				sessionId: SESSION,
+				outcome: "ok",
+				epoch: EPOCH + 5,
+			});
+			expect(reattached.attachDue).toBe(false);
+			expect(reattached.boundEpoch).toBe(EPOCH + 5);
+		});
+
+		it("is due when the reply names no epoch and carries the restart's state", () => {
+			const local = bound(
+				stateEvent(envelope(readyThree, 1)),
+				reply({ outcome: "unavailable", state: restarted }),
+				unanswered,
+			);
+
+			expect(local.attachDue).toBe(true);
+			expect(local.attachDueFor).toBe(EPOCH + 5);
+		});
+
+		it("is due when a second restart overtakes the re-attach to the first", () => {
+			const overtaken = reduce(
+				attached,
+				stateEvent(restarted),
+				reply({
+					outcome: "unavailable",
+					state: envelope(nextSet, 1, { epoch: EPOCH + 9 }),
+				}),
+				unanswered,
+			);
+
+			expect(overtaken.attachDue).toBe(true);
+			expect(overtaken.attachDueFor).toBe(EPOCH + 9);
+		});
+
+		it("is due once per epoch when the restart's own attach goes unanswered too", () => {
+			const local = bound(stateEvent(restarted), unanswered, unanswered);
+
+			expect(local.attachDue).toBe(false);
+			expect(
+				reduce(local, stateEvent(envelope(nextSet, 2, { epoch: EPOCH + 5 })))
+					.attachDue,
+			).toBe(false);
+		});
+	});
+
 	describe("after an attach that timed out with the plugin's state already held", () => {
 		const timedOut = {
 			type: "attached",
