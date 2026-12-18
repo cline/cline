@@ -960,6 +960,16 @@ const OPENAI_COMPATIBLE_SPEC_OVERRIDES: BuiltinSpecOverride[] = [
 		defaults: { baseUrl: "https://api.hicap.ai/v1" },
 	},
 	{
+		id: "genmagic",
+		name: "GenMagic",
+		description:
+			"Pay-as-you-go OpenAI-compatible gateway for 350+ text models (including permanent :free models, 50 req/day with no card) alongside video, image, and audio endpoints",
+		family: "openai-compatible",
+		defaultModelId: "google/gemma-4-31b-it:free",
+		apiKeyEnv: ["GENMAGIC_API_KEY"],
+		defaults: { baseUrl: "https://genmagic.co/api/v1" },
+	},
+	{
 		id: "nousResearch",
 		name: "Nous Research",
 		description: "Open-source AI research lab",

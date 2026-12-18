@@ -251,4 +251,25 @@ describe("provider-ids", () => {
 			createProvider: createSapAiCoreProvider,
 		});
 	});
+
+	it("registers GenMagic as an OpenAI-compatible built-in provider", async () => {
+		expect(BUILT_IN_PROVIDER_IDS).toContain("genmagic");
+
+		await expect(getProvider("genmagic")).resolves.toMatchObject({
+			id: "genmagic",
+			name: "GenMagic",
+			baseUrl: "https://genmagic.co/api/v1",
+			defaultModelId: "google/gemma-4-31b-it:free",
+			client: "openai-compatible",
+			env: ["GENMAGIC_API_KEY"],
+		});
+
+		const registration = BUILTIN_PROVIDER_REGISTRATIONS.find(
+			(item) => item.manifest.id === "genmagic",
+		);
+		expect(registration).toBeDefined();
+		await expect(registration?.loadProvider?.()).resolves.toMatchObject({
+			createProvider: createOpenAICompatibleProvider,
+		});
+	});
 });
