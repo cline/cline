@@ -43,6 +43,7 @@ const nodeBuild = await runBuild("node", {
 		"./src/node.ts",
 		"./src/remote-config/index.ts",
 		"./src/storage/index.ts",
+		"./src/testing.ts",
 	],
 	outdir: "./dist",
 	target: "node",
