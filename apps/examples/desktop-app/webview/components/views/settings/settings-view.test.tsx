@@ -114,3 +114,48 @@ describe("SettingsView font size", () => {
 		expect(increaseButton?.disabled).toBe(true);
 	});
 });
+
+describe("SettingsView providers in the removed stage", () => {
+	it("hides Cline providers without changing saved settings", async () => {
+		const provider = {
+			models: 1,
+			color: "#000",
+			letter: "A",
+			enabled: true,
+		};
+		invoke.mockImplementation(async (command: string) => {
+			if (command === "get_feature_flags") {
+				return { flags: {}, clineProviderStage: { stage: "removed" } };
+			}
+			if (command === "list_provider_catalog") {
+				return {
+					providers: [
+						{ ...provider, id: "anthropic", name: "Anthropic" },
+						{ ...provider, id: "cline", name: "Cline Usage-Billing" },
+						{ ...provider, id: "cline-pass", name: "ClinePass" },
+					],
+					settingsPath: "/tmp/providers.json",
+				};
+			}
+			return { models: [] };
+		});
+		await act(async () => {
+			root.render(
+				<SettingsView
+					onExportDiagnostics={vi.fn()}
+					onNavigateSection={vi.fn()}
+					section="Providers"
+				/>,
+			);
+		});
+		await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+		expect(container.textContent).toContain("Anthropic");
+		expect(container.textContent).not.toContain("Cline Usage-Billing");
+		expect(container.textContent).not.toContain("ClinePass");
+		expect(
+			invoke.mock.calls.some(
+				([command]) => command === "save_provider_settings",
+			),
+		).toBe(false);
+	});
+});

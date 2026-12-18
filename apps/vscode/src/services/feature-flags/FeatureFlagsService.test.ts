@@ -9,14 +9,15 @@ mock.module("../telemetry", () => ({
 type PendingPoll = {
 	distinctId?: string
 	resolve: (value: FeatureFlagsAndPayloads) => void
+	reject: (error: Error) => void
 }
 
 class DeferredFeatureFlagsProvider implements IFeatureFlagsProvider {
 	readonly pending: PendingPoll[] = []
 
 	getAllFlagsAndPayloads(options: { distinctId?: string }): Promise<FeatureFlagsAndPayloads | undefined> {
-		return new Promise((resolve) => {
-			this.pending.push({ distinctId: options.distinctId, resolve })
+		return new Promise((resolve, reject) => {
+			this.pending.push({ distinctId: options.distinctId, resolve, reject })
 		})
 	}
 
@@ -32,6 +33,48 @@ class DeferredFeatureFlagsProvider implements IFeatureFlagsProvider {
 }
 
 describe("FeatureFlagsService", () => {
+	it("reads the stage from the variant and copy from the payload", async () => {
+		const { FeatureFlagsService } = await import("./FeatureFlagsService")
+		const provider = new DeferredFeatureFlagsProvider()
+		const service = new FeatureFlagsService(provider)
+		const poll = service.poll(null)
+		provider.pending[0].resolve({
+			featureFlags: { [FeatureFlag.CLINE_PROVIDER_STAGE]: "removed" },
+			featureFlagPayloads: {
+				[FeatureFlag.CLINE_PROVIDER_STAGE]: { title: "Retired", supportUrl: "https://example.com/support" },
+			},
+		})
+		await poll
+		expect(service.getClineProviderStage()).toMatchObject({ stage: "removed", announcement: { title: "Retired" } })
+	})
+
+	it("does not treat a payload as an enabled flag", async () => {
+		const { FeatureFlagsService } = await import("./FeatureFlagsService")
+		const provider = new DeferredFeatureFlagsProvider()
+		const service = new FeatureFlagsService(provider)
+		const poll = service.poll(null)
+		provider.pending[0].resolve({
+			featureFlags: { [FeatureFlag.CLINE_PROVIDER_STAGE]: false },
+			featureFlagPayloads: { [FeatureFlag.CLINE_PROVIDER_STAGE]: { title: "Retired" } },
+		})
+		await poll
+		expect(service.getClineProviderStage()).toBeUndefined()
+	})
+
+	it("keeps the last good stage when a later fetch fails", async () => {
+		const { FeatureFlagsService } = await import("./FeatureFlagsService")
+		const provider = new DeferredFeatureFlagsProvider()
+		const service = new FeatureFlagsService(provider)
+		const first = service.poll(null)
+		provider.pending[0].resolve({ featureFlags: { [FeatureFlag.CLINE_PROVIDER_STAGE]: "removed" } })
+		await first
+
+		const second = service.poll("account-123")
+		provider.pending[1].reject(new Error("network down"))
+		await expect(second).rejects.toThrow("network down")
+		expect(service.getClineProviderStage()?.stage).toBe("removed")
+	})
+
 	it("keeps the authenticated result when an older anonymous poll resolves last", async () => {
 		const { FeatureFlagsService } = await import("./FeatureFlagsService")
 		const provider = new DeferredFeatureFlagsProvider()

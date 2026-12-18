@@ -1,7 +1,9 @@
 import { ApiConfiguration } from "@shared/api"
+import { clineProviderStageTitle } from "@shared/cline-provider-stage"
 import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import { ExtensionStateContextProvider, useExtensionState } from "@/context/ExtensionStateContext"
+import { useClinePassPromo } from "@/hooks/useClinePassPromo"
 import { useProviderListings } from "@/hooks/useProviderListings"
 import ApiOptions from "../ApiOptions"
 
@@ -15,6 +17,8 @@ vi.mock("../providers/GenericProviderSettings", () => ({
 
 // ClinePassHint pulls in useClinePassPromo (auth context, grpc clients); these
 // tests exercise provider forms, so keep the promo surface inert.
+vi.mock("../providers/ClineProvider", () => ({ ClineProvider: () => <div data-testid="cline-provider-settings" /> }))
+
 vi.mock("@/hooks/useClinePassPromo", () => ({
 	CLINE_PASS_PROVIDER_ID: "cline-pass",
 	useClinePassPromo: vi.fn(() => ({ isClinePassEnabled: false })),
@@ -46,9 +50,13 @@ vi.mock("../../../context/ExtensionStateContext", async (importOriginal) => {
 	}
 })
 
-const mockExtensionState = (apiConfiguration: Partial<ApiConfiguration>) => {
+const mockExtensionState = (
+	apiConfiguration: Partial<ApiConfiguration>,
+	clineProviderStage?: { stage: "paused" | "warning" | "removed" },
+) => {
 	vi.mocked(useExtensionState).mockReturnValue({
 		apiConfiguration,
+		clineProviderStage,
 		setApiConfiguration: vi.fn(),
 		requestyModels: {},
 		planActSeparateModelsSetting: false,
@@ -82,6 +90,62 @@ describe("ApiOptions Component", () => {
 			planModeApiProvider: "requesty",
 			actModeApiProvider: "requesty",
 		})
+	})
+
+	it.each([
+		[undefined, true],
+		["paused", true],
+		["warning", true],
+		["removed", false],
+	] as const)("shows Cline providers when stage is %s: %s", (stage, visible) => {
+		mockExtensionState({ planModeApiProvider: "requesty", actModeApiProvider: "requesty" }, stage && { stage })
+		mockProviderListings(
+			[
+				{ id: "cline", name: "Cline Usage-Billing" },
+				{ id: "cline-pass", name: "ClinePass" },
+				{ id: "requesty", name: "Requesty" },
+			].map((provider) => ({ ...provider, protocol: "openai-chat", allowsCustomModelIds: false })),
+		)
+
+		render(
+			<ExtensionStateContextProvider>
+				<ApiOptions currentMode="plan" showModelOptions={false} />
+			</ExtensionStateContextProvider>,
+		)
+		fireEvent.focus(screen.getByTestId("provider-selector-input"))
+
+		expect(screen.getByTestId("provider-option-requesty")).toBeInTheDocument()
+		expect(!!screen.queryByTestId("provider-option-cline")).toBe(visible)
+		expect(!!screen.queryByTestId("provider-option-cline-pass")).toBe(visible)
+	})
+
+	it.each([undefined, "cline", "cline-pass"] as const)("shows only provider selection for onboarding with %s", (provider) => {
+		mockExtensionState({ planModeApiProvider: provider, actModeApiProvider: provider })
+		vi.mocked(useClinePassPromo).mockReturnValue({ isClinePassEnabled: true } as any)
+		mockProviderListings([
+			{ id: "cline", name: "Cline Usage-Billing", protocol: "openai-chat", allowsCustomModelIds: false },
+			{ id: "cline-pass", name: "ClinePass", protocol: "openai-chat", allowsCustomModelIds: false },
+		])
+		const { container } = render(<ApiOptions currentMode="plan" isOnboarding showModelOptions />)
+
+		expect(screen.getByTestId("provider-selector-input")).toHaveValue("")
+		expect(container).not.toHaveTextContent(/ClinePass|Usage-Billing|Sign in|API Key|Custom Headers/)
+		expect(screen.queryByTestId("cline-pass-settings-hint")).not.toBeInTheDocument()
+		fireEvent.focus(screen.getByTestId("provider-selector-input"))
+		expect(screen.queryByTestId("provider-option-cline")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("provider-option-cline-pass")).not.toBeInTheDocument()
+		vi.mocked(useClinePassPromo).mockReturnValue({ isClinePassEnabled: false } as any)
+	})
+
+	it.each(["cline", "cline-pass"] as const)("does not render %s settings after removal", (provider) => {
+		mockExtensionState({ planModeApiProvider: provider, actModeApiProvider: provider }, { stage: "removed" })
+		const { container } = render(<ApiOptions currentMode="plan" showModelOptions />)
+
+		expect(container).not.toHaveTextContent(/Sign Up with Cline|View account|ClinePass subscription/)
+		expect(screen.queryByTestId("cline-provider-settings")).not.toBeInTheDocument()
+		expect(screen.getByRole("note")).toHaveTextContent(
+			`${clineProviderStageTitle("removed")}. Choose another provider to continue.`,
+		)
 	})
 
 	it("renders Requesty API Key input", () => {

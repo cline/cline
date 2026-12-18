@@ -34,6 +34,7 @@ import {
 	usePromptDraft,
 } from "@/hooks/use-prompt-draft";
 import type { ChatSessionStatus } from "@/lib/chat-schema";
+import { clineProviderCapabilities as realCapabilities } from "@/lib/cline-provider-stage";
 import { desktopClient } from "@/lib/desktop-client";
 import {
 	MODEL_SELECTION_STORAGE_KEY,
@@ -133,6 +134,18 @@ vi.mock("@/lib/streaming-transcription", () => ({
 }));
 
 vi.mock("@/hooks/use-toast", () => ({ toast: toastMock }));
+const stageFlags = vi.hoisted(() => ({
+	stage: undefined as { stage: "removed" } | undefined,
+}));
+vi.mock("@/hooks/use-feature-flags", () => ({
+	useFeatureFlags: () => ({
+		clineProviderStage: stageFlags.stage,
+		capabilities: realCapabilities(stageFlags.stage),
+	}),
+}));
+afterEach(() => {
+	stageFlags.stage = undefined;
+});
 
 let container: HTMLDivElement;
 let root: Root;
@@ -1884,6 +1897,12 @@ describe("ChatInputBar", () => {
 	});
 
 	it("preserves an explicit High selection across capability and status updates", async () => {
+		loadProviderModelCatalogMock.mockResolvedValue({
+			providers: [],
+			enabledProviderIds: ["cline"],
+			providerModels: { cline: ["test-model"] },
+			providerReasoningModels: { cline: ["test-model"] },
+		});
 		const onReasoningChange = vi.fn();
 		const render = async (status: ChatSessionStatus) => {
 			await act(async () => {
@@ -1944,7 +1963,7 @@ describe("ChatInputBar", () => {
 			subscribeToProviderModelsMock.mock.calls[0]?.[0];
 		await act(async () => {
 			providerModelsListener?.("cline", [
-				{ id: "test-model", name: "Refreshed model" },
+				{ id: "test-model", name: "Refreshed model", supportsReasoning: true },
 			]);
 		});
 		await vi.waitFor(() => {
@@ -1952,7 +1971,7 @@ describe("ChatInputBar", () => {
 				'[aria-label="Thinking level"]',
 			);
 			expect(trigger?.textContent).toContain("High");
-			expect(trigger?.disabled).toBe(true);
+			expect(trigger?.disabled).toBe(false);
 			expect(
 				trigger?.querySelector('[data-slot="select-value"]')?.parentElement
 					?.className,
@@ -2296,6 +2315,72 @@ describe("ChatInputBar", () => {
 			expect(onReasoningChange).toHaveBeenCalledWith({
 				thinking: true,
 				reasoningEffort: "high",
+			});
+		});
+	});
+
+	it("clears a thinking level carried over to a model without reasoning support", async () => {
+		loadProviderModelCatalogMock.mockResolvedValue({
+			providers: [],
+			enabledProviderIds: ["cline", "ollama"],
+			providerModels: { cline: ["test-model"], ollama: ["local-model"] },
+			providerReasoningModels: { cline: ["test-model"], ollama: [] },
+		});
+		const onReasoningChange = vi.fn();
+		const renderBar = (provider: string, model: string) =>
+			act(async () => {
+				root.render(
+					<WorkspaceProvider value={workspaceValue}>
+						<ChatInputBar
+							attachments={[]}
+							environmentId="local"
+							gitBranch="main"
+							mode="act"
+							model={model}
+							onAbort={vi.fn()}
+							onAttachFiles={vi.fn()}
+							onEditPromptInQueue={vi.fn()}
+							onListGitBranches={vi.fn(async () => ({
+								current: "main",
+								branches: ["main"],
+							}))}
+							onModeToggle={vi.fn()}
+							onModelChange={vi.fn()}
+							onPromptInputChange={vi.fn()}
+							onProviderChange={vi.fn()}
+							onReasoningChange={onReasoningChange}
+							onRemoveAttachment={vi.fn()}
+							onSend={vi.fn()}
+							onSteerPromptInQueue={vi.fn()}
+							onSwitchGitBranch={vi.fn(async () => true)}
+							onRemovePromptInQueue={vi.fn()}
+							promptDraft={{ version: 0, value: "" }}
+							promptsInQueue={[]}
+							provider={provider}
+							reasoningEffort="low"
+							status="idle"
+							summary={{ toolCalls: 0, tokensIn: 0, tokensOut: 0 }}
+							thinking
+						/>
+					</WorkspaceProvider>,
+				);
+			});
+
+		await renderBar("cline", "test-model");
+		await vi.waitFor(() => {
+			expect(
+				container.querySelector<HTMLButtonElement>(
+					'[aria-label="Thinking level"]',
+				)?.disabled,
+			).toBe(false);
+		});
+		expect(onReasoningChange).not.toHaveBeenCalled();
+
+		await renderBar("ollama", "local-model");
+		await vi.waitFor(() => {
+			expect(onReasoningChange).toHaveBeenCalledWith({
+				thinking: undefined,
+				reasoningEffort: undefined,
 			});
 		});
 	});
@@ -2783,7 +2868,12 @@ describe("ChatInputBar", () => {
 		expect(optionLabels[2]).toContain("Other Model");
 	});
 
-	it("opens model settings from the provider picker's set-up row", async () => {
+	it.each([
+		[undefined, ["Cline", "Cline Pass", "Set up another provider"]],
+		// The saved Cline choice stays so its send fails visibly instead of switching.
+		[{ stage: "removed" as const }, ["Cline", "Set up another provider"]],
+	])("opens model settings from the provider picker's set-up row (stage %o)", async (stage, expected) => {
+		stageFlags.stage = stage;
 		loadProviderModelCatalogMock.mockResolvedValue({
 			providers: [],
 			enabledProviderIds: ["cline", "cline-pass"],
@@ -2848,13 +2938,9 @@ describe("ChatInputBar", () => {
 		const options = [...(panel?.querySelectorAll('[role="option"]') ?? [])];
 		// Both Cline entries list (one sign-in configures both); the set-up
 		// row trails the real providers.
-		expect(options.map((option) => option.textContent)).toEqual([
-			"Cline",
-			"Cline Pass",
-			"Set up another provider",
-		]);
+		expect(options.map((option) => option.textContent)).toEqual(expected);
 
-		await act(async () => (options[2] as HTMLButtonElement).click());
+		await act(async () => (options.at(-1) as HTMLButtonElement).click());
 		expect(onOpenModelSettings).toHaveBeenCalledTimes(1);
 		expect(onProviderChange).not.toHaveBeenCalled();
 		// The row is an action, not a selection: the trigger still shows Cline.

@@ -131,6 +131,18 @@ describe("AccountView signed-out state", () => {
 		).toHaveLength(1);
 	});
 
+	it("offers sign-in only when the provider stage is set", async () => {
+		invoke.mockImplementation(async (command: string) =>
+			command === "get_feature_flags"
+				? { flags: {}, clineProviderStage: { stage: "paused" } }
+				: { signedIn: false, code: "ACCOUNT_NOT_AUTHENTICATED" },
+		);
+		await act(async () => root.render(<AccountView />));
+		expect(container.textContent).toContain("Sign in to Cline");
+		expect(container.textContent).not.toContain("Create account");
+		expect(container.textContent).not.toContain("ClinePass");
+	});
+
 	it("renders the sign-in prompt from the typed result and stops fetching account data", async () => {
 		invoke.mockResolvedValue({
 			signedIn: false,
@@ -233,6 +245,50 @@ describe("AccountView signed-out state", () => {
 			expect(container.textContent).toContain("Beatrix");
 		});
 		expect(container.textContent).not.toContain("Sign in to Cline");
+		expect(container.textContent).toContain("Credit");
+		expect(container.textContent).toContain("Create");
+		expect(container.textContent).not.toContain("Credit purchases have ended");
+	});
+
+	it("hides credit purchases and organization creation when the provider stage is set", async () => {
+		invoke.mockImplementation(
+			async (command: string, args?: Record<string, unknown>) => {
+				if (command === "get_feature_flags") {
+					return { flags: {}, clineProviderStage: { stage: "paused" } };
+				}
+				switch (args?.operation) {
+					case "fetchMe":
+						return {
+							id: "user-1",
+							email: "beatrix@cline.bot",
+							displayName: "Beatrix",
+							createdAt: "2024-01-01T00:00:00Z",
+							updatedAt: "2024-01-01T00:00:00Z",
+							organizations: [],
+						};
+					case "fetchBalance":
+						return { balance: 5_000_000 };
+					case "fetchUserOrganizations":
+						return [];
+					default:
+						return {};
+				}
+			},
+		);
+
+		await act(async () => {
+			root.render(<AccountView />);
+		});
+
+		await vi.waitFor(() => {
+			expect(container.textContent).toContain("Credits Balance");
+		});
+		const labels = [...container.querySelectorAll("button")].map((button) =>
+			button.textContent?.trim(),
+		);
+		expect(labels).not.toContain("Credit");
+		expect(labels).not.toContain("Create");
+		expect(container.textContent).toContain("Credit purchases have ended.");
 	});
 });
 

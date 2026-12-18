@@ -26,6 +26,10 @@ import type {
 	ChatCommandState,
 	ForkSessionResult,
 } from "../../utils/chat-commands";
+import {
+	assertClineProviderAvailable,
+	isClineProviderRemoved,
+} from "../../utils/cline-provider-stage";
 import { createRuntimeHooks } from "../../utils/hooks";
 import { setActiveCliSession } from "../../utils/output";
 import { formatPluginIssueWarnings } from "../../utils/plugin-issues";
@@ -221,6 +225,7 @@ export function createInteractiveSessionRuntime(input: {
 	};
 
 	const buildSessionConfig = (): Config => {
+		assertClineProviderAvailable(input.config.providerId);
 		if (!runtimeHooks) {
 			throw new Error("interactive runtime hooks are unavailable");
 		}
@@ -302,6 +307,8 @@ export function createInteractiveSessionRuntime(input: {
 		if (startupPromise) {
 			return await startupPromise;
 		}
+		// Throw before caching startup, so a later provider change can start.
+		assertClineProviderAvailable(input.config.providerId);
 		startupPromise = (async () => {
 			const manager = await ensureSessionManager();
 			const resumeSessionId = pendingResumeSessionId;
@@ -467,6 +474,8 @@ export function createInteractiveSessionRuntime(input: {
 		initialCompactionState?: SessionCompactionState,
 		options?: { preserveSessionId?: boolean },
 	): Promise<void> => {
+		// Check before teardown, so a blocked restart keeps the live session.
+		assertClineProviderAvailable(input.config.providerId);
 		// Config-only restarts (model/mode/account changes) continue the same
 		// conversation, so they must keep the session id — otherwise each
 		// restart mints a new session history entry for the same conversation.
@@ -554,6 +563,7 @@ export function createInteractiveSessionRuntime(input: {
 	};
 
 	const resetForNewSession = async (): Promise<void> => {
+		assertClineProviderAvailable(input.config.providerId);
 		sessionStartGeneration += 1;
 		pendingResumeSessionId = undefined;
 		startupPromise = undefined;
@@ -572,6 +582,7 @@ export function createInteractiveSessionRuntime(input: {
 			mode,
 			switchToActModeTool: input.switchToActModeTool,
 		});
+		if (isClineProviderRemoved(input.config.providerId)) return;
 		await restartWithCurrentMessages();
 	};
 
@@ -664,6 +675,7 @@ export function createInteractiveSessionRuntime(input: {
 		const projectedMessages = compactionState
 			? projectSessionCompactionState(compactionState, messages)
 			: undefined;
+		assertClineProviderAvailable(input.config.providerId);
 		await manager.stop(forkedFromSessionId);
 		const forkMetadata = buildForkSessionMetadata({
 			forkedFromSessionId,
@@ -712,6 +724,7 @@ export function createInteractiveSessionRuntime(input: {
 		if (!messages || messages.length === 0) {
 			throw new Error(`Session ${sessionId} has no messages to resume.`);
 		}
+		assertClineProviderAvailable(input.config.providerId);
 		await stopCurrentSession();
 		await startResumedSession(sessionId, messages);
 		return messages;
@@ -728,6 +741,7 @@ export function createInteractiveSessionRuntime(input: {
 				"Cannot compact because compaction is off for this session.",
 			);
 		}
+		assertClineProviderAvailable(input.config.providerId);
 		const manager = sessionManager;
 		const sourceSessionId = activeSessionId;
 		if (!manager || !sourceSessionId) {

@@ -1,17 +1,13 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import type { AgentExtension, AgentTool, BasicLogger } from "@cline/shared";
-import {
-	createTool,
-	FeatureFlag,
-	getClineEnvironmentConfig,
-} from "@cline/shared";
+import { createTool, getClineEnvironmentConfig } from "@cline/shared";
 import { resolveClineDataDir } from "@cline/shared/storage";
 import {
 	OAuthReauthRequiredError,
 	RuntimeOAuthTokenManager,
 } from "../../runtime/orchestration/runtime-oauth-token-manager";
-import { isClineAccountFeatureEnabled } from "../../services/feature-flags/cline-account-feature-flags";
+import { isClineConnectorsEnabled } from "../../services/feature-flags/cline-account-feature-flags";
 import { resolveLocalClineAuthToken } from "../../services/providers/local-provider-service";
 import { ProviderSettingsManager } from "../../services/storage/provider-settings-manager";
 import {
@@ -96,7 +92,7 @@ async function authorizeExecution(
 			},
 		};
 	}
-	if (!(await isClineAccountFeatureEnabled(FeatureFlag.CLINE_COMPOSIO_BETA))) {
+	if (!(await isClineConnectorsEnabled())) {
 		return {
 			error: {
 				successful: false,
@@ -145,9 +141,7 @@ export async function createComposioToolsExtension(options?: {
 		resolveExecutionRequest = async () => ({ request: hostRequest });
 	} else {
 		if (!accountId) return undefined;
-		if (
-			!(await isClineAccountFeatureEnabled(FeatureFlag.CLINE_COMPOSIO_BETA))
-		) {
+		if (!(await isClineConnectorsEnabled())) {
 			return undefined;
 		}
 		if (getAccountId() !== accountId) return undefined;

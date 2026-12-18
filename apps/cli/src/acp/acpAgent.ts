@@ -37,6 +37,7 @@ import { resolveSystemPrompt } from "../runtime/prompt";
 import { subscribeToAgentEvents } from "../runtime/session-events";
 import { createCliCore } from "../session/session";
 import { isClineOrgIndividualInferenceSubscriptionErrorMessage } from "../utils/cline-pass-errors";
+import { assertClineProviderAvailable } from "../utils/cline-provider-stage";
 import { getCliBuildInfo } from "../utils/common";
 import { randomSessionId, resolveWorkspaceRoot } from "../utils/helpers";
 import type { ResolvedCliReasoning } from "../utils/reasoning";
@@ -46,6 +47,7 @@ import {
 	type AcpAuthMethodId,
 	type AcpAuthResult,
 	authenticateAcpProvider,
+	getAcpAuthMethods,
 	isAcpAuthMethodId,
 } from "./auth";
 import { AUTO_APPROVE_CONFIG_ID, parseAutoApproveValue } from "./auto-approve";
@@ -142,7 +144,7 @@ export class AcpAgent implements Agent {
 				name,
 				version,
 			},
-			authMethods: ACP_AUTH_METHODS.map((m) => ({
+			authMethods: getAcpAuthMethods().map((m) => ({
 				id: m.id,
 				name: m.name,
 			})),
@@ -766,6 +768,7 @@ export class AcpAgent implements Agent {
 		const workspaceRoot = resolveWorkspaceRoot(cwd);
 		// Resolve credentials: env vars take precedence, then session provider.
 		const providerId = process.env.CLINE_PROVIDER ?? session.currentProviderId;
+		assertClineProviderAvailable(providerId);
 		const apiKey = process.env.CLINE_API_KEY ?? this.authResult?.apiKey ?? "";
 		const systemPrompt = await resolveSystemPrompt({
 			cwd,
@@ -859,7 +862,7 @@ function toAcpPromptError(error: Error): RequestError {
 
 async function getProviderOptions(): Promise<SessionConfigSelectOption[]> {
 	return Promise.all(
-		ACP_AUTH_METHODS.map(async (m) => {
+		getAcpAuthMethods().map(async (m) => {
 			const provider = await Llms.getProvider(m.id);
 			return {
 				value: m.id,

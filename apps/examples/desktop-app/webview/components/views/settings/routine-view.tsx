@@ -71,7 +71,9 @@ import {
 	TooltipContent,
 	TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useFeatureFlags } from "@/hooks/use-feature-flags";
 import { toast } from "@/hooks/use-toast";
+import { isClineManagedProvider } from "@/lib/cline-provider-stage";
 import { desktopClient } from "@/lib/desktop-client";
 import { readModelSelectionStorageFromWindow } from "@/lib/model-selection";
 import { normalizeProviderId } from "@/lib/provider-id";
@@ -603,16 +605,27 @@ export function RoutineSchedulesContent({
 	});
 	const minimumOnce = minimumOneTimeDateTime();
 
+	const clineRemoved = !useFeatureFlags().capabilities.canUseClineProvider;
+	// An edited schedule keeps its saved Cline provider so it is never switched silently.
+	const keptProvider = editingSchedule
+		? normalizeProviderId(createForm.provider)
+		: undefined;
 	const visibleProviderModels = useMemo(() => {
-		if (enabledProviderIds.length === 0) {
-			return providerModels;
-		}
 		const next: Record<string, string[]> = {};
-		for (const providerId of enabledProviderIds) {
+		for (const providerId of enabledProviderIds.length === 0
+			? Object.keys(providerModels)
+			: enabledProviderIds) {
+			if (
+				clineRemoved &&
+				isClineManagedProvider(providerId) &&
+				providerId !== keptProvider
+			) {
+				continue;
+			}
 			next[providerId] = providerModels[providerId] ?? [];
 		}
 		return next;
-	}, [enabledProviderIds, providerModels]);
+	}, [clineRemoved, enabledProviderIds, keptProvider, providerModels]);
 
 	const availableProviders = useMemo(
 		() => Object.keys(visibleProviderModels),
@@ -961,7 +974,8 @@ export function RoutineSchedulesContent({
 		const preferredProvider =
 			rememberedProvider && availableProviders.includes(rememberedProvider)
 				? rememberedProvider
-				: (availableProviders[0] ?? "cline");
+				: // Removed stage with no other provider: the user must pick one.
+					(availableProviders[0] ?? (clineRemoved ? "" : "cline"));
 		const modelsForProvider = visibleProviderModels[preferredProvider] ?? [];
 		const rememberedModel =
 			lastModelSelection.lastModelByProvider[preferredProvider] ??
@@ -969,7 +983,7 @@ export function RoutineSchedulesContent({
 		const preferredModel =
 			rememberedModel && modelsForProvider.includes(rememberedModel)
 				? rememberedModel
-				: (modelsForProvider[0] ?? createForm.model);
+				: (modelsForProvider[0] ?? (preferredProvider ? createForm.model : ""));
 		setCreateForm({
 			name: template?.name ?? "",
 			scheduleType: template?.scheduleType ?? "once",
@@ -1081,13 +1095,17 @@ export function RoutineSchedulesContent({
 			setCreateFormError("Workspace is required.");
 			return;
 		}
+		const provider =
+			normalizeProviderId(asTrimmedFormString(createForm.provider)) ||
+			availableProviders[0] ||
+			(clineRemoved ? "" : "cline");
+		if (!provider) {
+			setCreateFormError("Choose a provider.");
+			return;
+		}
 		setCreateFormError(null);
 		setIsCreating(true);
 		try {
-			const provider =
-				normalizeProviderId(asTrimmedFormString(createForm.provider)) ||
-				availableProviders[0] ||
-				"cline";
 			const model =
 				asTrimmedFormString(createForm.model) ||
 				(visibleProviderModels[provider] ?? [])[0] ||

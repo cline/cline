@@ -1,6 +1,6 @@
 {
 	"name": "@cline/shared",
-	"version": "0.2.2",
+	"version": "0.2.3",
 	"description": "Shared utilities, types, and schemas for Cline packages",
 	"repository": {
 		"type": "git",

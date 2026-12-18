@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest"
 import { ClineError } from "@/services/error/ClineError"
 import { telemetryService } from "@/services/telemetry"
 import { isClineManagedProvider } from "@/shared/utils/cline"
+import { ClineProviderRemovedError } from "./cline-provider-gate"
 import { Controller as SdkController } from "./SdkController"
 import { createTaskProxy, type TaskProxy } from "./task-proxy"
 import { resolveWorkspaceManagerPaths, resolveWorkspaceRootPath } from "./workspace-root"
@@ -247,7 +248,7 @@ describe("SDK remote-config coordination", () => {
 		)
 	})
 
-	it("blocks session start when the install was managed but the identity cannot be resolved", async () => {
+	it("does not block session start when the install was managed but the identity cannot be resolved", async () => {
 		const controller = {
 			waitForInitialRemoteConfig: vi.fn().mockResolvedValue(undefined),
 			refreshRemoteConfig: vi.fn().mockResolvedValue(false),
@@ -256,15 +257,15 @@ describe("SDK remote-config coordination", () => {
 			remoteConfigBundle: undefined,
 		}
 
-		await expect(SdkController.prototype["ensureRemoteConfigForSessionStart"].call(controller as never)).rejects.toThrow(
-			"Could not verify organization policy",
-		)
+		await expect(
+			SdkController.prototype["ensureRemoteConfigForSessionStart"].call(controller as never),
+		).resolves.toBeUndefined()
 		expect(telemetryService.captureRemoteConfigSessionGate).toHaveBeenCalledWith(
-			expect.objectContaining({ outcome: "blocked", managed: true }),
+			expect.objectContaining({ outcome: "unverified", managed: true }),
 		)
 	})
 
-	it("blocks session start when current organization policy cannot be verified", async () => {
+	it("does not block session start when current organization policy cannot be verified", async () => {
 		const controller = {
 			waitForInitialRemoteConfig: vi.fn().mockResolvedValue(undefined),
 			refreshRemoteConfig: vi.fn().mockResolvedValue(false),
@@ -272,11 +273,11 @@ describe("SDK remote-config coordination", () => {
 			remoteConfigBundle: { metadata: { organizationId: "org-old" } },
 		}
 
-		await expect(SdkController.prototype["ensureRemoteConfigForSessionStart"].call(controller as never)).rejects.toThrow(
-			"Could not verify organization policy",
-		)
+		await expect(
+			SdkController.prototype["ensureRemoteConfigForSessionStart"].call(controller as never),
+		).resolves.toBeUndefined()
 		expect(telemetryService.captureRemoteConfigSessionGate).toHaveBeenCalledWith(
-			expect.objectContaining({ outcome: "blocked", managed: true }),
+			expect.objectContaining({ outcome: "unverified", managed: true }),
 		)
 	})
 
@@ -941,5 +942,60 @@ describe("cloud tasks stay in the cloud", () => {
 		expect(mode("ses-cloud")).toBe("act")
 		expect(mode("local-task")).toBe("plan")
 		expect(mode(undefined)).toBe("plan")
+	})
+})
+
+describe("Cline provider retirement", () => {
+	it("blocks a checkpoint restore before cancelling the running task", async () => {
+		const { getFeatureFlagsService } = await import("@/services/feature-flags")
+		const stage = vi.spyOn(getFeatureFlagsService(), "getClineProviderStage").mockReturnValue({ stage: "removed" })
+		const cancelTask = vi.fn()
+		const controller = {
+			sessions: { getActiveSession: () => ({ sessionId: "s1", isRunning: true }) },
+			task: { taskId: "s1" },
+			cancelTask,
+			getActiveProviderId: () => "cline",
+		}
+
+		await expect(
+			SdkController.prototype["performRestoreCheckpoint"].call(controller as never, {
+				checkpointRunCount: 1,
+				restoreType: "task",
+			}),
+		).rejects.toBeInstanceOf(ClineProviderRemovedError)
+		expect(cancelTask).not.toHaveBeenCalled()
+		stage.mockRestore()
+	})
+
+	it("blocks edit-and-regenerate before the Cline sign-in check", async () => {
+		const { getFeatureFlagsService } = await import("@/services/feature-flags")
+		const stage = vi.spyOn(getFeatureFlagsService(), "getClineProviderStage").mockReturnValue({ stage: "removed" })
+		const emitClineAuthErrorWithTelemetry = vi.fn()
+		const readMessages = vi.fn().mockResolvedValue([{ role: "user", content: "old prompt" }])
+		const controller = {
+			sessions: {
+				getActiveSession: () => ({
+					sessionId: "s1",
+					sdkHost: { readMessages, get: vi.fn().mockResolvedValue(undefined) },
+				}),
+			},
+			task: {
+				taskId: "s1",
+				messageStateHandler: { getClineMessages: () => [{ ts: 1, type: "say", say: "task", text: "old prompt" }] },
+			},
+			getWorkspaceRoot: async () => "/workspace",
+			taskHistory: { findHistoryItem: async () => undefined },
+			stateManager: { getGlobalSettingsKey: () => "act" },
+			// No API key: without the retirement check this would prompt for Cline sign-in.
+			sessionConfigBuilder: { build: async () => ({ providerId: "cline", modelId: "m", apiKey: "" }) },
+			emitClineAuthErrorWithTelemetry,
+		}
+
+		const error = await SdkController.prototype["performEditMessageAndRegenerate"]
+			.call(controller as never, { messageTs: 1, text: "new prompt" })
+			.catch((e: unknown) => e)
+		expect(error).toBeInstanceOf(ClineProviderRemovedError)
+		expect(emitClineAuthErrorWithTelemetry).not.toHaveBeenCalled()
+		stage.mockRestore()
 	})
 })

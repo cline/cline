@@ -1083,7 +1083,11 @@ export {
 export { createHubProvidersApi } from "./hub/client/providers";
 export * from "./remote/remote-environments";
 export { ensureLoginShellPath } from "./remote/shell-path";
-export { isClineAccountFeatureEnabled } from "./services/feature-flags/cline-account-feature-flags";
+export {
+	isClineAccountFeatureEnabled,
+	isClineConnectorsEnabled,
+	isClineConnectorsRemoved,
+} from "./services/feature-flags/cline-account-feature-flags";
 export {
 	applyClineFeaturedModels,
 	type ClineRecommendedModel,
