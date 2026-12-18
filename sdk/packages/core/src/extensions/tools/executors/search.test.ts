@@ -99,6 +99,47 @@ describe("createSearchExecutor", () => {
 		}
 	});
 
+	it("keeps context lines with the file and match they belong to", async () => {
+		const dir = await fs.mkdtemp(path.join(os.tmpdir(), "agents-search-"));
+		try {
+			await fs.writeFile(
+				path.join(dir, "a.txt"),
+				"alpha\nbeta\nneedle here\ngamma\ndelta\n",
+				"utf-8",
+			);
+			await fs.writeFile(
+				path.join(dir, "b.txt"),
+				"one\ntwo\nneedle too\nthree\nfour\n",
+				"utf-8",
+			);
+
+			const result = await createSearchExecutor()("needle", dir, ctx);
+
+			// Ripgrep sends the lines before a match ahead of the match event.
+			// They used to be dropped for the first file and attached to the
+			// previous file's match for every file after that, and the
+			// matched line itself never appeared in the output.
+			expect(result).toContain("> 3: needle here");
+			expect(result).toContain("> 3: needle too");
+			expect(result.indexOf("alpha")).toBeLessThan(
+				result.indexOf("needle here"),
+			);
+			expect(result.indexOf("beta")).toBeLessThan(
+				result.indexOf("needle here"),
+			);
+			expect(result.indexOf("one")).toBeLessThan(result.indexOf("needle too"));
+			expect(result.indexOf("two")).toBeLessThan(result.indexOf("needle too"));
+			expect(result.indexOf("gamma")).toBeGreaterThan(
+				result.indexOf("needle here"),
+			);
+			expect(result.indexOf("three")).toBeGreaterThan(
+				result.indexOf("needle too"),
+			);
+		} finally {
+			await fs.rm(dir, { recursive: true, force: true });
+		}
+	});
+
 	it("returns bounded output when a match lands in a giant single-line file", async () => {
 		const dir = await fs.mkdtemp(path.join(os.tmpdir(), "agents-search-"));
 		// Simulates a serialized trace dump. Buffering ripgrep's --json events

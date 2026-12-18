@@ -248,13 +248,36 @@ function searchWithRipgrep(
 						.split("\n")
 						.filter((line) => line.trim());
 
+					// Ripgrep emits the context lines before a match ahead of the
+					// match event itself, and the lines after it afterwards.
+					// Buffer the leading context until its match arrives instead
+					// of attaching every context event to the previous match,
+					// which dropped the first file's leading context and filed
+					// each later file's leading context under the file before it.
+					let pendingContext: string[] = [];
+					let pendingContextFile: string | undefined;
+					const formatLine = (
+						prefix: string,
+						lineNumber: number,
+						text: string | undefined,
+					): string =>
+						`${prefix} ${lineNumber}: ${(text ?? "").replace(/\r?\n$/, "").slice(0, MAX_LINE_CHARS)}`;
+
 					for (const line of lines) {
 						if (matches.length >= maxResults) break;
 
 						const json = JSON.parse(line);
 						if (json.type === "match") {
 							const matchData = json.data;
-							const contextLines: string[] = [];
+							const contextLines =
+								pendingContextFile === matchData.path.text
+									? pendingContext
+									: [];
+							pendingContext = [];
+							pendingContextFile = undefined;
+							contextLines.push(
+								formatLine(">", matchData.line_number, matchData.lines?.text),
+							);
 
 							if (json.data.submatches && json.data.submatches.length > 0) {
 								const submatch = json.data.submatches[0];
@@ -266,13 +289,26 @@ function searchWithRipgrep(
 									context: contextLines,
 								});
 							}
-						} else if (json.type === "context" && matches.length > 0) {
+						} else if (json.type === "context") {
 							const lastMatch = matches[matches.length - 1];
-							const prefix =
-								json.data.line_number === lastMatch.line ? ">" : " ";
-							lastMatch.context.push(
-								`${prefix} ${json.data.line_number}: ${json.data.lines?.text ?? json.data.line?.text ?? ""}`,
+							const formatted = formatLine(
+								" ",
+								json.data.line_number,
+								json.data.lines?.text ?? json.data.line?.text,
 							);
+							if (
+								lastMatch &&
+								lastMatch.file === json.data.path.text &&
+								json.data.line_number > lastMatch.line
+							) {
+								lastMatch.context.push(formatted);
+							} else {
+								if (pendingContextFile !== json.data.path.text) {
+									pendingContext = [];
+									pendingContextFile = json.data.path.text;
+								}
+								pendingContext.push(formatted);
+							}
 						}
 					}
 
