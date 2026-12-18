@@ -1,10 +1,13 @@
 import {
+	buildConnectionUpdate,
+	type ConnectionUpdate,
 	getCurrentContextSize,
 	type ProviderSettings,
 	ProviderSettingsManager,
 	setCompactionModeGlobally,
 	setPlanActModeGlobally,
 	setToolAutoApproveGlobally,
+	toProviderConfig,
 	type UserInstructionConfigService,
 } from "@cline/core";
 import { formatModeSwitchNotice } from "@cline/shared";
@@ -103,6 +106,56 @@ export function resolveReasoningForModelChange(
 	return existing.reasoning;
 }
 
+/**
+ * Builds the complete live-session connection update for a model/provider
+ * change. The CLI config only carries a few connection fields; provider
+ * settings hold the endpoint, headers, and provider-specific options, so both
+ * are merged here just like the runtime does when it builds a fresh session.
+ */
+export function resolveModelChangeConnectionUpdate(
+	config: Config,
+	existing: ProviderSettings | undefined,
+	reasoning: ProviderSettings["reasoning"],
+): ConnectionUpdate {
+	const apiKey = config.apiKey || existing?.apiKey;
+	const baseUrl = config.baseUrl ?? existing?.baseUrl;
+	const headers = config.headers ?? existing?.headers;
+	const providerConfig = toProviderConfig({
+		...(existing ?? {}),
+		provider: config.providerId,
+		model: config.modelId,
+		...(apiKey ? { apiKey } : {}),
+		...(baseUrl ? { baseUrl } : {}),
+		...(headers ? { headers } : {}),
+		...(reasoning ? { reasoning } : {}),
+	});
+	// `none` is the CLI's "thinking off" selector; the connection update
+	// represents that as `thinking: false` with no effort.
+	const reasoningEffort = reasoning?.effort ?? config.reasoningEffort;
+	const thinkingOff = reasoningEffort === "none";
+	return buildConnectionUpdate({
+		providerId: config.providerId,
+		modelId: config.modelId,
+		...(apiKey ? { apiKey } : {}),
+		...(baseUrl ? { baseUrl } : {}),
+		...(headers ? { headers } : {}),
+		providerConfig: {
+			...providerConfig,
+			...(config.providerConfig ?? {}),
+		},
+		thinking: thinkingOff
+			? false
+			: reasoning?.enabled === undefined
+				? config.thinking
+				: reasoning.enabled,
+		...(thinkingOff || reasoningEffort === undefined
+			? {}
+			: { reasoningEffort }),
+		thinkingBudgetTokens:
+			reasoning?.budgetTokens ?? config.thinkingBudgetTokens,
+	});
+}
+
 export async function applyInteractiveModelChange(input: {
 	config: Config;
 	providerSettingsManager: Pick<
@@ -111,11 +164,9 @@ export async function applyInteractiveModelChange(input: {
 	>;
 	sessionRuntime: Pick<
 		ReturnType<typeof createInteractiveSessionRuntime>,
-		| "ensureReady"
-		| "restartWithCurrentMessages"
-		| "updateCurrentSessionConnection"
+		"ensureReady" | "applyModelConnectionChange"
 	>;
-}): Promise<void> {
+}): Promise<{ restartDeferred: boolean }> {
 	const { config, providerSettingsManager, sessionRuntime } = input;
 	await sessionRuntime.ensureReady();
 	await onProviderChange({
@@ -134,18 +185,14 @@ export async function applyInteractiveModelChange(input: {
 		...(reasoning === undefined ? {} : { reasoning }),
 	});
 
-	// Provider changes affect more than the model connection: startup resolves
-	// the endpoint, headers, provider-specific options, tools, and plugins. Rebuild
-	// the runtime with the existing transcript so all of that state changes
-	// together. restartWithCurrentMessages preserves the session ID.
-	await sessionRuntime.restartWithCurrentMessages();
-	// A same-ID restart reuses the existing manifest. Sync its connection label
-	// after the fully configured runtime is live so session history reflects the
-	// provider/model that will handle subsequent turns.
-	await sessionRuntime.updateCurrentSessionConnection({
-		providerId: config.providerId,
-		modelId: config.modelId,
-	});
+	// Apply the connection to the live session first. When a turn is active
+	// (including while a tool approval is pending), the runtime defers its
+	// rebuild until the turn ends: stopping/detaching a running session cancels
+	// pending capability requests and drops the approval UI. A same-ID restart
+	// later still rebuilds provider-specific tools and plugins.
+	return await sessionRuntime.applyModelConnectionChange(
+		resolveModelChangeConnectionUpdate(config, existing, reasoning),
+	);
 }
 
 export async function resumeInteractiveSession(
@@ -317,6 +364,22 @@ export async function runInteractive(
 		loadCoreSettings: sessionRuntime.listCoreSettings,
 		toggleCoreSettings: sessionRuntime.toggleCoreSettings,
 	});
+	let modelChangeRestartFlush: Promise<void> | undefined;
+	const flushPendingModelRestart = (): void => {
+		if (modelChangeRestartFlush) return;
+		modelChangeRestartFlush = sessionRuntime
+			.flushPendingModelRestart()
+			.then(() => undefined)
+			.catch((error) => {
+				logCliError(config.logger, "Deferred model change restart failed", {
+					error,
+				});
+				writeErr(error instanceof Error ? error.message : String(error));
+			})
+			.finally(() => {
+				modelChangeRestartFlush = undefined;
+			});
+	};
 	let modeChangePromise: Promise<void> | undefined;
 	let modeChangeTarget: "plan" | "act" | undefined;
 	const modeSwitchNotice = createModeSwitchNoticeTracker();
@@ -733,6 +796,7 @@ export async function runInteractive(
 					isRunning = false;
 					clearAbortInProgress();
 					refreshInteractiveSessionPoliciesIfPending();
+					flushPendingModelRestart();
 				}
 			}
 		},
@@ -762,6 +826,7 @@ export async function runInteractive(
 			if (!running) {
 				sessionRuntime.resetAbortRequest();
 				refreshInteractiveSessionPoliciesIfPending();
+				flushPendingModelRestart();
 			}
 		},
 		onTurnErrorReported: () => {},
@@ -792,12 +857,22 @@ export async function runInteractive(
 		onNewSession: async () => {
 			await sessionRuntime.resetForNewSession();
 		},
-		onModelChange: () =>
-			applyInteractiveModelChange({
+		onModelChange: async () => {
+			const result = await applyInteractiveModelChange({
 				config,
 				providerSettingsManager,
 				sessionRuntime,
-			}),
+			});
+			if (result.restartDeferred) {
+				uiEvents.emit("agent", {
+					type: "notice",
+					noticeType: "status",
+					displayRole: "status",
+					message:
+						"Model changed. The current task and its pending approval stay active; the full model configuration will refresh after this turn.",
+				});
+			}
+		},
 		onSessionRestart: async () => {
 			await sessionRuntime.ensureReady();
 			await sessionRuntime.restartEmpty();

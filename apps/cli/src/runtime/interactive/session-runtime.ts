@@ -133,6 +133,11 @@ export function createInteractiveSessionRuntime(input: {
 	// A reset can happen while an earlier manager.start() is still in flight.
 	// Bump this before resets and restarts so stale starts cannot become active.
 	let sessionStartGeneration = 0;
+	// A model/provider change made mid-turn updates the live connection but
+	// must not detach the session: that cancels in-flight capability requests
+	// (including a pending tool approval). The full runtime rebuild waits until
+	// the turn is idle.
+	let pendingModelRestart = false;
 	let manualCompactionAbortController: AbortController | undefined;
 
 	let pendingResumeSessionId = input.resumeSessionId?.trim() || undefined;
@@ -474,6 +479,9 @@ export function createInteractiveSessionRuntime(input: {
 		initialCompactionState?: SessionCompactionState,
 		options?: { preserveSessionId?: boolean },
 	): Promise<void> => {
+		// Any full restart applies the latest CLI config, so a deferred model
+		// rebuild no longer needs a second restart.
+		pendingModelRestart = false;
 		// Check before teardown, so a blocked restart keeps the live session.
 		assertClineProviderAvailable(input.config.providerId);
 		// Config-only restarts (model/mode/account changes) continue the same
@@ -558,6 +566,54 @@ export function createInteractiveSessionRuntime(input: {
 		await manager.updateSessionConnection(sessionId, update);
 	};
 
+	const isActiveTurnRunning = async (): Promise<boolean> => {
+		const manager = sessionManager;
+		const sessionId = activeSessionId;
+		if (!manager || !sessionId) {
+			return false;
+		}
+		const session = await manager.get(sessionId).catch(() => undefined);
+		// `pending` is the status while a tool approval is waiting for the user.
+		return session?.status === "running" || session?.status === "pending";
+	};
+
+	const applyModelConnectionChange = async (
+		update: SessionConnectionUpdate,
+	): Promise<{ restartDeferred: boolean }> => {
+		await ensureReady();
+		const manager = sessionManager;
+		const sessionId = activeSessionId;
+		if (!manager || !sessionId) {
+			return { restartDeferred: false };
+		}
+		// In-place connection updates are safe mid-turn: they mutate session
+		// config for subsequent model calls and the persisted manifest without
+		// aborting the run or unsubscribing the client from approvals.
+		await manager.updateSessionConnection(sessionId, update);
+		if (await isActiveTurnRunning()) {
+			pendingModelRestart = true;
+			return { restartDeferred: true };
+		}
+		pendingModelRestart = false;
+		// Provider changes affect more than the model connection: startup
+		// resolves the endpoint, headers, provider-specific options, tools, and
+		// plugins. Rebuild the runtime once no turn can observe the teardown.
+		await restartWithCurrentMessages();
+		return { restartDeferred: false };
+	};
+
+	const flushPendingModelRestart = async (): Promise<boolean> => {
+		if (!pendingModelRestart) {
+			return false;
+		}
+		if (await isActiveTurnRunning()) {
+			return false;
+		}
+		pendingModelRestart = false;
+		await restartWithCurrentMessages();
+		return true;
+	};
+
 	const restartEmpty = async (): Promise<void> => {
 		await restartWithMessages([]);
 	};
@@ -565,6 +621,7 @@ export function createInteractiveSessionRuntime(input: {
 	const resetForNewSession = async (): Promise<void> => {
 		assertClineProviderAvailable(input.config.providerId);
 		sessionStartGeneration += 1;
+		pendingModelRestart = false;
 		pendingResumeSessionId = undefined;
 		startupPromise = undefined;
 		startupError = undefined;
@@ -956,6 +1013,8 @@ export function createInteractiveSessionRuntime(input: {
 		restartWithMessages,
 		restartWithCurrentMessages,
 		updateCurrentSessionConnection,
+		applyModelConnectionChange,
+		flushPendingModelRestart,
 		resumeSession,
 		forkCurrentSession,
 		compactCurrentSession,
