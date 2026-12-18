@@ -20,6 +20,8 @@ install.
 
 ## Changes from upstream
 
+- `stream-parser.ts`: reset the text used to parse tool calls when a
+  `message_replace` event replaces an earlier answer.
 - `dify-chat-schema.ts`: `z.record(z.unknown())` becomes
   `z.record(z.string(), z.unknown())` (zod 4 requires the key schema).
 - `stream-parser.ts`: the function-tool filter uses

@@ -86,6 +86,13 @@ describe("ThinkTagParser", () => {
 		expect(parser.flush()).toEqual([{ type: "text", content: "<thin" }]);
 	});
 
+	it("discards earlier answer text when Dify replaces a message", () => {
+		const parser = new ThinkTagParser();
+		parser.feed("old answer");
+		parser.reset("<think>updated</think>new answer");
+		expect(parser.getTextWithoutThink()).toBe("new answer");
+	});
+
 	it("reset works", () => {
 		const parser = new ThinkTagParser();
 		parser.feed("<think>foo");

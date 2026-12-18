@@ -142,6 +142,7 @@ export class ThinkTagParser {
 
 	reset(text: string): void {
 		this.accumulated = "";
+		this.textAccumulated = "";
 		this.buffer = "";
 		this.state = "text";
 		this.closed = false;
