@@ -1,5 +1,10 @@
 import { exportHistorySession } from "../session/history-export";
-import { deleteSession, listSessions, updateSession } from "../session/session";
+import {
+	deleteSession,
+	getSessionRow,
+	listSessions,
+	updateSession,
+} from "../session/session";
 import { formatHistoryListLine } from "../utils/history-format";
 import { writeln } from "../utils/output";
 import type { CliOutputMode } from "../utils/types";
@@ -101,6 +106,54 @@ async function runHistoryUpdate(
 	}
 }
 
+async function runHistoryRename(
+	sessionId: string | undefined,
+	title: string | undefined,
+	outputMode: CliOutputMode,
+	io: HistoryIo,
+): Promise<number> {
+	if (!sessionId) {
+		io.writeErr("history rename requires --session-id <id>");
+		return 1;
+	}
+	const customTitle = title?.trim();
+	if (!customTitle) {
+		io.writeErr("history rename requires a non-empty --title <text>");
+		return 1;
+	}
+	if (customTitle.length > 200) {
+		io.writeErr("history rename title must be at most 200 characters");
+		return 1;
+	}
+	try {
+		const session = await getSessionRow(sessionId);
+		if (!session) {
+			if (outputMode === "json") {
+				process.stdout.write(JSON.stringify({ updated: false }));
+			} else {
+				io.writeErr(`Session ${sessionId} not found`);
+			}
+			return 1;
+		}
+		const result = await updateSession(sessionId, {
+			metadata: { ...(session.metadata ?? {}), customTitle },
+		});
+		if (outputMode === "json") {
+			process.stdout.write(JSON.stringify(result));
+			return result.updated ? 0 : 1;
+		}
+		if (result.updated) {
+			io.writeln(`Renamed session ${sessionId} to "${customTitle}"`);
+			return 0;
+		}
+		io.writeErr(`Session ${sessionId} not found`);
+		return 1;
+	} catch (error) {
+		io.writeErr(error instanceof Error ? error.message : String(error));
+		return 1;
+	}
+}
+
 async function runHistoryExport(
 	sessionId: string | undefined,
 	outputPath: string | undefined,
@@ -173,4 +226,9 @@ export async function runHistoryList(input: {
 	return 0;
 }
 
-export { runHistoryDelete, runHistoryExport, runHistoryUpdate };
+export {
+	runHistoryDelete,
+	runHistoryExport,
+	runHistoryRename,
+	runHistoryUpdate,
+};

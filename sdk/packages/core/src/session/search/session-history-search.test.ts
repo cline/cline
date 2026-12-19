@@ -118,6 +118,33 @@ describe("SessionHistorySearchService", () => {
 		await service.dispose();
 	});
 
+	it("prioritizes custom titles while retaining original prompt searches", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "cline-session-search-"));
+		tempDirs.push(dir);
+		const sessions = [
+			session({
+				metadata: { title: "Parser repair", customTitle: "Release checks" },
+			}),
+		];
+		const service = new SessionHistorySearchService(
+			{
+				listSessions: async () => sessions,
+				readSessionMessages: async () => [],
+			},
+			{ dbPath: join(dir, "search.db") },
+		);
+
+		await service.refreshNow();
+
+		expect(
+			service.search({ query: "release" }).map((hit) => hit.title),
+		).toEqual(["Release checks"]);
+		expect(
+			service.search({ query: "parser" }).map((hit) => hit.sessionId),
+		).toEqual(["session-1"]);
+		await service.dispose();
+	});
+
 	it("degrades to unavailable when the disposable index cannot initialize", async () => {
 		const dir = await mkdtemp(join(tmpdir(), "cline-session-search-"));
 		tempDirs.push(dir);

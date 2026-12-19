@@ -32,11 +32,16 @@ export function mergeHistoryStatusRows(
 	});
 }
 
-function formatHistoryTitle(
-	title: string | undefined,
-	prompt: string | undefined,
-): string | undefined {
-	const rawTitle = title?.trim() || prompt?.trim() || undefined;
+export function getHistoryDisplayTitle(
+	row: Pick<SessionHistoryRecord, "metadata" | "prompt">,
+): string {
+	const customTitle = row.metadata?.customTitle;
+	const custom = typeof customTitle === "string" ? customTitle.trim() : "";
+	return custom || row.metadata?.title?.trim() || row.prompt?.trim() || "";
+}
+
+function formatHistoryTitle(row: SessionHistoryRecord): string | undefined {
+	const rawTitle = getHistoryDisplayTitle(row) || undefined;
 	if (!rawTitle) return;
 	const normalized = formatDisplayUserInput(rawTitle);
 	return truncateStr(normalized.replace(/\s+/g, " "), 40);
@@ -88,7 +93,7 @@ function formatUtcDate(date: Date): string {
 }
 
 export function formatHistoryListLine(row: SessionHistoryRecord): string {
-	const title = formatHistoryTitle(row.metadata?.title, row.prompt);
+	const title = formatHistoryTitle(row);
 	if (!title) return "";
 	const cost = shouldShowCliUsageCost(row.provider)
 		? formatUsd(row.metadata?.totalCost ?? 0, 2)
