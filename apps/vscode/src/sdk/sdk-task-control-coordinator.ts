@@ -205,14 +205,10 @@ export class SdkTaskControlCoordinator {
 					return
 				}
 
-				// When reopening the task that is currently active, wait for its stop to
-				// land so the persisted session status read below reflects how the last
-				// turn actually ended (completed vs cancelled) instead of a transient
-				// non-terminal status.
-				const activeSession = this.options.sessions.getActiveSession()
-				await this.options.sessions.endActiveSession("showTaskWithId", {
-					awaitStop: activeSession?.sessionId === taskId,
-				})
+				// New Task detaches the session before its stop finishes saving the
+				// transcript. Wait for the selected id even if it is no longer active.
+				await this.options.sessions.endActiveSession("showTaskWithId")
+				await this.options.sessions.waitForPendingStop(taskId, 3000)
 
 				// FENCE: everything below mutates the shared task view (clearing the
 				// current task, installing the new proxy, setting the turn phase). If a

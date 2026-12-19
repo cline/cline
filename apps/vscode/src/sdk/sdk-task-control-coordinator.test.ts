@@ -2,7 +2,9 @@ import type { ClineMessage } from "@shared/ExtensionMessage"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { SdkInteractionCoordinator } from "./sdk-interaction-coordinator"
 import { SdkMessageCoordinator } from "./sdk-message-coordinator"
+import { SdkSessionLifecycle, type SdkSessionLifecycleOptions } from "./sdk-session-lifecycle"
 import { SdkTaskControlCoordinator, type SdkTaskControlCoordinatorOptions } from "./sdk-task-control-coordinator"
+import type { SdkSessionHost } from "./session-host"
 import { createTaskProxy } from "./task-proxy"
 
 vi.mock("@/shared/services/Logger", () => ({
@@ -220,7 +222,8 @@ describe("SdkTaskControlCoordinator", () => {
 		await coordinator.showTaskWithId("task-1")
 
 		expect(options.taskHistory.findHistoryItem).toHaveBeenCalledWith("task-1")
-		expect(options.sessions.endActiveSession).toHaveBeenCalledWith("showTaskWithId", { awaitStop: false })
+		expect(options.sessions.endActiveSession).toHaveBeenCalledWith("showTaskWithId")
+		expect(options.sessions.waitForPendingStop).toHaveBeenCalledWith("task-1", 3000)
 		expect(existingTask.messageStateHandler.clear).toHaveBeenCalledOnce()
 		expect(options.resetMessageTranslator).toHaveBeenCalledOnce()
 		expect(state.task?.taskId).toBe("task-1")
@@ -372,6 +375,30 @@ describe("SdkTaskControlCoordinator", () => {
 			expect.objectContaining({ type: "ask", ask: "resume_completed_task" }),
 		)
 		expect(options.setTurnPhase).toHaveBeenCalledWith("completed", expect.any(Number))
+	})
+
+	it("waits for the cleared task's pending stop before reading its history", async () => {
+		const { options, state } = makeCoordinator({ task: makeTask("task-1"), sessionStatus: "cancelled" })
+		const sessions = new SdkSessionLifecycle({} as SdkSessionLifecycleOptions)
+		let finishStop!: () => void
+		const stopping = new Promise<void>((resolve) => {
+			finishStop = resolve
+		})
+		const sdkHost = { subscribe: () => vi.fn(), stop: () => stopping } as unknown as SdkSessionHost
+		await sessions.attachExistingSession({ sdkHost, sessionId: "task-1", isRunning: true })
+		const coordinator = new SdkTaskControlCoordinator({ ...options, sessions })
+
+		await coordinator.clearTask()
+		const opening = coordinator.showTaskWithId("task-1")
+		await new Promise<void>((resolve) => setImmediate(resolve))
+		expect(options.taskHistory.getSessionStatus).not.toHaveBeenCalled()
+		expect(options.taskHistory.getClineMessages).not.toHaveBeenCalled()
+
+		options.taskHistory.getClineMessages.mockResolvedValue([{ ts: 1, type: "say", say: "task", text: "saved" }])
+		finishStop()
+		await opening
+		expect(state.task?.messageStateHandler.getClineMessages()[0]?.text).toBe("saved")
+		expect(options.setTurnPhase).toHaveBeenCalledWith("resumable", expect.any(Number))
 	})
 
 	it("sets the turn phase to idle when showing a task with no messages", async () => {
@@ -531,6 +558,7 @@ function makeCoordinator(input: Partial<MakeCoordinatorInput> = {}) {
 		sessions: {
 			getActiveSession: vi.fn(() => input.activeSession),
 			endActiveSession: vi.fn().mockResolvedValue(input.activeSession),
+			waitForPendingStop: vi.fn().mockResolvedValue(undefined),
 			setRunning: vi.fn(),
 		},
 		interactions: {
