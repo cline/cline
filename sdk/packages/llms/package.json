@@ -69,7 +69,7 @@
 		"@openrouter/ai-sdk-provider": "^3",
 		"@streamparser/json": "^0.0.21",
 		"ai": "^7.0.136",
-		"ai-sdk-provider-opencode-sdk": "^3.0.1",
+		"ai-sdk-provider-opencode-sdk": "^5.0.1",
 		"nanoid": "^5.1.7",
 		"ollama-ai-provider-v2": "^4",
 		"zod": "^4.3.6"

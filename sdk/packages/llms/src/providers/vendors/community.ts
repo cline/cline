@@ -203,50 +203,134 @@ export async function createOpenAICodexProviderModule(
 	};
 }
 
-// ai-sdk-provider-opencode-sdk registers process.once("SIGINT") and
-// process.once("SIGTERM") handlers that call process.exit() immediately.
-// Libraries must never hijack process lifecycle -- that is the host
-// application's responsibility. These handlers prevent host apps (like
-// Kanban) from performing graceful shutdown (e.g. persisting state,
-// cleaning up worktrees) because the opencode handler fires first and
-// force-exits the process.
-//
-// Workaround: snapshot listeners before provider creation, then remove
-// any new SIGINT/SIGTERM listeners the library added.
-//
-// TODO: remove once ai-sdk-provider-opencode-sdk stops calling
-// process.exit() from signal handlers.
-async function stripRogueSignalHandlers<T>(fn: () => Promise<T>): Promise<T> {
-	const signals = ["SIGINT", "SIGTERM"] as const;
-	const before = new Map(
-		signals.map((sig) => [sig, new Set(process.listeners(sig))]),
-	);
-	const result = await fn();
-	for (const sig of signals) {
-		for (const listener of process.listeners(sig)) {
-			if (!before.get(sig)?.has(listener)) {
-				process.removeListener(sig, listener);
-			}
+/**
+ * Translate Cline's OpenCode options to ai-sdk-provider-opencode-sdk 5.x
+ * settings (OpenCode 2.x). The 3.x line spoke the OpenCode 1.x protocol: it
+ * spawned `opencode serve`, waited for the `opencode server listening`
+ * banner, and sent no auth. OpenCode 2.x renamed the banner and requires
+ * Basic auth, so 3.x times out against it (#16103). 5.x instead discovers
+ * (or, with `autoStart`, starts) the local service and merges its
+ * registration-file auth itself; an explicit `baseUrl` still needs the
+ * password as a Basic Authorization header.
+ *
+ * Legacy options keep working: `hostname`/`port` become `baseUrl`,
+ * `autoStartServer` becomes `autoStart`, `cwd` becomes the session
+ * directory, and `serverTimeout` is dropped (no 2.x equivalent). With no
+ * options at all we preserve the old zero-config behaviour by opting into
+ * `autoStart`, which 5.x defaults to off.
+ */
+export function resolveOpenCodeProviderSettings(
+	config: GatewayResolvedProviderConfig,
+	env: Record<string, string | undefined> = process.env,
+): Record<string, unknown> {
+	const options = readOptions(config);
+	const settings: Record<string, unknown> = {};
+
+	for (const key of ["client", "clientManager", "service"] as const) {
+		if (options[key] !== undefined) {
+			settings[key] = options[key];
 		}
 	}
-	return result;
+
+	const hostname =
+		typeof options.hostname === "string" && options.hostname.trim()
+			? options.hostname.trim()
+			: undefined;
+	const port =
+		typeof options.port === "number" && options.port > 0
+			? options.port
+			: undefined;
+	const baseUrl =
+		(typeof options.baseUrl === "string" && options.baseUrl.trim()
+			? options.baseUrl.trim()
+			: undefined) ??
+		(config.baseUrl?.trim() ? config.baseUrl.trim() : undefined) ??
+		(hostname || port
+			? `http://${hostname ?? "127.0.0.1"}:${port ?? 4096}`
+			: undefined);
+	if (baseUrl) {
+		settings.baseUrl = baseUrl;
+	}
+
+	if (!settings.client && !settings.clientManager && !baseUrl) {
+		settings.autoStart =
+			typeof options.autoStart === "boolean"
+				? options.autoStart
+				: options.autoStartServer !== false;
+	}
+
+	const clientOptions: Record<string, unknown> = {
+		...((options.clientOptions as Record<string, unknown> | undefined) ?? {}),
+	};
+	const headers: Record<string, string> = {
+		...(config.headers ?? {}),
+		...((clientOptions.headers as Record<string, string> | undefined) ?? {}),
+	};
+	const password =
+		(typeof options.password === "string" && options.password
+			? options.password
+			: undefined) ?? env.OPENCODE_PASSWORD;
+	if (
+		baseUrl &&
+		password &&
+		!Object.keys(headers).some((key) => key.toLowerCase() === "authorization")
+	) {
+		headers.Authorization = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
+	}
+	if (Object.keys(headers).length > 0) {
+		clientOptions.headers = headers;
+	}
+	if (config.fetch && clientOptions.fetch === undefined) {
+		clientOptions.fetch = config.fetch;
+	}
+	if (Object.keys(clientOptions).length > 0) {
+		settings.clientOptions = clientOptions;
+	}
+
+	const defaultSettings: Record<string, unknown> = {
+		...((options.defaultSettings as Record<string, unknown> | undefined) ?? {}),
+	};
+	if (
+		typeof defaultSettings.cwd === "string" &&
+		defaultSettings.directory === undefined &&
+		defaultSettings.location === undefined
+	) {
+		defaultSettings.directory = defaultSettings.cwd;
+	}
+	delete defaultSettings.cwd;
+	const cwd =
+		typeof options.cwd === "string" && options.cwd.trim()
+			? options.cwd.trim()
+			: undefined;
+	// A host cwd may not exist where the provider runs; only forward one
+	// that does, matching the Claude Code module's guard.
+	if (
+		cwd &&
+		existsSync(cwd) &&
+		defaultSettings.directory === undefined &&
+		defaultSettings.location === undefined
+	) {
+		defaultSettings.directory = cwd;
+	}
+	if (Object.keys(defaultSettings).length > 0) {
+		settings.defaultSettings = defaultSettings;
+	}
+
+	return settings;
 }
 
 export async function createOpenCodeProviderModule(
 	config: GatewayResolvedProviderConfig,
 ): Promise<ProviderFactoryResult> {
-	// Dynamic import is intentional: ai-sdk-provider-opencode-sdk runs
-	// `var opencode = createOpencode()` at module scope, which registers
-	// process.once("SIGINT") / process.once("SIGTERM") handlers that call
-	// process.exit(0). Importing it inside stripRogueSignalHandlers ensures
-	// both the module side effect and the explicit createOpencode() call are
-	// captured, so the rogue handlers get removed.
-	// TODO: switch back to a static import once the upstream package stops
-	// calling process.exit() from signal handlers.
-	const provider = await stripRogueSignalHandlers(async () => {
-		const { createOpencode } = await import("ai-sdk-provider-opencode-sdk");
-		return createOpencode(readOptions(config));
-	});
+	// Dynamic import keeps the provider (and its OpenCode client) out of
+	// hosts that never select it. The 5.x line registers no signal
+	// handlers, so the old stripRogueSignalHandlers workaround is gone.
+	const { createOpencode } = await import("ai-sdk-provider-opencode-sdk");
+	const provider = createOpencode(
+		resolveOpenCodeProviderSettings(config) as Parameters<
+			typeof createOpencode
+		>[0],
+	);
 	return {
 		operations: { language: (modelId) => provider(modelId) },
 	};

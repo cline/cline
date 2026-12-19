@@ -232,9 +232,19 @@ export interface ClaudeCodeConfig {
  * OpenCode provider options
  */
 export interface OpenCodeConfig {
+	/** Base URL of a running OpenCode 2.x server. Takes precedence over hostname/port. */
+	baseUrl?: string;
+	/** Start the local OpenCode service when none is discovered (default: true). */
+	autoStart?: boolean;
+	/** Server password for Basic auth (`opencode:<password>`); defaults to OPENCODE_PASSWORD. */
+	password?: string;
+	/** @deprecated Translated to `baseUrl`. */
 	hostname?: string;
+	/** @deprecated Translated to `baseUrl`. */
 	port?: number;
+	/** @deprecated Translated to `autoStart`. */
 	autoStartServer?: boolean;
+	/** @deprecated No OpenCode 2.x equivalent; ignored. */
 	serverTimeout?: number;
 	defaultSettings?: Record<string, unknown>;
 	modelSettings?: Record<string, unknown>;
