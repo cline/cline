@@ -106,14 +106,14 @@ const HistoryViewItem = ({
 				}}>
 				<div className="flex items-center gap-2">
 					<EditableTaskTitle
-						buttonClassName="opacity-0 group-hover:opacity-100 transition-opacity"
+						buttonClassName="group-hover:opacity-100"
 						canRename={!isCloud}
-						className="line-clamp-1 overflow-hidden break-words whitespace-pre-wrap flex-1 min-w-0"
+						className="flex-1 min-w-0"
 						customTitle={item.customTitle}
 						onSaved={(title) => handleTaskTitleUpdate(item.id, title)}
 						task={item.task}
 						taskId={item.id}
-						textClassName="ph-no-capture"
+						textClassName="ph-no-capture line-clamp-1 break-words whitespace-pre-wrap"
 					/>
 					{item.isLegacy && (
 						<span className="text-xs uppercase rounded px-1.5 py-0.5 bg-accent/20 text-description flex-shrink-0">

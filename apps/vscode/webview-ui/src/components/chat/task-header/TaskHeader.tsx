@@ -195,14 +195,13 @@ const TaskHeader: React.FC<TaskHeaderProps> = ({
 						{!isTaskExpanded && (
 							<div className="select-none whitespace-nowrap overflow-hidden text-ellipsis grow basis-0 min-w-16">
 								<EditableTaskTitle
-									buttonClassName={BUTTON_CLASS}
 									canRename={!currentCloudTask}
 									className="w-full"
 									customTitle={currentTaskItem?.customTitle}
 									key={`collapsed-title-${currentTaskItem?.id ?? task.ts}`}
 									task={task.text ?? ""}
 									taskId={currentTaskItem?.id}
-									textClassName="whitespace-nowrap overflow-hidden text-ellipsis">
+									textClassName="ph-no-capture text-base whitespace-nowrap overflow-hidden text-ellipsis">
 									<span className="ph-no-capture text-base">{highlightedText}</span>
 								</EditableTaskTitle>
 							</div>
