@@ -200,6 +200,8 @@ Plugin hooks are functions in the plugin's `hooks` object. Each one receives a c
 
 To block dangerous tool calls, return `{ skip: true, reason }` from `beforeTool`, or require approval with `{ policy: { autoApprove: false } }`.
 
+> **Note:** Tool hooks only run for tool calls executed by Cline's runtime. When a provider runs tools inside its own agent loop (for example, Claude Code or Codex), those calls are surfaced as observational events and do not trigger tool hooks.
+
 ### When a hook fails
 
 Each plugin hook call has a 3-second timeout. If a hook throws, rejects, or times out, the session's `hookErrorMode` decides what happens:
