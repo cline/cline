@@ -5,3 +5,5 @@ description: "See details under SDK Plugins page."
 ---
 
 See details under [SDK Plugins](/sdk/plugins).
+
+> **Note:** Tool hooks only run for tool calls executed by Cline's runtime. When a provider runs tools inside its own agent loop (for example, Claude Code or Codex), those calls are surfaced as observational events and do not trigger tool hooks.
