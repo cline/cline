@@ -3,6 +3,7 @@ import {
 	buildReadFilesKeys,
 	extractFullOutputText,
 	parseReadFilesInput,
+	shortenPath,
 } from "./tool-parsing";
 
 describe("buildReadFilesKeys", () => {
@@ -95,5 +96,27 @@ describe("extractFullOutputText", () => {
 	it("falls back to pretty JSON for objects without text content", () => {
 		const raw = { structuredContent: { ok: true } };
 		expect(extractFullOutputText(raw)).toBe(JSON.stringify(raw, null, 2));
+	});
+});
+
+describe("shortenPath", () => {
+	it("keeps short paths unchanged", () => {
+		expect(shortenPath("src/a.ts")).toBe("src/a.ts");
+	});
+
+	it("shortens long posix paths from the tail", () => {
+		const long = "one/two/three/four/five/six/seven/eight/nine/file-name.ts";
+		const short = shortenPath(long);
+		expect(short.length).toBeLessThanOrEqual(50);
+		expect(short.startsWith(".../")).toBe(true);
+		expect(short.endsWith("file-name.ts")).toBe(true);
+	});
+
+	it("shortens long Windows paths instead of keeping them in full", () => {
+		const long =
+			"C:\\Users\\mathi\\project\\src\\components\\some-really-long-file-name.ts";
+		expect(shortenPath(long)).toBe(
+			".../src/components/some-really-long-file-name.ts",
+		);
 	});
 });
