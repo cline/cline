@@ -1,5 +1,6 @@
 import { type ProviderSettings, ProviderSettingsManager } from "@cline/core";
 import { CLINE_DEFAULT_MODEL_ID } from "@cline/shared";
+import { assertClineProviderAvailable } from "../../utils/cline-provider-stage";
 
 export const DEFAULT_SCHEDULE_PROVIDER = "cline";
 
@@ -23,6 +24,7 @@ export function resolveScheduleModelSelection(
 	const explicitProvider = trimToUndefined(options.provider);
 	const explicitModel = trimToUndefined(options.model);
 	if (explicitProvider && explicitModel) {
+		assertClineProviderAvailable(explicitProvider);
 		return { provider: explicitProvider, model: explicitModel };
 	}
 
@@ -48,5 +50,6 @@ export function resolveScheduleModelSelection(
 		);
 	}
 
+	assertClineProviderAvailable(provider);
 	return { provider, model };
 }

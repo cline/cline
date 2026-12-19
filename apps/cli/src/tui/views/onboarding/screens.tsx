@@ -866,6 +866,7 @@ export function OnboardingThinkingLevelScreen(props: {
 
 export function OnboardingMainMenuScreen(props: {
 	contentWidth: number;
+	menuNote?: string;
 	menuOptions: MenuOption[];
 	menuSelected: number;
 	mouse: MouseTrackerState;
@@ -896,7 +897,7 @@ export function OnboardingMainMenuScreen(props: {
 					<strong>Welcome to Cline</strong>
 				</text>
 				<text fg="gray" marginTop={1}>
-					Connect a model provider to get started.
+					{props.menuNote || "Connect a model provider to get started."}
 				</text>
 			</box>
 

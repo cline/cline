@@ -9,6 +9,7 @@ import { ApiConfiguration } from "./api"
 import { BrowserSettings } from "./BrowserSettings"
 import { ClineFeatureSetting } from "./ClineFeatureSetting"
 import { BannerCardData } from "./cline/banner"
+import type { ClineProviderStage } from "./cline-provider-stage"
 import { ClineRulesToggles } from "./cline-rules"
 import type { CloudTaskTargetView, CurrentCloudTaskInfo } from "./cloud/cloud-sessions"
 import { HistoryItem } from "./HistoryItem"
@@ -149,6 +150,7 @@ export interface ExtensionState {
 	welcomeBanners?: BannerCardData[]
 	/** Cline Cloud sessions rollout flag; shows the Settings toggle. */
 	cloudSessionsAvailable?: boolean
+	clineProviderStage?: ClineProviderStage
 	/** Cline Cloud sessions are available and turned on in Settings. */
 	cloudSessionsEnabled?: boolean
 	/** Where a new task runs, resolved from the user's choice, the account's repositories and the workspace. */

@@ -1,3 +1,4 @@
+import { CLINE_PROVIDER_REMOVED_MESSAGE, clineProviderRemovedMessage } from "@shared/cline-provider-stage"
 import type { ClineMessage } from "@shared/ExtensionMessage"
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
@@ -6,6 +7,7 @@ import ErrorRow from "./ErrorRow"
 const mockSetUserOrganization = vi.hoisted(() => vi.fn())
 const mockUpdateApiConfigurationProto = vi.hoisted(() => vi.fn())
 const mockNavigateToSettingsModelPicker = vi.hoisted(() => vi.fn())
+const mockNavigateToSettings = vi.hoisted(() => vi.fn())
 const mockApiConfiguration = vi.hoisted(() => ({
 	planModeApiProvider: "cline-pass",
 	actModeApiProvider: "cline-pass",
@@ -34,6 +36,7 @@ vi.mock("@/context/ExtensionStateContext", () => ({
 		startProviderModelsRequest: vi.fn(),
 		applyProviderModelsResponse: vi.fn(),
 		navigateToSettingsModelPicker: mockNavigateToSettingsModelPicker,
+		navigateToSettings: mockNavigateToSettings,
 	}),
 }))
 
@@ -96,6 +99,26 @@ describe("ErrorRow", () => {
 		render(<ErrorRow errorType="error" message={mockMessage} />)
 
 		expect(screen.getByText("Test error message")).toBeInTheDocument()
+	})
+
+	it("shows a blocked task after the Cline provider removal as guidance with Open settings", () => {
+		render(<ErrorRow errorType="error" message={{ ...mockMessage, text: CLINE_PROVIDER_REMOVED_MESSAGE }} />)
+
+		const text = screen.getByText(CLINE_PROVIDER_REMOVED_MESSAGE)
+		expect(text).not.toHaveClass("text-error")
+		fireEvent.click(screen.getByRole("button", { name: "Open settings" }))
+		expect(mockNavigateToSettings).toHaveBeenCalledWith("api-config")
+	})
+
+	it("treats a removed message led by the PostHog title the same way", () => {
+		const text = clineProviderRemovedMessage({
+			stage: "removed",
+			announcement: { title: "Cline credits and ClinePass ended on May 1, 2027" },
+		})
+		expect(text.startsWith("Cline credits and ClinePass ended on May 1, 2027. ")).toBe(true)
+		render(<ErrorRow errorType="error" message={{ ...mockMessage, text }} />)
+		expect(screen.getByText(text)).not.toHaveClass("text-error")
+		expect(screen.getByRole("button", { name: "Open settings" })).toBeInTheDocument()
 	})
 
 	it("renders mistake limit reached error", () => {

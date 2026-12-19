@@ -16,6 +16,10 @@ const mocks = vi.hoisted(() => ({
 	invoke: vi.fn(),
 	openExternalUrl: vi.fn(),
 	loadError: null as string | null,
+	canSignUp: true,
+}));
+vi.mock("@/hooks/use-feature-flags", () => ({
+	useFeatureFlags: () => ({ capabilities: { canSignUp: mocks.canSignUp } }),
 }));
 vi.mock("@/lib/composio", () => ({
 	fetchComposioToolkitCatalog: mocks.catalog,
@@ -60,6 +64,7 @@ beforeEach(() => {
 	vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 	vi.clearAllMocks();
 	mocks.loadError = null;
+	mocks.canSignUp = true;
 	mocks.configured = true;
 	mocks.catalog.mockResolvedValue({ configured: true, toolkits: [] });
 	mocks.integrations = [
@@ -450,6 +455,27 @@ describe("installed connectors", () => {
 		expect(mocks.refresh).toHaveBeenCalled();
 		await act(async () => button("Create account")?.click());
 		expect(mocks.openExternalUrl).toHaveBeenCalledWith("https://app.cline.bot");
+	});
+
+	it("hides Create account while sign-ups are paused", async () => {
+		mocks.configured = false;
+		mocks.canSignUp = false;
+		mocks.invoke.mockResolvedValue({
+			signedIn: false,
+			code: "ACCOUNT_NOT_AUTHENTICATED",
+		});
+		await act(async () =>
+			root.render(
+				<AccountProvider>
+					<ComposioConnectorsView variant="installed" />
+				</AccountProvider>,
+			),
+		);
+		expect(container.textContent).toContain(
+			"Sign in to Cline to use connectors",
+		);
+		expect(button("Sign in")).toBeDefined();
+		expect(button("Create account")).toBeUndefined();
 	});
 
 	it("explains the beta rollout when signed in without connector access", async () => {

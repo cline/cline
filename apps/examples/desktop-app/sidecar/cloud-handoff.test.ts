@@ -6,6 +6,7 @@ import * as gitPreparation from "@cline/core/cloud";
 import { DEFAULT_MAX_IMAGE_DECODED_BYTES } from "@cline/shared";
 import { trustWorkspace } from "@cline/shared/storage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ClineProviderRemovedError } from "../webview/lib/cline-provider-stage";
 import { handleChatSessionCommand } from "./chat-session";
 import {
 	beginActiveSessionSend,
@@ -41,6 +42,18 @@ vi.mock("@cline/core", async (importOriginal) => {
 		summarizeConversation: vi.fn(),
 	};
 });
+const stageFlags = vi.hoisted(() => ({
+	refresh: vi.fn(
+		async (): Promise<{
+			flags: Record<string, never>;
+			clineProviderStage?: { stage: "removed" };
+		}> => ({ flags: {} }),
+	),
+}));
+vi.mock("./feature-flags", async (importOriginal) => ({
+	...(await importOriginal<typeof import("./feature-flags")>()),
+	refreshDesktopFeatureFlags: stageFlags.refresh,
+}));
 vi.mock("@cline/core/cloud", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@cline/core/cloud")>()),
 	inspectHandoffGit: vi.fn(),
@@ -50,6 +63,7 @@ const image =
 	"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jT1sAAAAASUVORK5CYII=";
 beforeEach(() => {
 	vi.clearAllMocks();
+	stageFlags.refresh.mockResolvedValue({ flags: {} });
 	enableCloudHandoffGates();
 });
 afterEach(() => {
@@ -244,6 +258,17 @@ describe("summary cloud handoff", () => {
 		await f.handoff();
 		f.ctx.cloudSessionManager = (await fixture()).ctx.cloudSessionManager;
 		await f.prepare();
+	});
+	it("does not summarize with a removed Cline provider", async () => {
+		const f = await fixture();
+		stageFlags.refresh.mockResolvedValue({
+			flags: {},
+			clineProviderStage: { stage: "removed" },
+		});
+		await expect(
+			handleChatSessionCommand(f.ctx, { ...f.request, operation: "prepare" }),
+		).rejects.toBeInstanceOf(ClineProviderRemovedError);
+		expect(summarizeConversation).not.toHaveBeenCalled();
 	});
 	it("discards only the canceled preview, not a newer preview", async () => {
 		const f = await fixture();

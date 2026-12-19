@@ -10,6 +10,7 @@ import { isClineProvider } from "@cline/shared";
 import type { ChoiceContext } from "@opentui-ui/dialog";
 import type { DialogActions } from "@opentui-ui/dialog/react";
 import { useCallback } from "react";
+import { isClineProviderRemoved } from "../../utils/cline-provider-stage";
 import { getLocalCliInfo } from "../../utils/local-cli";
 import {
 	getPersistedProviderApiKey,
@@ -344,7 +345,12 @@ export function useModelSelector(opts: {
 	const { dialog, config, termHeight, onModelChange, refocusTextarea } = opts;
 
 	const openModelSelector = useCallback(
-		async (options?: OpenModelSelectorOptions) => {
+		async (requested?: OpenModelSelectorOptions) => {
+			// A retired Cline provider has no models to pick: choose another
+			// provider first.
+			const options = isClineProviderRemoved(config.providerId)
+				? { ...requested, startWithProviderChange: true }
+				: requested;
 			const handleCancel = async () => {
 				if (options?.onCancel) {
 					await options.onCancel();

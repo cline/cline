@@ -1,25 +1,22 @@
 # Security Policy
 
+## Project status
+
+As of 2026-12-16, Cline is in maintenance mode following Cline Bot Inc.'s [acquisition by Replit](https://cline.bot/announcement). The repository remains public and available, but it is no longer under active development, and security fixes are no longer guaranteed.
+
 ## Supported Versions
 
-We actively patch only the most recent minor release of Cline. Older versions receive fixes at our discretion.
+No version of Cline is actively supported. We may release fixes for serious issues at our discretion, but we make no commitment to patch, respond within any timeframe, or backport to older releases.
 
 ## Reporting a Vulnerability
 
-We appreciate your efforts to responsibly disclose your findings and will make every effort to acknowledge your contributions.
+Our Bugcrowd Vulnerability Disclosure Program closed on 2026-12-16 and no longer accepts submissions. There is no bug bounty for this project.
 
-To report a security issue, please submit your report through our [Bugcrowd Vulnerability Disclosure Program](https://bugcrowd.com/engagements/clinebot-vdp-ess). Bugcrowd will manage communication and triage on our behalf.
+If you believe you have found a serious vulnerability, you may report it via the project's GitHub Security Advisories function. Reports are reviewed on a best-effort basis, and we may not respond or issue a fix.
 
-When reporting, please include:
+Reports submitted through Bugcrowd before 2026-12-15 will be communicated with individually.
 
-- A short summary of the issue
-- Steps to reproduce or a proof of concept
-- Any logs, stack traces, or screenshots that might help us understand the problem
+## Thank you
 
-Please keep the details private until a resolution has been reached.
+To everyone who reported issues, wrote patches, and helped keep Cline users safe over the life of this project: thank you.
 
-## Escalation
-
-If you are unable to submit through Bugcrowd, you may send an email to security@cline.bot.
-
-Thank you for helping us keep Cline users safe.

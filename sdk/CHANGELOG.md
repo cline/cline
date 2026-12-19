@@ -1,5 +1,16 @@
 # Cline SDK Changelog
 
+## 0.2.3
+
+- Local model management moved into the SDK. `@cline/core` exports `getLocalModelsStatus`, `LOCAL_RUNTIME_BACKENDS`, `startLocalModelPull` and `cancelLocalModelPull` for Ollama and LM Studio. `@cline/shared` exports `LOCAL_MODEL_CATALOG`, `evaluateLocalModelFit` and `getRecommendedLocalModel`. `@cline/core` now depends on `ollama`
+- `@cline/shared/storage` adds a trusted-folder allow list: `isWorkspaceTrusted`, `trustWorkspace` and `resolveTrustedWorkspacesPath`. Trust applies to the exact folder, not its children. Folders inside Cline's own directories are always trusted
+- The skills tool now lists each skill's description, and every skill's instructions start with a `<skill-root>` tag so the model can resolve the skill's relative paths. Before, only agent-plugin skills had it. Derived session titles skip the tag
+- Compaction summaries keep structured tool results such as `run_commands` and `read_files` output. Before, the summarizer saw them as empty. Nested image payloads are left out
+- Anthropic: the prompt cache now advances through tool loops. Before, every tool-result turn after the last user message was re-sent uncached
+- Bedrock: the prompt-cache checkpoint now advances through tool results
+- The Dify provider is vendored into `@cline/llms`, so installing it no longer pulls in `undici` 5.29.0 or `@fastify/busboy` 2.1.1. Dify requests and attachment uploads now use the caller's `fetch`
+- Refreshed the bundled model catalog. Adds AMD Token Lab, Gnani AI, Kimchi Inference, Respan, SayGM, SubQ, Tencent Token Plan (International) and Token Harbor. Drops AI21 Labs, Clarifai, Jad AI and LLM Tech. GitHub Copilot now reads `COPILOT_GITHUB_TOKEN` instead of `GITHUB_TOKEN`. Base URLs change for Alibaba Token Plan (both regions) and Inference. Default models change for 90 providers. The Cline list drops `reflection/beam-free`, and ClinePass drops Muse Spark 1.3 Contributor
+
 ## 0.2.2
 
 - Internal telemetry cleanup. Some telemetry helper exports were removed from `@cline/llms`, `@cline/shared` and `@cline/core`, and `@cline/llms` has fewer dependencies
