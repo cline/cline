@@ -8,14 +8,19 @@ const PROXY_ENV_KEYS = [
 ] as const;
 
 /**
- * `NO_PROXY` matching in Bun (and curl) is literal per host, so every loopback
- * spelling must be listed.
+ * Loopback hosts appended to `NO_PROXY`.
+ *
+ * IPv6 is listed only in its bare form. Bun parses `NO_PROXY` entries as
+ * addresses and strips an IPv6 literal's brackets before comparing, so `::1`
+ * already covers `http://[::1]`. The bracketed spelling is not harmless
+ * elsewhere: consumers that parse each entry as a URL authority (httpx, used
+ * by Python MCP servers) read `[::1]` as host `[` with port `:1]` and fail to
+ * start with "Invalid port" (cline/cline#15732).
  */
 export const LOOPBACK_NO_PROXY_HOSTS = [
 	"localhost",
 	"127.0.0.1",
 	"::1",
-	"[::1]",
 ] as const;
 
 function readProxyValue(
