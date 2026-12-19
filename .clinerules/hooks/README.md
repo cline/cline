@@ -66,6 +66,24 @@ Hooks run automatically when enabled.
 - **Global Location**: `~/Documents/Cline/Hooks/PreCompact`
 - **Workspace Location**: `.clinerules/hooks/PreCompact`
 
+### Hook file names and payload event names
+
+Hook file names are used to discover the script, but the `hookName` value in the JSON payload uses a different internal event name:
+
+| Hook file | Payload `hookName` |
+| --- | --- |
+| `TaskStart` | `agent_start` |
+| `TaskResume` | `agent_resume` |
+| `TaskCancel` | `agent_abort` |
+| `TaskComplete` | `agent_end` |
+| `TaskError` | `agent_error` |
+| `UserPromptSubmit` | `prompt_submit` |
+| `PreToolUse` | `tool_call` |
+| `PostToolUse` | `tool_result` |
+| `SessionShutdown` | `session_shutdown` |
+
+`PreCompact` is defined as a hook file name but currently has no payload event mapping.
+
 ## Cross-Platform Hook Format
 
 Cline uses a git-style approach for hooks that works consistently across all platforms:
