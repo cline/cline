@@ -128,7 +128,9 @@
 		}
 	}
 
-	--animate-shimmer: shimmer 5s infinite linear;
+	/* background-position repaints the text on every frame, so step it at 12fps instead of the display's
+	 * refresh rate. At full rate one "Thinking..." label keeps the GPU busy for as long as it is shown. */
+	--animate-shimmer: shimmer 5s infinite steps(60);
 	@keyframes shimmer {
 		0% {
 			background-position: 200% 0;
