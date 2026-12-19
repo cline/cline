@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { createSapAiCoreProviderModule } from "./community";
+import {
+	createSapAiCoreProviderModule,
+	resolveOpenCodeProviderSettings,
+} from "./community";
 
 const originalServiceKey = process.env.AICORE_SERVICE_KEY;
 
@@ -272,5 +275,85 @@ describe("createSapAiCoreProviderModule", () => {
 				},
 			}),
 		).rejects.toThrow(/baseUrl/);
+	});
+});
+
+describe("resolveOpenCodeProviderSettings", () => {
+	const config = (options: Record<string, unknown> = {}, extra = {}) => ({
+		providerId: "opencode",
+		options,
+		...extra,
+	});
+
+	it("defaults to autoStart so zero-config keeps working on OpenCode 2.x", () => {
+		expect(resolveOpenCodeProviderSettings(config(), {})).toEqual({
+			autoStart: true,
+		});
+	});
+
+	it("honours autoStartServer: false and explicit autoStart", () => {
+		expect(
+			resolveOpenCodeProviderSettings(config({ autoStartServer: false }), {}),
+		).toEqual({ autoStart: false });
+		expect(
+			resolveOpenCodeProviderSettings(
+				config({ autoStart: false, autoStartServer: true }),
+				{},
+			),
+		).toEqual({ autoStart: false });
+	});
+
+	it("translates hostname/port to baseUrl with Basic auth from env", () => {
+		expect(
+			resolveOpenCodeProviderSettings(config({ port: 4097 }), {
+				OPENCODE_PASSWORD: "secret",
+			}),
+		).toEqual({
+			baseUrl: "http://127.0.0.1:4097",
+			clientOptions: {
+				headers: {
+					Authorization: `Basic ${Buffer.from("opencode:secret").toString("base64")}`,
+				},
+			},
+		});
+	});
+
+	it("explicit baseUrl wins over hostname/port; user Authorization is kept", () => {
+		expect(
+			resolveOpenCodeProviderSettings(
+				config({
+					baseUrl: "http://example.test:1234",
+					hostname: "ignored",
+					port: 1,
+					password: "secret",
+					clientOptions: { headers: { Authorization: "Bearer mine" } },
+				}),
+				{},
+			),
+		).toEqual({
+			baseUrl: "http://example.test:1234",
+			clientOptions: { headers: { Authorization: "Bearer mine" } },
+		});
+	});
+
+	it("maps cwd to the session directory and drops serverTimeout", () => {
+		expect(
+			resolveOpenCodeProviderSettings(
+				config({ cwd: process.cwd(), serverTimeout: 5000 }),
+				{},
+			),
+		).toEqual({
+			autoStart: true,
+			defaultSettings: { directory: process.cwd() },
+		});
+		expect(
+			resolveOpenCodeProviderSettings(
+				config({ defaultSettings: { cwd: "/some/dir", agent: "build" } }),
+				{},
+			),
+		).toEqual({
+			autoStart: true,
+			defaultSettings: { directory: "/some/dir", agent: "build" },
+		});
 	});
 });
