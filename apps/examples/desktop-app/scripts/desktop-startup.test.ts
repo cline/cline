@@ -425,6 +425,7 @@ test.each([
 				CLINE_TEST_PLUGIN_RESULT_PATH: marker,
 				TMPDIR: root,
 				CLINE_NO_AUTO_UPDATE: "1",
+				CLINE_TRUST_WORKSPACE: "1",
 			},
 		});
 		expect(result.status, result.stderr || String(result.error)).toBe(0);

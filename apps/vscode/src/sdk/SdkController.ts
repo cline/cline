@@ -24,6 +24,7 @@ import {
 } from "@cline/core"
 import { loadCloudModels } from "@cline/core/cloud"
 import { formatDisplayUserInput, type RemoteConfig, type RemoteConfigBundle } from "@cline/shared"
+import { isWorkspaceTrusted, trustWorkspace } from "@cline/shared/storage"
 import type { ApiConfiguration } from "@shared/api"
 import type { ChatContent } from "@shared/ChatContent"
 import { CLINE_ACCOUNT_AUTH_ERROR_MESSAGE } from "@shared/ClineAccount"
@@ -37,8 +38,9 @@ import type { Mode } from "@shared/storage/types"
 import type { TelemetrySetting } from "@shared/TelemetrySetting"
 import type { ClineCheckpointRestore } from "@shared/WebviewMessage"
 import { ClineEnv } from "@/config"
+import { HookDiscoveryCache } from "@/core/hooks/HookDiscoveryCache"
 import { parseMentions } from "@/core/mentions"
-import { ensureMcpServersDirectoryExists } from "@/core/storage/disk"
+import { ensureMcpServersDirectoryExists, getWindowWorkspaceRoots } from "@/core/storage/disk"
 import { clearSdkRemoteConfig, refreshSdkRemoteConfig } from "@/core/storage/remote-config/sdk-refresh"
 import { StateManager } from "@/core/storage/StateManager"
 import { WorkspaceRootManager } from "@/core/workspace/WorkspaceRootManager"
@@ -63,6 +65,7 @@ import { arePathsEqual, getDesktopDir } from "@/utils/path"
 import { ClineAccountService } from "./account-service"
 import { AuthService, LogoutReason } from "./auth-service"
 import { BUILTIN_SLASH_COMMANDS } from "./builtin-slash-commands"
+import { assertClineProviderAvailable } from "./cline-provider-gate"
 import { buildStartSessionInput, createHistoryItemFromSession } from "./cline-session-factory"
 import { MessageTranslatorState, reshapeErrorForWebview } from "./message-translator"
 import { createProviderCatalog } from "./model-catalog/catalog"
@@ -678,6 +681,16 @@ export class Controller {
 			resolveContextMentions: (text) => this.resolveContextMentions(text),
 			isClineManagedProviderActive: () => this.isClineManagedProviderActive(),
 			emitClineAuthError: (task) => this.emitClineAuthErrorWithTelemetry(task),
+			onStartBlocked: (task, input) => {
+				// Only the start that still owns the view may settle its phase.
+				if (this.task !== task) {
+					return
+				}
+				// Retry (or a new prompt) runs the same start again, which succeeds
+				// once another provider is configured.
+				this.pendingStartRetry = { task, prompt: input.prompt, images: input.images, hasConversation: false }
+				this.turnStateTracker.set("error")
+			},
 			captureProviderApiError: (event) => this.captureProviderFailure(event),
 			postStateToWebview: () => this.postStateToWebview(),
 		})
@@ -793,6 +806,12 @@ export class Controller {
 		this.authService
 			.restoreRefreshTokenAndRetrieveAuthInfo()
 			.then(async () => {
+				await this.authService.refreshFeatureFlags().catch((err) => {
+					Logger.error("[SdkController] Initial feature flag refresh failed:", err)
+				})
+				await this.postStateToWebview().catch((err) => {
+					Logger.error("[SdkController] Failed to post state after feature flag refresh:", err)
+				})
 				try {
 					await this.refreshRemoteConfig()
 				} catch (err) {
@@ -946,14 +965,16 @@ export class Controller {
 			if (this.stateManager.getGlobalStateKey("lastManagedOrganizationId")) {
 				// This install last ran under organization policy, but the current
 				// identity could not be resolved (refresh failed and no org was
-				// restored — e.g. the API is unreachable). Fail closed rather than
-				// starting an unpoliced session.
+				// restored). The Cline backend that serves the policy is being shut
+				// down, so fail open: blocking here would lock managed installs out
+				// of every provider for good.
+				Logger.warn("[SdkController] Organization policy could not be verified; starting without it")
 				void telemetryService.captureRemoteConfigSessionGate({
-					outcome: "blocked",
+					outcome: "unverified",
 					durationMs: Date.now() - startedAt,
 					managed: true,
 				})
-				throw new Error("Could not verify organization policy. Check your connection and try again.")
+				return
 			}
 			// No organization policy applies to personal or signed-out use; a
 			// failed refresh must not block local work.
@@ -975,12 +996,14 @@ export class Controller {
 			})
 			return
 		}
+		// No policy for this organization could be fetched or restored. Fail open
+		// for the same reason as above.
+		Logger.warn("[SdkController] Organization policy could not be verified; starting without it")
 		void telemetryService.captureRemoteConfigSessionGate({
-			outcome: "blocked",
+			outcome: "unverified",
 			durationMs: Date.now() - startedAt,
 			managed: true,
 		})
-		throw new Error("Could not verify organization policy. Check your connection and try again.")
 	}
 
 	private createRemoteConfigAwareSessionHost(): Promise<VscodeSessionHost> {
@@ -1538,6 +1561,28 @@ export class Controller {
 		this.postStateToWebview().catch(() => {})
 	}
 
+	/**
+	 * The first open folder that is not on the allow list. Hooks load from every
+	 * folder in the window, so each one is asked about in turn.
+	 */
+	private async getUntrustedWorkspacePath(): Promise<string | undefined> {
+		const folders = await getWindowWorkspaceRoots()
+		return (folders.length > 0 ? folders : [await this.getWorkspaceRoot()]).find((folder) => !isWorkspaceTrusted(folder))
+	}
+
+	/**
+	 * Adds the folder the trust view asked about to the allow list shared with
+	 * the CLI and desktop app. A click that arrives after the view has moved on
+	 * to another folder is ignored, so nothing is trusted unseen.
+	 */
+	async trustCurrentWorkspace(folder: string): Promise<void> {
+		if (folder === (await this.getUntrustedWorkspacePath())) {
+			trustWorkspace(folder)
+			HookDiscoveryCache.getInstance().invalidateAll()
+		}
+		await this.postStateToWebview()
+	}
+
 	// ---- Task lifecycle ----
 
 	async initTask(
@@ -1562,6 +1607,11 @@ export class Controller {
 			await this.waitForInitialRemoteConfig()
 			this.pendingStartRetry = undefined
 			return startCloudTask()
+		}
+		// The webview asks for trust in place of the chat; this covers the entry
+		// points that skip it, such as editor commands.
+		if (await this.getUntrustedWorkspacePath()) {
+			return undefined
 		}
 		await this.waitForInitialRemoteConfig()
 		// A new task is starting — the agent is about to stream.
@@ -1858,6 +1908,7 @@ export class Controller {
 				fallbackCwd
 			const mode = this.stateManager.getGlobalSettingsKey("mode") === "plan" ? "plan" : "act"
 			const config = await this.sessionConfigBuilder.build({ cwd, mode, prompt: historyTitle })
+			assertClineProviderAvailable(config.providerId)
 			if (usesClineAccountAuth(config.providerId) && !config.apiKey) {
 				this.emitClineAuthErrorWithTelemetry(editedText)
 				return
@@ -1961,6 +2012,10 @@ export class Controller {
 		const currentTask = this.task
 		if (!activeSession || !currentTask) {
 			throw new Error("No active task to restore")
+		}
+		// Check before cancelling, so a blocked restore leaves the running task alone.
+		if (restoreMessages) {
+			assertClineProviderAvailable(this.getActiveProviderId())
 		}
 		if (activeSession.isRunning) {
 			await this.cancelTask()
@@ -2680,6 +2735,8 @@ export class Controller {
 				}
 			}
 
+			const untrustedWorkspacePath = await this.getUntrustedWorkspacePath()
+
 			// Stamp the snapshot with the current epoch and a fresh monotonic version, sampled
 			// from the SAME counter that stamps messages. This lets the webview ignore stale
 			// out-of-order state pushes and fence traffic from a previous task/render. Sampled
@@ -2703,6 +2760,7 @@ export class Controller {
 			const currentCloudTask = this.cloud.getCurrentTaskInfo()
 			return {
 				...state,
+				untrustedWorkspacePath,
 				currentTaskItem: snapshotTask?.taskId
 					? processedTaskHistory.find((item) => item.id === snapshotTask.taskId)
 					: undefined,

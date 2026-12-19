@@ -7,6 +7,7 @@ import {
 	persistSessionMessages,
 	readSessionMessages,
 } from "./session-data/messages";
+import { useIsolatedTrustList } from "./session-test-helpers";
 import type { SidecarContext } from "./types";
 
 const originalDataDir = process.env.CLINE_SESSION_DATA_DIR;
@@ -27,6 +28,8 @@ afterEach(() => {
 });
 
 describe("restore_checkpoint", () => {
+	useIsolatedTrustList(["/tmp/project"]);
+
 	it("leaves the transcript describing only the restored turns", async () => {
 		const sessionId = `restore-source-${Date.now()}`;
 		const fullMessages = [

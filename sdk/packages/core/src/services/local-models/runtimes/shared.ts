@@ -1,12 +1,12 @@
 import { spawn } from "node:child_process";
 import { constants as fsConstants } from "node:fs";
 import { access } from "node:fs/promises";
-import { ProviderSettingsManager } from "@cline/core";
 import type {
 	LocalModelDetails,
 	LocalModelsStatus,
 	LocalRuntime,
-} from "../../webview/lib/local-models";
+} from "@cline/shared";
+import { ProviderSettingsManager } from "../../storage/provider-settings-manager";
 
 export interface LocalRuntimeBackend {
 	/** The runtime provider's saved settings. */

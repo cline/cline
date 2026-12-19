@@ -1,5 +1,13 @@
 "use client";
 
+import {
+	formatGb,
+	isPinnedLoaded,
+	LOCAL_RUNTIMES,
+	type LocalModelDetails,
+	type LocalModelsStatus,
+	type LocalRuntime,
+} from "@cline/shared/browser";
 import { ChevronRight, Loader2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -18,14 +26,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { desktopClient, openExternalUrl } from "@/lib/desktop-client";
-import {
-	formatGb,
-	isPinnedLoaded,
-	LOCAL_RUNTIMES,
-	type LocalModelDetails,
-	type LocalModelsStatus,
-	type LocalRuntime,
-} from "@/lib/local-models";
 
 const MODELFILE_DOCS_URL =
 	"https://github.com/ollama/ollama/blob/main/docs/modelfile.md";

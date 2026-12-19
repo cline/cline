@@ -138,6 +138,8 @@ async function assertIgnoresLaunchDirectoryConfig(
 			USERPROFILE: home,
 			CLINE_DIR: join(home, ".cline"),
 			CLINE_DATA_DIR: join(home, "data"),
+			// The launch directory is a fresh folder nobody has trusted.
+			CLINE_TRUST_WORKSPACE: "1",
 		};
 		delete env.CLINE_MCP_SETTINGS_PATH;
 

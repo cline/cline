@@ -264,11 +264,29 @@ function cssImports(file: string): string[] {
 	});
 }
 
+// Third-party source copied into this repo has no package under node_modules to find it by.
+// Each directory holds the component's license file.
+const VENDORED_SOURCES = [
+	{
+		dir: realpathOfExisting(
+			resolve(
+				import.meta.dirname,
+				"../../sdk/packages/llms/src/providers/vendors/dify",
+			),
+		),
+		name: "dify-ai-provider",
+		version: "1.1.1",
+		license: "MIT",
+		repository: "https://github.com/warmwind/dify-ai-provider",
+	},
+];
+
 export function collectPackageEntries(
 	inputs: string[],
 	baseDir: string,
 ): NoticeEntry[] {
 	const dirs = new Set<string>();
+	const vendored = new Set<(typeof VENDORED_SOURCES)[number]>();
 	const seen = new Set<string>();
 	const queue = [...inputs];
 	while (queue.length > 0) {
@@ -283,7 +301,9 @@ export function collectPackageEntries(
 		seen.add(file);
 		const dir = findPackageDir(file);
 		const list = dir ? undefined : workspaceBundleList(file);
+		const source = VENDORED_SOURCES.find((v) => file.startsWith(v.dir + sep));
 		if (dir) dirs.add(dir);
+		else if (source) vendored.add(source);
 		else if (list && !seen.has(list)) {
 			seen.add(list);
 			queue.push(...JSON.parse(readFileSync(list, "utf8")));
@@ -291,7 +311,13 @@ export function collectPackageEntries(
 		if (file.endsWith(".css") && existsSync(file))
 			queue.push(...cssImports(file));
 	}
-	return [...dirs].map(readPackageEntry);
+	return [
+		...[...dirs].map(readPackageEntry),
+		...[...vendored].map(({ dir, ...entry }) => ({
+			...entry,
+			texts: readLicenseTexts(dir),
+		})),
+	];
 }
 
 const OPEN_SOURCE_IDS = new Set(

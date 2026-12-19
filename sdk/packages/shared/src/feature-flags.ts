@@ -9,6 +9,8 @@ export const FeatureFlag = {
 	CLINE_COMPOSIO_BETA: "CLINE_COMPOSIO_BETA",
 	/** Tells new cloud session agents to verify visual changes with computer use. */
 	CLOUD_COMPUTER_USE: "cloud-computer-use",
+	/** Cline provider stage in the Cline Code desktop app; "removed" turns off connectors. */
+	CODE_CLINE_PROVIDER_STAGE: "code-cline-provider-stage",
 } as const;
 
 export type KnownFeatureFlag = (typeof FeatureFlag)[keyof typeof FeatureFlag];

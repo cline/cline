@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	getClineCliMigrationNotice,
+	isClineCliNoticeShown,
 	markClineCliMigrationNoticeShown,
 	resolveCliNoticeStatePath,
 	shouldSuppressClineCliMigrationNoticeForActiveProvider,
@@ -28,6 +29,19 @@ describe("migration notice", () => {
 		for (const dir of tempDirs.splice(0)) {
 			rmSync(dir, { recursive: true, force: true });
 		}
+	});
+
+	it("remembers a provider stage notice per stage", () => {
+		const dataDir = createTempDataDir();
+		const warning = "cline-cli-cline-provider-warning";
+		expect(isClineCliNoticeShown(warning, dataDir)).toBe(false);
+
+		markClineCliMigrationNoticeShown(dataDir, warning);
+
+		expect(isClineCliNoticeShown(warning, dataDir)).toBe(true);
+		expect(
+			isClineCliNoticeShown("cline-cli-cline-provider-removed", dataDir),
+		).toBe(false);
 	});
 
 	it("returns the notice for a fresh data dir", () => {
@@ -125,6 +139,14 @@ describe("migration notice", () => {
 				{},
 				{ activeProviderId: "cline-pass" },
 			)?.id,
+		).toBe("cline-cli-desktop-launch");
+	});
+
+	it("skips the ClinePass intro when hidden", () => {
+		const dataDir = createTempDataDir();
+
+		expect(
+			getClineCliMigrationNotice(dataDir, {}, { hideClinePass: true })?.id,
 		).toBe("cline-cli-desktop-launch");
 	});
 

@@ -199,13 +199,17 @@ const recordStandaloneInputsPlugin = {
 	},
 }
 
+// unzipper (bundled through exceljs) requires this lazily inside Open.s3_v3(), which nothing here calls;
+// exceljs only uses unzipper.Parse. The package is not installed, so leave the require unresolved.
+const unbundledOptionalDeps = ["@aws-sdk/client-s3"]
+
 // Extension-specific configuration
 const extensionConfig = {
 	...baseConfig,
 	plugins: [aliasResolverPlugin, thirdPartyNoticesPlugin, esbuildProblemMatcherPlugin],
 	entryPoints: ["src/extension.ts"],
 	outfile: `${destDir}/extension.js`,
-	external: ["vscode"],
+	external: ["vscode", ...unbundledOptionalDeps],
 	metafile: true,
 }
 
@@ -218,7 +222,7 @@ const standaloneConfig = {
 	outfile: `${destDir}/cline-core.js`,
 	// These modules need to load files from the module directory at runtime,
 	// so they cannot be bundled.
-	external: ["vscode", "@grpc/reflection", "grpc-health-check", "better-sqlite3"],
+	external: ["vscode", "@grpc/reflection", "grpc-health-check", "better-sqlite3", ...unbundledOptionalDeps],
 }
 
 // E2E build script configuration

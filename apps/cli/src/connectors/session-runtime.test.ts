@@ -45,9 +45,18 @@ vi.mock("../utils/helpers", () => ({
 	resolveWorkspaceRoot: vi.fn((cwd: string) => cwd),
 }));
 
+const mockStage = vi.hoisted(() => ({
+	value: undefined as string | undefined,
+}));
 vi.mock("../utils/feature-flags", () => ({
+	CLINE_PROVIDER_STAGE_FLAG: "cli-cline-provider-stage",
 	getCliFeatureFlagsService: () => ({
 		getBooleanFlagEnabled: mockGetBooleanFlagEnabled,
+		getCacheSnapshot: () => ({
+			flagsPayload: {
+				featureFlags: { "cli-cline-provider-stage": mockStage.value },
+			},
+		}),
 	}),
 }));
 
@@ -134,6 +143,27 @@ describe("buildConnectorStartRequest", () => {
 		expect(request.provider).toBe("cline-pass");
 		expect(request.apiKey).toBe("workos:resolved-token");
 		expect(request.model).toBe("cline-pass/glm-5.2");
+	});
+
+	it("refuses to start a connector on a removed Cline provider", async () => {
+		mockGetLastUsedProviderSettings.mockReturnValue({ provider: "cline-pass" });
+		mockStage.value = "removed";
+		try {
+			await expect(
+				buildConnectorStartRequest({
+					options: { cwd: "/tmp/work", mode: "act", enableTools: false },
+					io: { writeln: vi.fn(), writeErr: vi.fn() },
+					loggerConfig: {
+						enabled: false,
+						level: "info",
+						destination: "stdout",
+					},
+					systemRules: "Rules",
+				}),
+			).rejects.toThrow("Cline credits and ClinePass ended on");
+		} finally {
+			mockStage.value = undefined;
+		}
 	});
 
 	it("falls back to the provider's declared default, skipping the placeholder", async () => {

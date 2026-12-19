@@ -22,6 +22,18 @@ const subscribeToPendingPromptEventsMock = vi.hoisted(() => vi.fn());
 const markAbortInProgressMock = vi.hoisted(() => vi.fn());
 const submitAndExitInTerminalMock = vi.hoisted(() => vi.fn());
 const createInteractiveExitSummaryMock = vi.hoisted(() => vi.fn());
+const featureFlags = vi.hoisted(() => ({
+	value: {} as Record<string, unknown>,
+}));
+
+vi.mock("../../utils/feature-flags", () => ({
+	CLINE_PROVIDER_STAGE_FLAG: "cli-cline-provider-stage",
+	getCliFeatureFlagsService: () => ({
+		getCacheSnapshot: () => ({
+			flagsPayload: { featureFlags: featureFlags.value },
+		}),
+	}),
+}));
 
 vi.mock("../../session/session", () => ({
 	createCliCore: createCliCoreMock,
@@ -234,6 +246,7 @@ describe("createInteractiveSessionRuntime", () => {
 		markAbortInProgressMock.mockReset();
 		submitAndExitInTerminalMock.mockReset();
 		createInteractiveExitSummaryMock.mockReset();
+		featureFlags.value = {};
 		createRuntimeHooksMock.mockReturnValue({
 			hooks: undefined,
 			shutdown: vi.fn().mockResolvedValue(undefined),
@@ -249,6 +262,7 @@ describe("createInteractiveSessionRuntime", () => {
 	])("shares initialization between plugin catalog discovery and session startup (%s)", async (resumeSessionId) => {
 		const manager = makeManager();
 		manager.get.mockResolvedValue(undefined);
+		manager.getAccumulatedUsage.mockResolvedValue(undefined);
 		manager.getAccumulatedUsage.mockResolvedValue(undefined);
 		const runtime = await makeRuntime(manager, { resumeSessionId });
 		if (resumeSessionId)
@@ -267,6 +281,71 @@ describe("createInteractiveSessionRuntime", () => {
 		expect(subscribeToAgentEventsMock).toHaveBeenCalledTimes(1);
 		await runtime.cleanup();
 		expect(manager.dispose).toHaveBeenCalledTimes(1);
+	});
+
+	it("blocks a removed Cline provider before starting, then starts after a provider change", async () => {
+		featureFlags.value = { "cli-cline-provider-stage": "removed" };
+		const manager = makeManager();
+		manager.get.mockResolvedValue(undefined);
+		manager.getAccumulatedUsage.mockResolvedValue(undefined);
+		const config = { ...createConfig(), providerId: "cline" };
+		const runtime = await makeRuntime(manager, { config });
+		const { ClineProviderRemovedError } = await import(
+			"../../utils/cline-provider-stage"
+		);
+
+		await expect(runtime.ensureReady()).rejects.toBeInstanceOf(
+			ClineProviderRemovedError,
+		);
+		expect(manager.start).not.toHaveBeenCalled();
+
+		config.providerId = "anthropic";
+		await runtime.ensureReady();
+		expect(manager.start).toHaveBeenCalledTimes(1);
+		await runtime.cleanup();
+	});
+
+	it("checks a removed Cline provider before tearing down the live session", async () => {
+		const manager = makeManager();
+		manager.get.mockResolvedValue(undefined);
+		manager.getAccumulatedUsage.mockResolvedValue(undefined);
+		const config = createConfig();
+		const runtime = await makeRuntime(manager, { config });
+		await runtime.ensureReady();
+		featureFlags.value = { "cli-cline-provider-stage": "removed" };
+		config.providerId = "cline-pass";
+		manager.get.mockImplementation(async (id: string) =>
+			id === "other" ? createManifest("other") : undefined,
+		);
+		loadInteractiveResumeMessagesMock.mockResolvedValue([
+			{ role: "user", content: "resume" },
+		]);
+
+		await expect(runtime.restartWithMessages([])).rejects.toThrow(
+			"Cline credits and ClinePass ended on",
+		);
+		await expect(runtime.resetForNewSession()).rejects.toThrow(
+			"Cline credits and ClinePass ended on",
+		);
+		await expect(runtime.resumeSession("other")).rejects.toThrow(
+			"Cline credits and ClinePass ended on",
+		);
+		expect(manager.stop).not.toHaveBeenCalled();
+		expect(runtime.getActiveSessionId()).toBe("session-1");
+		await runtime.cleanup();
+	});
+
+	it("keeps Cline usable in the warning stage", async () => {
+		featureFlags.value = { "cli-cline-provider-stage": "warning" };
+		const manager = makeManager();
+		manager.get.mockResolvedValue(undefined);
+		manager.getAccumulatedUsage.mockResolvedValue(undefined);
+		const runtime = await makeRuntime(manager, {
+			config: { ...createConfig(), providerId: "cline" },
+		});
+		await runtime.ensureReady();
+		expect(manager.start).toHaveBeenCalledTimes(1);
+		await runtime.cleanup();
 	});
 
 	it("retries failed shared initialization", async () => {

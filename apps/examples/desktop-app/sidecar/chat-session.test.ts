@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { SessionNotFoundError } from "@cline/core";
 import { resolveClineDir, setClineDir } from "@cline/shared/storage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ClineProviderRemovedError } from "../webview/lib/cline-provider-stage";
 import { materializeUserFiles } from "./attachments";
 import {
 	buildSessionConnectionUpdate,
@@ -39,10 +40,136 @@ import {
 	enableCloudHandoffGates,
 	localRuntimeContext,
 	localSessionManager,
+	useIsolatedTrustList,
 } from "./session-test-helpers";
 import type { SidecarContext } from "./types";
 
 afterEach(cleanupCloudHandoffGates);
+
+const stageFlags = vi.hoisted(() => ({
+	refresh: vi.fn(
+		async (): Promise<{
+			flags: Record<string, never>;
+			clineProviderStage?: { stage: "paused" | "warning" | "removed" };
+		}> => ({ flags: {} }),
+	),
+}));
+vi.mock("./feature-flags", async (importOriginal) => ({
+	...(await importOriginal<typeof import("./feature-flags")>()),
+	refreshDesktopFeatureFlags: stageFlags.refresh,
+}));
+beforeEach(() => stageFlags.refresh.mockResolvedValue({ flags: {} }));
+const removedStage = () =>
+	stageFlags.refresh.mockResolvedValue({
+		flags: {},
+		clineProviderStage: { stage: "removed" },
+	});
+
+describe("Cline provider removed stage", () => {
+	it.each([
+		"cline",
+		"cline-pass",
+	])("rejects new %s tasks before starting a runtime", async (provider) => {
+		removedStage();
+		const start = vi.fn();
+		const ctx = {
+			...localRuntimeContext({ start }),
+			liveSessions: new Map(),
+		} as unknown as SidecarContext;
+		await expect(
+			handleChatSessionCommand(ctx, { action: "start", config: { provider } }),
+		).rejects.toBeInstanceOf(ClineProviderRemovedError);
+		expect(start).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		"hello",
+		"/compact",
+	])("blocks resumed execution (%s) without changing the session", async (prompt) => {
+		removedStage();
+		const send = vi.fn();
+		const session = {
+			config: { provider: "cline-pass" },
+			messages: [{ role: "user", content: "saved" }],
+		};
+		const before = structuredClone(session);
+		const ctx = {
+			...localRuntimeContext({ send }, { sessionIds: ["saved"] }),
+			liveSessions: new Map([["saved", session]]),
+		} as unknown as SidecarContext;
+		await expect(
+			handleChatSessionCommand(ctx, {
+				action: "send",
+				sessionId: "saved",
+				prompt,
+			}),
+		).rejects.toBeInstanceOf(ClineProviderRemovedError);
+		expect(send).not.toHaveBeenCalled();
+		expect(session).toEqual(before);
+	});
+
+	it("checks before tearing down a running session for a provider switch", async () => {
+		removedStage();
+		const stop = vi.fn();
+		const start = vi.fn();
+		const session = {
+			config: { provider: "anthropic" },
+			messages: [],
+			busy: false,
+		};
+		const ctx = {
+			...localRuntimeContext({ stop, start }, { sessionIds: ["saved"] }),
+			liveSessions: new Map([["saved", session]]),
+			restoringWorkspacePaths: new Set(),
+		} as unknown as SidecarContext;
+		await expect(
+			handleChatSessionCommand(ctx, {
+				action: "send",
+				sessionId: "saved",
+				prompt: "hi",
+				config: { provider: "cline" },
+			}),
+		).rejects.toBeInstanceOf(ClineProviderRemovedError);
+		expect(stop).not.toHaveBeenCalled();
+		expect(start).not.toHaveBeenCalled();
+		expect(session.config.provider).toBe("anthropic");
+	});
+
+	it("checks the saved provider when a session is not attached", async () => {
+		removedStage();
+		const get = vi.fn(async () => ({ provider: "cline" }));
+		const ctx = {
+			...localRuntimeContext({ get }, { sessionIds: ["saved"] }),
+			liveSessions: new Map(),
+		} as unknown as SidecarContext;
+		await expect(
+			handleChatSessionCommand(ctx, {
+				action: "send",
+				sessionId: "saved",
+				prompt: "resume",
+			}),
+		).rejects.toBeInstanceOf(ClineProviderRemovedError);
+		expect(get).toHaveBeenCalledWith("saved");
+	});
+
+	it("blocks checkpoint restore with a Cline provider", async () => {
+		removedStage();
+		const restore = vi.fn();
+		const ctx = {
+			...localRuntimeContext({ restore }, { sessionIds: ["saved"] }),
+			liveSessions: new Map(),
+		} as unknown as SidecarContext;
+		await expect(
+			handleChatSessionCommand(ctx, {
+				action: "restore_checkpoint",
+				sessionId: "saved",
+				checkpointRunCount: 1,
+				config: { provider: "cline", cwd: "/workspace" },
+			}),
+		).rejects.toBeInstanceOf(ClineProviderRemovedError);
+		expect(restore).not.toHaveBeenCalled();
+	});
+});
 
 const { createContextCompactionPrepareTurnMock } = vi.hoisted(() => ({
 	createContextCompactionPrepareTurnMock: vi.fn(),
@@ -169,6 +296,22 @@ describe("starting SSH sessions", () => {
 		expect(start.mock.calls[0]?.[0]).not.toHaveProperty("initialMessages");
 		expect(ctx.liveSessions.get(sessionId)?.messages).toEqual([]);
 		expect(ctx.sessionEnvironmentIds.get(sessionId)).toBe(environmentId);
+	});
+
+	it.each([
+		["warning", "cline"],
+		["removed", "anthropic"],
+	] as const)("allows the %s stage with %s", async (stage, provider) => {
+		stageFlags.refresh.mockResolvedValue({
+			flags: {},
+			clineProviderStage: { stage },
+		});
+		const { ctx, config, start } = setup();
+		await handleChatSessionCommand(ctx, {
+			action: "start",
+			config: { ...config, provider },
+		});
+		expect(start).toHaveBeenCalledOnce();
 	});
 
 	it("preserves existing remote history when starting a session", async () => {
@@ -416,6 +559,54 @@ describe("pathless session starts", () => {
 	});
 });
 
+describe("untrusted workspace starts", () => {
+	useIsolatedTrustList();
+
+	it("refuses to start a local session in an untrusted folder", async () => {
+		const start = vi.fn();
+		const ctx = {
+			liveSessions: new Map(),
+			...localRuntimeContext({ start }),
+		} as unknown as SidecarContext;
+		for (const workspace of [
+			{ cwd: "/untrusted/project" },
+			{ cwd: "", workspaceRoot: "/untrusted/project" },
+		]) {
+			await expect(
+				handleChatSessionCommand(ctx, {
+					action: "start",
+					config: { provider: "cline", model: "m", ...workspace },
+				}),
+			).rejects.toThrow("Workspace is not trusted: /untrusted/project");
+		}
+		expect(start).not.toHaveBeenCalled();
+	});
+
+	it("refuses to fork a session saved in an untrusted folder", async () => {
+		const sessionId = "untrusted-source-session";
+		const start = vi.fn();
+		const ctx = {
+			liveSessions: new Map([
+				[
+					sessionId,
+					{ config: {}, messages: [{ role: "user", content: "hi" }] },
+				],
+			]),
+			...localRuntimeContext(
+				{
+					get: vi.fn(async () => ({ sessionId, cwd: "/untrusted/project" })),
+					start,
+				},
+				{ sessionIds: [sessionId] },
+			),
+		} as unknown as SidecarContext;
+		await expect(
+			handleChatSessionCommand(ctx, { action: "fork", sessionId }),
+		).rejects.toThrow("Workspace is not trusted: /untrusted/project");
+		expect(start).not.toHaveBeenCalled();
+	});
+});
+
 describe("environment-bound session attach", () => {
 	it("does not fall through to another host when the requested environment lacks the session", async () => {
 		const sessionId = "same-session-id";
@@ -471,6 +662,8 @@ describe("environment-bound session attach", () => {
 });
 
 describe("session forks", () => {
+	useIsolatedTrustList(["/workspace/project"]);
+
 	it("restores the selected workspace checkpoint before forking for message editing", async () => {
 		const sourceSessionId = `source-fork-${Date.now()}`;
 		const sourceMessages = [
@@ -2512,11 +2705,12 @@ Follow the desktop send workflow instructions.`,
 			prompt: "/desktop-send-skill write the docs",
 		});
 
+		const skillDir = join(workspace, ".cline", "skills", "desktop-send-skill");
 		// The yolo preset has no skills tool, so textual expansion is the only
 		// way the instructions reach the model.
 		expect(send).toHaveBeenCalledWith(
 			expect.objectContaining({
-				prompt: "Follow the desktop send skill instructions. write the docs",
+				prompt: `<skill-root>${skillDir}</skill-root>\nFollow the desktop send skill instructions. write the docs`,
 			}),
 		);
 	});
@@ -3316,7 +3510,6 @@ describe("mistake-limit prompt", () => {
 			config: {
 				provider: "cline",
 				model: "anthropic/claude-sonnet-4.6",
-				cwd: "/tmp/ws",
 			},
 		});
 		expect(start).toHaveBeenCalledTimes(1);

@@ -4,6 +4,10 @@ import type {
 	ModelOperation,
 } from "@cline/shared";
 import { isChatProviderModel } from "../../../utils/chat-models";
+import {
+	type ClineProviderStage,
+	clineProviderCapabilities,
+} from "../../../utils/cline-provider-stage";
 import type {
 	LocalCliStatus,
 	ProviderLocalCli,
@@ -20,6 +24,7 @@ export type OnboardingStep =
 	| "byo_provider"
 	| "byo_apikey"
 	| "local_cli_setup"
+	| "local_models"
 	| "cline_pass_subscription"
 	| "cline_model"
 	| "model_picker"
@@ -84,6 +89,12 @@ export const MAIN_MENU: MenuOption[] = [
 		icon: "\u2726",
 	},
 	{
+		label: "Run local model",
+		value: "local",
+		detail: "Free and private, with Ollama or LM Studio",
+		icon: "\u2302",
+	},
+	{
 		label: "Bring your own provider",
 		value: "byo",
 		detail: "API key or local server (e.g. Ollama)",
@@ -122,7 +133,22 @@ export function canContinueLocalCliSetup(
 
 export function getMainMenuOptions(options?: {
 	isClinePassEnabled?: boolean;
+	clineProviderStage?: ClineProviderStage;
 }): MenuOption[] {
+	if (!clineProviderCapabilities(options?.clineProviderStage).canSignUp) {
+		// Provider setup first; existing Cline accounts can still sign in.
+		const [cline, ...rest] = MAIN_MENU.filter(
+			(option) => option.value !== "cline-pass",
+		);
+		return [
+			...rest,
+			{
+				...cline,
+				label: "Sign in to Cline",
+				detail: "Use your existing Cline account",
+			},
+		];
+	}
 	return MAIN_MENU.filter(
 		(option) => option.value !== "cline-pass" || options?.isClinePassEnabled,
 	);

@@ -1,7 +1,12 @@
 import type { MessageWithMetadata } from "@cline/llms";
 import type { AgentResult } from "@cline/shared";
-import { formatModeSwitchNotice, formatUserInputBlock } from "@cline/shared";
+import {
+	formatModeSwitchNotice,
+	formatUserCommandBlock,
+	formatUserInputBlock,
+} from "@cline/shared";
 import { describe, expect, it } from "vitest";
+import { formatSkillRoot } from "../extensions/config/skill-root";
 import { withSessionHistoryOriginMetadata } from "../session/history-origin";
 import { makeSubSessionId } from "../session/models/session-graph";
 import type { SessionRow } from "../session/models/session-row";
@@ -96,6 +101,14 @@ describe("deriveTitleFromPrompt", () => {
 		expect(deriveTitleFromPrompt(prompt)).toBe("how should we refactor this?");
 		expect(deriveTitleFromPrompt(formatUserInputBlock(prompt, "plan"))).toBe(
 			"how should we refactor this?",
+		);
+	});
+
+	it("skips the skill root of an expanded skill command", () => {
+		const prompt = `${formatSkillRoot("/home/me/.cline/skills/ship/SKILL.md")}\nShip the release. now`;
+		expect(deriveTitleFromPrompt(prompt)).toBe("Ship the release. now");
+		expect(deriveTitleFromPrompt(formatUserCommandBlock(prompt, "ship"))).toBe(
+			"Ship the release. now",
 		);
 	});
 });
