@@ -415,6 +415,13 @@ describe("default submit_and_exit tool", () => {
 });
 
 describe("default search_codebase tool", () => {
+	it("prefers search_codebase over shell commands for searching", () => {
+		const tool = createSearchTool(async () => "");
+		expect(tool.description).toContain(
+			"Prefer this tool over shell commands such as ls, cat, grep, head, tail, or sed for searching the codebase.",
+		);
+	});
+
 	it("treats a valid search with zero matches as success", async () => {
 		const noResults =
 			"No results found for pattern: missingSymbol\nSearched 3 files.";
@@ -533,6 +540,20 @@ describe("default apply_patch tool", () => {
 });
 
 describe("run_commands tool description", () => {
+	it("does not suggest run_commands for listing files", () => {
+		for (const [shell, isWindows] of [
+			["/bin/bash", false],
+			["powershell.exe", true],
+		] as const) {
+			const description = buildRunCommandsDescription(shell, isWindows);
+			expect(description).not.toContain("listing files");
+			expect(description).toContain(
+				"Use read_files or search_codebase for reading or searching files.",
+			);
+			expect(description).toContain("Commands must be non-interactive.");
+		}
+	});
+
 	it.each([
 		"powershell",
 		"powershell.exe",
@@ -1522,6 +1543,13 @@ describe("default run_commands tool", () => {
 });
 
 describe("default read_files tool", () => {
+	it("prefers read_files over shell commands for reading files", () => {
+		const tool = createReadFilesTool(async () => "");
+		expect(tool.description).toContain(
+			"Prefer this tool over shell commands such as ls, cat, grep, head, tail, or sed for reading files.",
+		);
+	});
+
 	it("validates ranged file requests and passes them to the executor", async () => {
 		const execute = vi.fn(async () => "selected lines");
 		const tool = createReadFilesTool(execute);

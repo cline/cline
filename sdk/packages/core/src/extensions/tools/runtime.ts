@@ -62,7 +62,7 @@ const BASE_TOOL_CATALOG: readonly RuntimeToolCatalogEntry[] = [
 	{
 		id: "run_commands",
 		description:
-			"Run shell commands from the root of the workspace for listing files, checking git status, builds, tests, and similar tasks.",
+			"Run shell commands from the root of the workspace for checking git status, builds, tests, and similar tasks.",
 		headlessToolNames: ["run_commands"],
 	},
 	{
