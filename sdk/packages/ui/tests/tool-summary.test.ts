@@ -11,6 +11,10 @@ import {
 	parseReadFilesInput,
 	shortenPath,
 } from "../components/agent-chat/tool-summary";
+import {
+	countDiffLines,
+	makeUnifiedDiff,
+} from "../components/agent-chat/tool-summary/diff";
 
 describe("normalizeToolName / classifyTool", () => {
 	it("applies aliases from other runtimes", () => {
@@ -808,5 +812,33 @@ describe("shortenPath", () => {
 		expect(short.length).toBeLessThanOrEqual(50);
 		expect(short.startsWith(".../")).toBe(true);
 		expect(short.endsWith("file-name.ts")).toBe(true);
+	});
+});
+
+describe("countDiffLines", () => {
+	it.each([
+		true,
+		false,
+	])("counts header-like edits with fragment=%s", (fragment) => {
+		const patch = makeUnifiedDiff("--counter", "++counter", "counter.ts", 3, {
+			fragment,
+		});
+		expect(countDiffLines(patch)).toEqual({ additions: 1, deletions: 1 });
+	});
+	it("keeps counts across multiple fragment hunks", () => {
+		const patch = makeUnifiedDiff(
+			"--a\nx\ny\nz\n--b",
+			"++a\nx\ny\nz\n++b",
+			"file.ts",
+			0,
+			{ fragment: true },
+		);
+		expect(countDiffLines(patch)).toEqual({ additions: 2, deletions: 2 });
+	});
+	it("still counts headerless changes", () => {
+		expect(countDiffLines("-old\n+new")).toEqual({
+			additions: 1,
+			deletions: 1,
+		});
 	});
 });
