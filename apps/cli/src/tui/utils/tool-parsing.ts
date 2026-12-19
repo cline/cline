@@ -298,8 +298,9 @@ export interface ApplyPatchInfo {
 }
 
 const FILE_ACTION_RE = /^\*\*\* (?:Add|Update|Delete) File: (.+)/;
+const MOVE_TO_RE = /^\*\*\* Move to: (.+)/;
 const SKIP_LINES =
-	/^(?:\*\*\* (?:Begin|End) Patch|%%bash|```|EOF|apply_patch\b|@@|\*\*\* (?:Move to:|End of File))/;
+	/^(?:\*\*\* (?:Begin|End) Patch|%%bash|```|EOF|apply_patch\b|@@|\*\*\* End of File)/;
 
 export function parseApplyPatchInput(
 	input: unknown,
@@ -317,6 +318,9 @@ export function parseApplyPatchInput(
 	let hunk: string[] = [];
 	let additions = 0;
 	let deletions = 0;
+	// Index of the current file's `+++ b/...` header in `out`, so a
+	// `*** Move to:` line can point it at the rename destination.
+	let diffHeaderIndex = -1;
 
 	const flush = () => {
 		if (hunk.length === 0) return;
@@ -331,6 +335,19 @@ export function parseApplyPatchInput(
 			const path = fileMatch[1].trim();
 			files.push(path);
 			out.push(`--- a/${path}`, `+++ b/${path}`);
+			diffHeaderIndex = out.length - 1;
+			continue;
+		}
+		const moveMatch = MOVE_TO_RE.exec(line.trim());
+		if (moveMatch) {
+			// Surface the rename destination in the file list (the approval
+			// dialog shows `files`) and in the diff header, so a move out of
+			// the project is visible before approving (#16125).
+			const target = moveMatch[1].trim();
+			files.push(target);
+			if (diffHeaderIndex >= 0) {
+				out[diffHeaderIndex] = `+++ b/${target}`;
+			}
 			continue;
 		}
 		if (SKIP_LINES.test(line.trim())) continue;

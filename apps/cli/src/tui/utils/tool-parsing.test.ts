@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	buildReadFilesKeys,
 	extractFullOutputText,
+	parseApplyPatchInput,
 	parseReadFilesInput,
 } from "./tool-parsing";
 
@@ -95,5 +96,48 @@ describe("extractFullOutputText", () => {
 	it("falls back to pretty JSON for objects without text content", () => {
 		const raw = { structuredContent: { ok: true } };
 		expect(extractFullOutputText(raw)).toBe(JSON.stringify(raw, null, 2));
+	});
+});
+
+describe("parseApplyPatchInput", () => {
+	it("includes the Move to destination in files and the diff header", () => {
+		const info = parseApplyPatchInput(
+			[
+				"*** Begin Patch",
+				"*** Update File: src/old.ts",
+				"*** Move to: ../outside/new.ts",
+				"@@",
+				"-const a = 1;",
+				"+const a = 2;",
+				"*** End Patch",
+			].join("\n"),
+		);
+
+		expect(info?.files).toEqual(["src/old.ts", "../outside/new.ts"]);
+		expect(info?.diff).toContain("--- a/src/old.ts");
+		expect(info?.diff).toContain("+++ b/../outside/new.ts");
+		expect(info?.diff).not.toContain("+++ b/src/old.ts");
+		expect(info?.additions).toBe(1);
+		expect(info?.deletions).toBe(1);
+	});
+
+	it("only retargets the moved file's diff header", () => {
+		const info = parseApplyPatchInput({
+			input: [
+				"*** Begin Patch",
+				"*** Update File: a.ts",
+				"*** Move to: b.ts",
+				"@@",
+				"+export {};",
+				"*** Update File: c.ts",
+				"@@",
+				"+export {};",
+				"*** End Patch",
+			].join("\n"),
+		});
+
+		expect(info?.files).toEqual(["a.ts", "b.ts", "c.ts"]);
+		expect(info?.diff).toContain("+++ b/b.ts");
+		expect(info?.diff).toContain("+++ b/c.ts");
 	});
 });
