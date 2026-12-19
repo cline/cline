@@ -7,6 +7,13 @@ import {
 } from "./runtime";
 
 describe("builtin tool catalog", () => {
+	it("does not suggest run_commands for listing files", () => {
+		const runCommands = getCoreBuiltinToolCatalog({ mode: "act" }).find(
+			(entry) => entry.id === "run_commands",
+		);
+		expect(runCommands?.description).not.toContain("listing files");
+	});
+
 	it("includes spawn and teams entries", () => {
 		const catalog = getCoreBuiltinToolCatalog({ mode: "act" });
 		expect(catalog.some((entry) => entry.id === "spawn_agent")).toBe(true);

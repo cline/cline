@@ -275,6 +275,7 @@ export function createReadFilesTool(
 		name: "read_files",
 		description:
 			"Read the content of text or image files at the provided absolute paths, or return only an inclusive one-based line range when start_line/end_line are provided on the same file entry as its path. " +
+			"Prefer this tool over shell commands such as ls, cat, grep, head, tail, or sed for reading files. " +
 			"When you already know multiple files you need, read them together in one call, and call this tool in the same response as other independent tool calls. " +
 			`Each read returns at most ${MAX_READ_LINES} lines / ~${Math.round(MAX_READ_OUTPUT_CHARS / 1024)}k characters; longer files report their total line count, page through them with start_line/end_line on that file's entry. ` +
 			"Binary files that are not image and large files are not supported. " +
@@ -372,6 +373,7 @@ export function createSearchTool(
 		name: "search_codebase",
 		description:
 			"Perform regex pattern searches across the codebase. " +
+			"Prefer this tool over shell commands such as ls, cat, grep, head, tail, or sed for searching the codebase. " +
 			"Supports multiple parallel searches. When several search patterns could be useful and do not depend on each other, run them together in one call, and call this tool in the same response as other independent tool calls. " +
 			"Use for finding code patterns, function definitions, class names, imports, etc. " +
 			`Output beyond ~${Math.round(MAX_SEARCH_OUTPUT_CHARS / 1000)}k characters per query is middle-truncated; narrow patterns beat broad ones.`,
@@ -419,7 +421,7 @@ export function createSearchTool(
 }
 
 const RUN_COMMANDS_SHARED_INSTRUCTIONS =
-	"Use for listing files, checking git status, running builds, executing tests, etc. " +
+	"Use for checking git status, running builds, executing tests, etc. Use read_files or search_codebase for reading or searching files. " +
 	"Commands must be non-interactive. Commands that require follow-up input like pagers should be skipped or used with supported flags/env (e.g. git --no-pager, --non-interactive) to bypass the interaction steps. ";
 
 /**
