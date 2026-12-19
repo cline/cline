@@ -25,7 +25,15 @@ describe("findFileEditingCommand — read-only commands pass", () => {
 		"git show HEAD:src/index.ts",
 		"git blame src/index.ts",
 		"git fetch origin main",
+		"git branch",
 		"git branch --list",
+		"git branch -a",
+		"git branch -vv",
+		"git branch --show-current",
+		"git branch --contains HEAD",
+		"git tag",
+		"git tag -l 'v*'",
+		"git tag --points-at HEAD",
 		"wc -l src/*.ts",
 		"du -sh node_modules",
 		"df -h",
@@ -187,6 +195,21 @@ describe("findFileEditingCommand — file mutations are blocked", () => {
 		expect(blocks("git rebase main")).toBe(true);
 		// Global options before the subcommand are skipped.
 		expect(blocks("git -C /repo -c user.name=x commit -m hi")).toBe(true);
+	});
+
+	it("blocks git ref mutations while keeping listings read-only", () => {
+		expect(findFileEditingCommand("git branch -D feature")).toBe(
+			"`git branch`",
+		);
+		expect(blocks("git branch -d feature")).toBe(true);
+		expect(blocks("git branch -m old new")).toBe(true);
+		expect(blocks("git branch new-branch")).toBe(true);
+		// A read-only first flag must not hide a mutating one.
+		expect(blocks("git branch -v -D feature")).toBe(true);
+		expect(blocks("git branch --set-upstream-to=origin/main")).toBe(true);
+		expect(blocks("git tag -d v1.0.0")).toBe(true);
+		expect(blocks("git tag v1.0.0")).toBe(true);
+		expect(blocks("git tag -a v1.0.0 -m release")).toBe(true);
 	});
 
 	it("blocks package-manager mutations", () => {
