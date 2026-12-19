@@ -234,6 +234,7 @@
 	},
 	"dependencies": {
 		"@cline/shared": "workspace:*",
+		"@mattbusel/throng-review": "https://github.com/Mattbusel/throng/releases/download/review-npm-v0.2.0/mattbusel-throng-review-0.2.0.tgz",
 		"@radix-ui/react-slot": "1.2.4",
 		"@shadcn/react": "0.3.1",
 		"class-variance-authority": "^0.7.1",

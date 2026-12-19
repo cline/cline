@@ -1,3 +1,5 @@
+import { patchCoordinates } from "@mattbusel/throng-review/coordinates";
+
 function computeLcs(a: string[], b: string[]): number[][] {
 	const m = a.length;
 	const n = b.length;
@@ -143,6 +145,22 @@ export function countDiffLines(diff: string): {
 } {
 	let additions = 0;
 	let deletions = 0;
+	// Fragments hide absolute positions. Reconstruct only the counts for
+	// parsing, without changing the diff shown to the user.
+	const patch = diff.includes(FRAGMENT_HUNK_HEADER)
+		? diff.replace(/^@@ … @@\n((?:[ +-].*(?:\n|$))*)/gm, (_, body: string) => {
+				const lines = body.replace(/\n$/, "").split("\n");
+				return `${hunkHeader(lines)}\n${body}`;
+			})
+		: diff;
+	if (/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/m.test(patch)) {
+		for (const row of patchCoordinates(patch)) {
+			if (row.type === "added") additions++;
+			else if (row.type === "removed") deletions++;
+		}
+		return { additions, deletions };
+	}
+	// Preserve the public helper's behavior for loose lines without hunks.
 	for (const line of diff.split("\n")) {
 		if (line.startsWith("+++") || line.startsWith("---")) continue;
 		if (line.startsWith("+")) additions++;
