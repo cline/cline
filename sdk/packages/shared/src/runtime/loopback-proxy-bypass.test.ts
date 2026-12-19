@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ensureLoopbackProxyBypass } from "./loopback-proxy-bypass";
 
-const LOOPBACK_LIST = "localhost,127.0.0.1,::1,[::1]";
+const LOOPBACK_LIST = "localhost,127.0.0.1,::1";
 
 describe("ensureLoopbackProxyBypass", () => {
 	it("does nothing when no proxy variable is set", () => {
@@ -22,13 +22,26 @@ describe("ensureLoopbackProxyBypass", () => {
 		"http_proxy",
 		"HTTPS_PROXY",
 		"https_proxy",
-	])("adds every loopback spelling when %s is set", (key) => {
+	])("adds every loopback host when %s is set", (key) => {
 		const env: Record<string, string | undefined> = {
 			[key]: "http://127.0.0.1:7890",
 		};
 		ensureLoopbackProxyBypass(env);
 		expect(env.NO_PROXY).toBe(LOOPBACK_LIST);
 		expect(env.no_proxy).toBe(LOOPBACK_LIST);
+	});
+
+	// httpx, used by Python MCP servers, parses each NO_PROXY entry as a URL
+	// authority: "[::1]" reads as host "[" with port ":1]" and the server
+	// exits at startup. Bun matches a bare IPv6 entry against bracketed hosts,
+	// so the bracketed spelling is never emitted (cline/cline#15732).
+	it("does not emit bracketed IPv6", () => {
+		const env: Record<string, string | undefined> = {
+			HTTPS_PROXY: "http://proxy.corp:8080",
+		};
+		ensureLoopbackProxyBypass(env);
+		expect(env.NO_PROXY?.split(",")).not.toContain("[::1]");
+		expect(env.no_proxy?.split(",")).not.toContain("[::1]");
 	});
 
 	it("appends missing loopback hosts to an existing NO_PROXY", () => {
@@ -38,7 +51,7 @@ describe("ensureLoopbackProxyBypass", () => {
 		};
 		ensureLoopbackProxyBypass(env);
 		expect(env.NO_PROXY).toBe(
-			".corp.example.com,localhost,127.0.0.1,::1,[::1]",
+			".corp.example.com,localhost,127.0.0.1,::1",
 		);
 		expect(env.no_proxy).toBe(env.NO_PROXY);
 	});
@@ -49,7 +62,7 @@ describe("ensureLoopbackProxyBypass", () => {
 			no_proxy: "127.0.0.1",
 		};
 		ensureLoopbackProxyBypass(env);
-		expect(env.no_proxy).toBe("127.0.0.1,localhost,::1,[::1]");
+		expect(env.no_proxy).toBe("127.0.0.1,localhost,::1");
 		expect(env.NO_PROXY).toBe(env.no_proxy);
 	});
 
@@ -65,7 +78,7 @@ describe("ensureLoopbackProxyBypass", () => {
 		};
 		ensureLoopbackProxyBypass(env);
 		expect(env.NO_PROXY).toBe(
-			".corp.example.com,internal.db,10.0.0.5,localhost,127.0.0.1,::1,[::1]",
+			".corp.example.com,internal.db,10.0.0.5,localhost,127.0.0.1,::1",
 		);
 		expect(env.no_proxy).toBe(env.NO_PROXY);
 	});
@@ -78,7 +91,7 @@ describe("ensureLoopbackProxyBypass", () => {
 		};
 		ensureLoopbackProxyBypass(env);
 		expect(env.NO_PROXY).toBe(
-			"Corp.Example.COM,localhost,extra.host,127.0.0.1,::1,[::1]",
+			"Corp.Example.COM,localhost,extra.host,127.0.0.1,::1",
 		);
 		expect(env.no_proxy).toBe(env.NO_PROXY);
 	});
@@ -91,7 +104,7 @@ describe("ensureLoopbackProxyBypass", () => {
 		};
 		ensureLoopbackProxyBypass(env);
 		expect(env.NO_PROXY).toBe(
-			".corp.example.com,localhost,127.0.0.1,::1,[::1]",
+			".corp.example.com,localhost,127.0.0.1,::1",
 		);
 		expect(env.no_proxy).toBe("*");
 	});
@@ -133,6 +146,6 @@ describe("ensureLoopbackProxyBypass", () => {
 		};
 		ensureLoopbackProxyBypass(env);
 		expect(env.NO_PROXY).toBe("*");
-		expect(env.no_proxy).toBe("localhost,127.0.0.1,::1,[::1]");
+		expect(env.no_proxy).toBe("localhost,127.0.0.1,::1");
 	});
 });
