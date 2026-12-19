@@ -198,11 +198,18 @@ export class SdkSessionLifecycle {
 	 * start a session outside startNewSession (e.g. on an isolated host) must
 	 * wait here first, or the old session's late cleanup tears down the new one.
 	 */
-	async waitForPendingStop(sessionId: string): Promise<void> {
+	async waitForPendingStop(sessionId: string, timeoutMs?: number): Promise<void> {
 		const pendingStop = this.pendingStops.get(sessionId)
-		if (pendingStop) {
+		if (!pendingStop) {
+			return
+		}
+		// A history read can fall back to persisted state after a timeout.
+		// A restart must always wait for the previous session to release its id.
+		if (timeoutMs === undefined) {
 			Logger.log(`[SdkController] Waiting for session ${sessionId} to stop before restarting it`)
 			await pendingStop
+		} else if (!(await this.waitForStop(pendingStop, timeoutMs))) {
+			Logger.warn(`[SdkController] Timed out stopping SDK session ${sessionId} after ${timeoutMs}ms before reading history`)
 		}
 	}
 
