@@ -126,9 +126,11 @@ describe("ControlledRepairLoop", () => {
 		const result = finishControlledRepairAttempt(running, {
 			attempt: 1, changedPaths: ["src/a.ts"], diffReference: "diff://attempt-1",
 			checks: [
-				{ id: "build", status: "passed" }, { id: "typecheck", status: "passed" },
-				{ id: "lint", status: "passed" }, { id: "vscode-compile", status: "passed" },
-				{ id: "tests", status: "passed" },
+				{ id: "build", status: "passed", command: "bun run build", exitCode: 0 },
+				{ id: "typecheck", status: "passed", command: "bun run typecheck", exitCode: 0 },
+				{ id: "lint", status: "passed", command: "bun run lint", exitCode: 0 },
+				{ id: "vscode-compile", status: "passed", command: "bun run compile", exitCode: 0 },
+				{ id: "tests", status: "passed", command: "bun run test", exitCode: 0 },
 			], scopeDrift: false,
 		})
 		expect(result.status).toBe("succeeded")
