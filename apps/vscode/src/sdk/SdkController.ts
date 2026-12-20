@@ -47,6 +47,7 @@ import { WorkspaceRootManager } from "@/core/workspace/WorkspaceRootManager"
 import { startDevelopmentExecutionTask, type DevelopmentExecutionState } from "@/core/workspace/DevelopmentExecution"
 import { approveDebuggingProposal, assertDebuggingProposalApproved, type DebuggingProposal } from "@/core/workspace/DebuggingEvidence"
 import { DevelopmentExecutionSessionBridge, normalizeApprovedRelativePath } from "@/core/workspace/DevelopmentExecutionSessionBridge"
+import { finishControlledRepairAttemptFromObservedPaths, type ControlledRepairLoop, type RepairAttemptResult } from "@/core/workspace/ControlledRepairLoop"
 import { routeDevelopmentExecutionToolApproval } from "@/core/workspace/DevelopmentExecutionApproval"
 import { HostProvider } from "@/hosts/host-provider"
 import { appendProjectMemoryPromptContext } from "@/hosts/vscode/project-memory-prompt-context"
@@ -1705,6 +1706,30 @@ export class Controller {
 	/** Returns observed on-disk edit paths for the bound or terminal BF2B conversation. */
 	getDevelopmentExecutionAppliedPaths(conversationId: string): string[] {
 		return this.developmentExecutionBridge.getAppliedPaths(conversationId)
+	}
+
+	/**
+	 * Completes a repair attempt from the terminal BF2B execution ledger and its observed edits.
+	 * Diff and validation evidence must still be supplied by their independent trusted producers.
+	 */
+	finishControlledRepairAttemptFromExecution(
+		conversationId: string,
+		loop: ControlledRepairLoop,
+		result: Omit<RepairAttemptResult, "changedPaths">,
+	): ControlledRepairLoop {
+		const terminalState = this.developmentExecutionBridge.getTerminalState(conversationId)
+		if (!terminalState) throw new Error("BF2B execution has no recorded terminal state")
+		if (terminalState.planFingerprint !== loop.planFingerprint) {
+			throw new Error("BF2B execution evidence belongs to a different repair plan")
+		}
+		if (terminalState.tasks.some((task) => task.status === "running" || task.status === "pending")) {
+			throw new Error("BF2B execution still has unfinished tasks")
+		}
+		const appliedPaths = this.developmentExecutionBridge.getAppliedPaths(conversationId)
+		return finishControlledRepairAttemptFromObservedPaths(loop, result, {
+			planFingerprint: terminalState.planFingerprint,
+			appliedPaths,
+		})
 	}
 
 	// ---- Task lifecycle ----
