@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test"
 import {
 	approveDevelopmentExecution,
+	cancelDevelopmentExecutionTask,
 	createDevelopmentExecutionState,
 	finishDevelopmentExecutionTask,
 	rejectDevelopmentExecution,
@@ -68,6 +69,16 @@ describe("BF2B controlled development execution ledger", () => {
 		expect(() => startDevelopmentExecutionTask(state, "b", "p")).toThrow("cancelling")
 		state = finishDevelopmentExecutionTask(state, "a", { success: true })
 		expect(state.status).toBe("cancelled")
+	})
+
+	it("marks an in-flight task cancelled after cancellation is requested", () => {
+		let state = approveDevelopmentExecution(createDevelopmentExecutionState("p", [{ id: "a" }, { id: "b" }]), "p")
+		state = startDevelopmentExecutionTask(state, "a", "p")
+		state = requestDevelopmentExecutionCancellation(state)
+		state = cancelDevelopmentExecutionTask(state, "a")
+		expect(state.status).toBe("cancelled")
+		expect(state.tasks.find((task) => task.id === "a")?.status).toBe("cancelled")
+		expect(state.tasks.find((task) => task.id === "b")?.status).toBe("cancelled")
 	})
 
 	it("rejects approval and dispatch after terminal rejection", () => {

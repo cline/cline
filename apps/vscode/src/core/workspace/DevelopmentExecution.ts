@@ -153,6 +153,18 @@ export function finishDevelopmentExecutionTask(
 	return { ...state, tasks: nextTasks, status: aggregateStatus({ ...state, tasks: nextTasks }) }
 }
 
+/** Records an explicit user cancellation for the currently running task. */
+export function cancelDevelopmentExecutionTask(
+	state: DevelopmentExecutionState,
+	taskId: string,
+): DevelopmentExecutionState {
+	if (!state.cancelRequested) throw new Error("Execution cancellation was not requested")
+	const task = state.tasks.find((item) => item.id === taskId)
+	if (!task || task.status !== "running") throw new Error("Task is not running")
+	const nextTasks = state.tasks.map((item) => item.id === taskId ? { ...item, status: "cancelled" as const } : item)
+	return { ...state, tasks: nextTasks, status: aggregateStatus({ ...state, tasks: nextTasks }) }
+}
+
 /** Stops future dispatch immediately; an in-flight task is allowed to report its actual outcome. */
 export function requestDevelopmentExecutionCancellation(
 	state: DevelopmentExecutionState,

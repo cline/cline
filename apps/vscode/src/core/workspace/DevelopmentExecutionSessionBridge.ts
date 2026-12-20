@@ -59,7 +59,9 @@ export class DevelopmentExecutionSessionBridge {
 
 	/** Forget only after the host has confirmed that the Cline conversation has terminated. */
 	forgetTerminatedConversation(conversationId: string): void {
-		this.sessions.delete(conversationId.trim())
+		const id = conversationId.trim()
+		this.sessions.delete(id)
+		this.terminalStates.delete(id)
 	}
 
 	async authorizeToolCall(

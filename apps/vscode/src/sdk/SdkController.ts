@@ -793,6 +793,10 @@ export class Controller {
 			getTurnPhase: () => this.turnStateTracker.currentPhase,
 			captureProviderApiError: (event) => this.captureProviderFailure(event),
 			beginProviderFailureTelemetryTurn: () => this.beginProviderFailureTelemetryTurn(),
+			onDevelopmentExecutionTaskFinished: (sessionId, result) => {
+				const terminalState = this.developmentExecutionBridge.finish(sessionId, result)
+				if (terminalState) Logger.log(`[BF2B] Development execution task finished: ${sessionId} (${terminalState.status})`)
+			},
 		})
 		// Subscribe to MCP tool list changes so we can restart the SDK session
 		// when servers are added/removed/reconnected. The SDK's DefaultSessionBuilder
@@ -1625,6 +1629,11 @@ export class Controller {
 		this.developmentExecutionBridge.clear(conversationId)
 	}
 
+	/** Returns the immutable terminal ledger recorded from actual Cline events. */
+	getDevelopmentExecutionTerminalState(conversationId: string): DevelopmentExecutionState | undefined {
+		return this.developmentExecutionBridge.getTerminalState(conversationId)
+	}
+
 	// ---- Task lifecycle ----
 
 	async initTask(
@@ -1670,6 +1679,7 @@ export class Controller {
 		taskSettings?: Partial<Settings>,
 		cloudTarget?: CloudTarget,
 		onSessionStarted?: (sessionId: string) => void,
+		onSessionStartFailed?: (sessionId: string) => void,
 	): Promise<string | undefined> {
 		if (cloudTarget) {
 			if (onSessionStarted) throw new Error("BF2B development executions cannot start on a cloud session")
@@ -1695,6 +1705,7 @@ export class Controller {
 			taskSettings,
 			onSessionStarted,
 			onSessionStarted ? (sessionId) => this.developmentExecutionBridge.clear(sessionId) : undefined,
+			onSessionStartFailed,
 		)
 	}
 
@@ -1718,6 +1729,8 @@ export class Controller {
 	}
 
 	async cancelTask(): Promise<void> {
+		const activeSession = this.sessions.getActiveSession()
+		if (activeSession) this.developmentExecutionBridge.cancel(activeSession.sessionId)
 		// Fence first: mark resumable and invalidate provisioning before any abort await,
 		// so straggler work cannot restore the cancelled turn's streaming state.
 		this.turnStateTracker.set("resumable")

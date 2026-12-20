@@ -73,6 +73,25 @@ describe("DevelopmentExecutionSessionBridge", () => {
 		expect(await bridge.authorizeToolCall("conversation-b", request, approval)).toMatchObject({ managed: true, authorized: false })
 	})
 
+	it("records a Cline-confirmed success and revokes subsequent tool calls", async () => {
+		const bridge = new DevelopmentExecutionSessionBridge()
+		bridge.register("conversation-a", runningState(), "task-1")
+		const terminal = bridge.finish("conversation-a", { success: true })
+		expect(terminal?.status).toBe("completed")
+		expect(terminal?.tasks[0].status).toBe("succeeded")
+		expect(await bridge.authorizeToolCall("conversation-a", request, approval)).toMatchObject({ managed: true, authorized: false })
+		expect(bridge.getTerminalState("conversation-a")).toEqual(terminal)
+	})
+
+	it("records explicit cancellation as cancelled and revokes tool access", async () => {
+		const bridge = new DevelopmentExecutionSessionBridge()
+		bridge.register("conversation-a", runningState(), "task-1")
+		const terminal = bridge.cancel("conversation-a")
+		expect(terminal?.status).toBe("cancelled")
+		expect(terminal?.tasks[0].status).toBe("cancelled")
+		expect(await bridge.authorizeToolCall("conversation-a", request, approval)).toMatchObject({ managed: true, authorized: false })
+	})
+
 	it("returns to unmanaged only after the host confirms conversation termination", async () => {
 		const bridge = new DevelopmentExecutionSessionBridge()
 		bridge.register("conversation-a", runningState(), "task-1")
