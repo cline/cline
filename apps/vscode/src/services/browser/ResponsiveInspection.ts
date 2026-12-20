@@ -142,7 +142,8 @@ function normalizeDesignReferences(references: VisualDesignReference[]): VisualD
 	return references.map((reference) => {
 		const label = reference?.label?.trim(), source = reference?.source?.trim()
 		if (!label || label.length > 120 || !source || source.length > 2048) throw new Error("Each design reference requires a label (max 120) and source (max 2048)")
-		const scheme = source.match(/^([a-z][a-z0-9+.-]*):/i)?.[1]?.toLowerCase()
+		const isWindowsDrivePath = /^[a-z]:[\\/]/i.test(source)
+		const scheme = isWindowsDrivePath ? undefined : source.match(/^([a-z][a-z0-9+.-]*):/i)?.[1]?.toLowerCase()
 		if (scheme && !["https", "http", "file"].includes(scheme)) throw new Error("Unsupported design reference scheme: " + scheme)
 		return { label, source }
 	})
