@@ -1633,6 +1633,7 @@ export class Controller {
 		const detail = [
 			`Plan: ${planFingerprint}`,
 			`Task: ${taskId}`,
+			`Task summary: ${taskSummary.trim()}`,
 			`Exact editable files (${normalizedPaths.length}):`,
 			...normalizedPaths.map((filePath) => `• ${filePath}`),
 		].join("\n")
