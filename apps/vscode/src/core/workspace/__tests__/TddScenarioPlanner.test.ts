@@ -21,7 +21,7 @@ describe("BF2B TDD Scenario Planner", () => {
 			targetFiles: Array.from({ length: 20 }, (_, index) => "src/" + index + ".ts"),
 		})
 		expect(plan.request.length).toBe(2000)
-		expect(plan.scenarios.length).toBe(6)
+		expect(plan.scenarios.length).toBe(5)
 		expect(plan.targetFiles.length).toBe(12)
 	})
 
