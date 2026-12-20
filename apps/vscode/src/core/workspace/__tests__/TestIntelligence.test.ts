@@ -23,6 +23,8 @@ describe("BF2B Test Intelligence", () => {
 		}))
 		await writeFile(path.join(root, "src", "service.ts"), "export const service = () => true")
 		await writeFile(path.join(root, "src", "__tests__", "service.test.ts"), "import { describe } from 'vitest'")
+		await mkdir(path.join(root, "src", "__tests__", "fixtures"), { recursive: true })
+		await writeFile(path.join(root, "src", "__tests__", "fixtures", "snapshot.test.ts"), "")
 		await writeFile(path.join(root, "src", "uncovered.ts"), "export const uncovered = () => false")
 		await writeFile(path.join(root, "vitest.config.ts"), "export default {}")
 
