@@ -95,6 +95,40 @@ describe("SqliteProjectMemoryStore", () => {
 		expect(() => store.list("workspace-a", 501)).toThrow(/limit/);
 	});
 
+	it("migrates schema version 1 without enabling retrieval consent", () => {
+		store.close();
+		const path = join(dir, "legacy.db");
+		const db = loadSqliteDb(path);
+		db.exec(`
+			CREATE TABLE project_memory (
+				record_id TEXT PRIMARY KEY,
+				workspace_id TEXT NOT NULL,
+				category TEXT NOT NULL,
+				title TEXT NOT NULL,
+				content TEXT NOT NULL,
+				provenance TEXT NOT NULL,
+				created_at TEXT NOT NULL,
+				updated_at TEXT NOT NULL
+			);
+			CREATE INDEX idx_project_memory_workspace_updated
+			ON project_memory(workspace_id, updated_at DESC);
+		`);
+		db.prepare(`
+			INSERT INTO project_memory
+			(record_id, workspace_id, category, title, content, provenance, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		`).run("legacy-record", "workspace-a", "architecture", "Legacy", "Existing note", "user", "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
+		db.exec("PRAGMA user_version = 1;");
+		db.close?.();
+
+		store = new SqliteProjectMemoryStore({ dbPath: path });
+		store.init();
+		expect(store.list("workspace-a").map((record) => record.id)).toEqual(["legacy-record"]);
+		expect(store.isRetrievalEnabled("workspace-a")).toBe(false);
+		store.setRetrievalEnabled("workspace-a", true);
+		expect(store.isRetrievalEnabled("workspace-a")).toBe(true);
+	});
+
 	it("fails closed for a database with a future schema version", () => {
 		store.close();
 		const path = join(dir, "future.db");
