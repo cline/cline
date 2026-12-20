@@ -5,7 +5,7 @@
 - **5.4.1 — Storage contract and SQLite store:** implemented; CI #82 passed.
 - **5.4.2 — Workspace identity and trust:** canonical-path identity and trust checks implemented; VS Code command boundary now calls the helper before every memory operation. CI #91 passed for the identity/trust increment.
 - **5.4.3 — User controls:** implemented and verified. Dedicated host-command tests cover opt-in, trust rejection, disabled-by-default behavior, explicit user-authored creation, edit/delete/export, cancellation, multi-root selection, empty workspace handling, and disposal. CI #110 passed all 11 steps, including VS Code compilation and unit tests. Final source/metadata review completed; no manual interactive VS Code session was available, so that remains an environment-level validation item.
-- **5.4.4 — Controlled retrieval:** initial deterministic selector implemented in `sdk/packages/core/src/services/storage/project-memory-retrieval.ts`. It filters by workspace identity, ranks lexical title/content/category matches, applies hard record/character budgets, preserves provenance/timestamps, and does not write to storage or call a model. Dedicated unit tests added. Prompt integration and explicit-consent gating are intentionally not implemented yet.
+- **5.4.4 — Controlled retrieval:** deterministic selector implemented in `sdk/packages/core/src/services/storage/project-memory-retrieval.ts` and validated by CI #120 (all 11 workflow steps passed). It filters by workspace identity, ranks lexical title/content/category matches, applies hard record/character budgets (maximum 20 records, 12,000 characters, and 500 candidate records), preserves provenance/timestamps, returns copies, and does not write to storage or call a model. Eight dedicated unit tests cover isolation, ranking, empty/irrelevant queries, budgets and immutability, deterministic recency, invalid limits, compound category tokenization, and candidate-list bounds. Prompt integration and explicit-consent gating are intentionally not implemented yet.
 
 ## Objective
 
@@ -89,7 +89,8 @@ The store validates records and bounds title/content sizes. It rejects common cr
 - [x] Start after 5.4.3 automated validation (CI #110).
 - [x] Add deterministic lexical selection with workspace-ID filtering and title-weighted ranking.
 - [x] Apply configurable record/character budgets with hard upper bounds; return copies and preserve provenance/timestamps.
-- [x] Add tests for cross-workspace exclusion, relevance ranking, empty/irrelevant queries, budgets, immutability, deterministic recency tie-break, and invalid limits.
+- [x] Add tests for cross-workspace exclusion, relevance ranking, empty/irrelevant queries, budgets, immutability, deterministic recency tie-break, invalid limits, compound category tokenization, and candidate-list bounds.
+- [x] Validate the selector increment with CI #120 (11/11 workflow steps successful).
 - [ ] Add an explicit host consent gate before any agent-context retrieval.
 - [ ] Define a safe untrusted-data envelope and prove retrieved content cannot change policy or bypass approvals.
 - [ ] Integrate retrieval at a single audited prompt/context boundary only after the preceding security tests pass.
@@ -99,7 +100,7 @@ The store validates records and bounds title/content sizes. It rejects common cr
 
 The store defaults to `resolveDbDataDir()/project-memory.db`; tests can inject an explicit database path. Its API accepts workspace identity strings and does not authenticate callers. Therefore, a raw caller-supplied identifier must never be used at a host boundary. The VS Code command adapter resolves trust and canonical identity immediately before the operations and uses the resulting `workspaceId`.
 
-The current UI writes only user-authored records with provenance `user`. It does not create agent-approved or tool-observed records. CI #110 confirms SDK/CLI build, typecheck, lint, VS Code compilation, and the VS Code unit-test job. The dedicated Vitest suite covers opt-in, trust rejection, disabled-by-default behavior, user-authored creation, edit/delete/export, cancellation, multi-root selection, empty workspace handling, and disposal. CI #110 also validates the first Phase 5.4.4 retrieval-selector implementation and its dedicated tests. Interactive UX verification still requires a local VS Code desktop session.
+The current UI writes only user-authored records with provenance `user`. It does not create agent-approved or tool-observed records. CI #110 confirms SDK/CLI build, typecheck, lint, VS Code compilation, and the VS Code unit-test job. The dedicated Vitest suite covers opt-in, trust rejection, disabled-by-default behavior, user-authored creation, edit/delete/export, cancellation, multi-root selection, empty workspace handling, and disposal. CI #120 validates the Phase 5.4.4 retrieval selector and its eight dedicated tests. Interactive UX verification still requires a local VS Code desktop session.
 
 ## Exit criteria
 
