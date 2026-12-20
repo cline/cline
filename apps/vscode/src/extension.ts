@@ -297,6 +297,62 @@ export async function activate(context: vscode.ExtensionContext) {
 	)
 
 	context.subscriptions.push(
+		vscode.commands.registerCommand(commands.Bf2bRunRepairValidation, async () => {
+			try {
+				const controller = WebviewProvider.getInstance().controller
+				const requiredCheckIds = controller.getActiveControlledRepairRequiredCheckIds()
+				if (requiredCheckIds.length === 0) {
+					void vscode.window.showInformationMessage("BF2B : aucune réparation contrôlée active avec des validations requises.")
+					return
+				}
+				const checkId = await vscode.window.showQuickPick(requiredCheckIds, {
+					placeHolder: "Sélectionnez le contrôle requis à exécuter",
+					ignoreFocusOut: true,
+				})
+				if (!checkId) return
+				const command = await vscode.window.showInputBox({
+					prompt: `Saisissez la commande exacte pour le contrôle « ${checkId} ».` ,
+					placeHolder: "Ex. : bun test",
+					ignoreFocusOut: true,
+					validateInput: (value) => !value.trim() ? "La commande ne peut pas être vide." : value.trim().length > 1000 ? "La commande dépasse 1 000 caractères." : undefined,
+				})
+				if (command === undefined) return
+				const check = await controller.runActiveControlledRepairValidation(checkId, command)
+				bf2bProjectIntelligenceOutput.appendLine(`Validation ${check.id}: ${check.status}${check.exitCode === undefined ? "" : ` (exit ${check.exitCode})`}`)
+				if (check.detail) bf2bProjectIntelligenceOutput.appendLine(check.detail)
+				bf2bProjectIntelligenceOutput.show(true)
+				if (check.status === "passed") {
+					void vscode.window.showInformationMessage(`BF2B : validation « ${check.id} » réussie.`)
+				} else {
+					void vscode.window.showWarningMessage(`BF2B : validation « ${check.id} » enregistrée avec le statut ${check.status}.`)
+				}
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				void vscode.window.showErrorMessage(`BF2B : impossible d’exécuter la validation — ${message}`)
+			}
+		}),
+	)
+
+	context.subscriptions.push(
+		vscode.commands.registerCommand(commands.Bf2bGenerateRepairReport, async () => {
+			try {
+				const result = WebviewProvider.getInstance().controller.finishActiveControlledRepairAttemptReport()
+				bf2bProjectIntelligenceOutput.clear()
+				bf2bProjectIntelligenceOutput.appendLine(result.report)
+				bf2bProjectIntelligenceOutput.show(true)
+				if (result.loop.status === "succeeded") {
+					void vscode.window.showInformationMessage("BF2B : rapport généré — toutes les validations requises sont réussies.")
+				} else {
+					void vscode.window.showWarningMessage(`BF2B : rapport généré avec le statut ${result.loop.status}. Consultez le canal de sortie.`)
+				}
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				void vscode.window.showErrorMessage(`BF2B : rapport non généré — ${message}`)
+			}
+		}),
+	)
+
+	context.subscriptions.push(
 		vscode.commands.registerCommand(commands.PlusButton, async () => {
 			const sidebarInstance = WebviewProvider.getInstance()
 			telemetryService.captureNewTaskClicked("activity_bar_plus", !!sidebarInstance.controller.task)

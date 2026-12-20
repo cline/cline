@@ -1747,8 +1747,6 @@ export class Controller {
 		if (!session || !loop) throw new Error("No active BF2B controlled repair is available")
 		const result = this.finishControlledRepairAttemptReportFromExecution(session.sessionId, loop, {
 			attempt: loop.attempts.length + 1,
-			checks: [],
-			scopeDrift: false,
 		})
 		this.controlledRepairLoops.set(session.sessionId, result.loop)
 		return result
@@ -1802,10 +1800,13 @@ export class Controller {
 		)
 		this.assertControlledRepairValidationSession(conversationId, loop)
 		if (approval.selectedOption !== "Run exact command") {
-			const check = createControlledRepairValidationCheck(normalizedId, {
+			const check: RepairValidationCheck = {
+				id: normalizedId,
+				status: "cancelled",
 				command: normalizedCommand,
 				durationMs: 0,
-			})
+				detail: "The user cancelled this validation before execution.",
+			}
 			this.storeControlledRepairValidationCheck(conversationId, attemptKey, check)
 			return check
 		}
@@ -1854,7 +1855,7 @@ export class Controller {
 	finishControlledRepairAttemptFromExecution(
 		conversationId: string,
 		loop: ControlledRepairLoop,
-		result: Omit<RepairAttemptResult, "changedPaths" | "diffReference">,
+		result: Pick<RepairAttemptResult, "attempt"> & Pick<RepairAttemptResult, "checkpointReference">,
 	): ControlledRepairLoop {
 		const terminalState = this.developmentExecutionBridge.getTerminalState(conversationId)
 		if (!terminalState) throw new Error("BF2B execution has no recorded terminal state")
@@ -1874,7 +1875,13 @@ export class Controller {
 		const diffReferences = this.controlledRepairDiffReferences.get(conversationId) ?? []
 		if (diffReferences.length === 0) throw new Error("A trusted before/after file-content diff must be observed before reporting")
 		const diffReference = `sha256:${createHash("sha256").update(diffReferences.join("\\n")).digest("hex")}`
-		const completed = finishControlledRepairAttemptFromObservedPaths(loop, { ...result, diffReference, checks: checks as RepairValidationCheck[] }, {
+		const completed = finishControlledRepairAttemptFromObservedPaths(loop, {
+			attempt: result.attempt,
+			checkpointReference: result.checkpointReference,
+			diffReference,
+			checks: checks as RepairValidationCheck[],
+			scopeDrift: false,
+		}, {
 			planFingerprint: terminalState.planFingerprint,
 			appliedPaths,
 		})

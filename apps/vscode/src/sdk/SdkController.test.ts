@@ -83,8 +83,6 @@ describe("controlled repair reporting from execution evidence", () => {
 			loop,
 			{
 				attempt: 1,
-				checks: [{ id: "tests", status: "passed", command: "bun test", exitCode: 0, durationMs: 120 }],
-				scopeDrift: false,
 			},
 		)
 
@@ -113,7 +111,7 @@ describe("controlled repair reporting from execution evidence", () => {
 		}
 		expect(() => SdkController.prototype.finishControlledRepairAttemptFromExecution.call(
 			controller as never, "conversation-1", loop,
-			{ attempt: 1, checks: [], scopeDrift: false },
+			{ attempt: 1 },
 		)).toThrow("BF2B implementation task must complete successfully before reporting")
 	})
 
@@ -194,7 +192,7 @@ describe("controlled repair reporting from execution evidence", () => {
 		}
 		expect(() => SdkController.prototype.finishControlledRepairAttemptFromExecution.call(
 			controller as never, "conversation-1", loop,
-			{ attempt: 1, checks: [{ id: "tests", status: "passed", command: "bun test", exitCode: 0 }], scopeDrift: false },
+			{ attempt: 1 },
 		)).toThrow("Every required validation must be executed and recorded in the VS Code terminal before reporting")
 	})
 
@@ -219,7 +217,7 @@ describe("controlled repair reporting from execution evidence", () => {
 			controller as never,
 			"conversation-1",
 			loop,
-			{ attempt: 1, checks: [{ id: "tests", status: "passed" }], scopeDrift: false },
+			{ attempt: 1 },
 		)).toThrow("BF2B execution has no recorded terminal state")
 		expect(controller.developmentExecutionBridge.getAppliedPaths).not.toHaveBeenCalled()
 	})

@@ -250,6 +250,16 @@
 				"category": "BF2B DEV AI"
 			},
 			{
+				"command": "cline.bf2b.runRepairValidation",
+				"title": "BF2B: Run Controlled Repair Validation",
+				"category": "BF2B DEV AI"
+			},
+			{
+				"command": "cline.bf2b.generateRepairReport",
+				"title": "BF2B: Generate Controlled Repair Report",
+				"category": "BF2B DEV AI"
+			},
+			{
 				"command": "cline.bf2b.manageProjectMemory",
 				"title": "BF2B: Manage Project Memory",
 				"category": "BF2B DEV AI"
