@@ -87,6 +87,17 @@ describe("DebuggingEvidence", () => {
 		}], ["src/a.ts"])).toThrow("known evidence")
 	})
 
+	it("normalizes Windows separators and rejects unsafe proposed paths", () => {
+		const evidence = normalizeDebugEvidence([{ source: "test", message: "failed" }])
+		const makeProposal = (proposedPaths: string[]) => createDebuggingProposal("plan-1", evidence, [{
+			description: "Investigate the failing test.", evidenceIds: [evidence.records[0].id],
+		}], proposedPaths)
+		expect(makeProposal(["src\\\\nested\\\\file.ts"]).proposedPaths).toEqual(["src/nested/file.ts"])
+		expect(() => makeProposal(["../outside.ts"])).toThrow("inside the workspace")
+		expect(() => makeProposal(["/etc/passwd"])).toThrow("inside the workspace")
+		expect(() => makeProposal(["src/../outside.ts"])).toThrow("inside the workspace")
+	})
+
 	it("requires explicit, current-plan approval before a proposal can be applied", () => {
 		const evidence = normalizeDebugEvidence([{ source: "test", message: "failed" }])
 		const proposal = createDebuggingProposal("plan-1", evidence, [{

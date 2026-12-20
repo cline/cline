@@ -173,8 +173,8 @@ export function createDebuggingProposal(
 	if (!Array.isArray(proposedPaths) || proposedPaths.length === 0 || proposedPaths.length > 100) throw new Error("A debugging proposal requires between 1 and 100 proposed file paths")
 	const normalizedPaths = proposedPaths.map((value) => {
 		if (typeof value !== "string" || !value.trim() || value.length > 512) throw new Error("Invalid proposed debugging path")
-		const normalized = value.trim().replace(/\\\\/g, "/")
-		if (normalized.startsWith("/") || /^[A-Za-z]:/.test(normalized) || /[\\u0000-\\u001f\\u007f]/.test(normalized) || normalized.split("/").some((part) => part === ".." || part === "")) throw new Error("Proposed debugging paths must stay inside the workspace")
+		const normalized = value.trim().replace(/\\/g, "/")
+		if (normalized.startsWith("/") || /^[A-Za-z]:/.test(normalized) || /[\u0000-\u001f\u007f]/.test(normalized) || normalized.split("/").some((part) => part === ".." || part === "")) throw new Error("Proposed debugging paths must stay inside the workspace")
 		return normalized.split("/").filter((part) => part !== ".").join("/")
 	})
 	if (normalizedPaths.some((value) => !value) || new Set(normalizedPaths).size !== normalizedPaths.length) throw new Error("Proposed debugging paths must be non-empty and unique")
