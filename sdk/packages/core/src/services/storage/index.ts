@@ -8,6 +8,10 @@ export { ProviderSettingsManager } from "./provider-settings-manager";
 export type { SessionStore } from "./session-store";
 export { SqliteSessionStore } from "./sqlite-session-store";
 export {
+	resolveTrustedWorkspaceMemoryIdentity,
+	type TrustedWorkspaceMemoryIdentity,
+} from "./workspace-memory-identity";
+export {
 	SqliteProjectMemoryStore,
 	type SqliteProjectMemoryStoreOptions,
 } from "./sqlite-project-memory-store";
