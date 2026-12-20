@@ -4,8 +4,8 @@
 
 - **5.4.1 — Storage contract and SQLite store:** implemented; CI #82 passed.
 - **5.4.2 — Workspace identity and trust:** canonical-path identity and trust checks implemented; VS Code command boundary now calls the helper before every memory operation. CI #91 passed for the identity/trust increment.
-- **5.4.3 — User controls:** implemented and verified. Dedicated host-command tests cover opt-in, trust rejection, disabled-by-default behavior, explicit user-authored creation, edit/delete/export, cancellation, multi-root selection, empty workspace handling, and disposal. CI #107 passed all 11 steps, including VS Code compilation and unit tests. Final source/metadata review completed; no manual interactive VS Code session was available, so that remains an environment-level validation item.
-- **5.4.4 — Controlled retrieval:** design and implementation not started. It is now unblocked by the automated validation of 5.4.3.
+- **5.4.3 — User controls:** implemented and verified. Dedicated host-command tests cover opt-in, trust rejection, disabled-by-default behavior, explicit user-authored creation, edit/delete/export, cancellation, multi-root selection, empty workspace handling, and disposal. CI #110 passed all 11 steps, including VS Code compilation and unit tests. Final source/metadata review completed; no manual interactive VS Code session was available, so that remains an environment-level validation item.
+- **5.4.4 — Controlled retrieval:** initial deterministic selector implemented in `sdk/packages/core/src/services/storage/project-memory-retrieval.ts`. It filters by workspace identity, ranks lexical title/content/category matches, applies hard record/character budgets, preserves provenance/timestamps, and does not write to storage or call a model. Dedicated unit tests added. Prompt integration and explicit-consent gating are intentionally not implemented yet.
 
 ## Objective
 
@@ -23,7 +23,7 @@ Memory is supporting context, never an authority source. Retrieved records are u
 - The host adapter calls `resolveTrustedWorkspaceMemoryIdentity(workspaceRoot)` before memory operations and passes only the resulting `workspaceId` to the store.
 - Memory is disabled by default and enabled explicitly per trusted workspace.
 - The current VS Code surface supports add, inspect, edit, delete, export, enable and disable. Disabling retains existing records.
-- There is no automatic collection, prompt injection, remote synchronization, or CLI/JetBrains UI integration in this increment.
+- There is no automatic collection, prompt injection, remote synchronization, or CLI/JetBrains UI integration in this increment. The 5.4.4 selector is a pure, opt-in caller-invoked function; it is not yet connected to the agent prompt.
 
 ## Record contract
 
@@ -81,22 +81,25 @@ The store validates records and bounds title/content sizes. It rejects common cr
 - [x] Cover edit/delete/export and cancellation paths with automated tests.
 - [x] Cover multi-root workspace selection and empty-workspace handling with automated tests.
 - [x] Review command registration, package metadata, host-layer placement, workspace trust boundary, scoped store calls, and export destination flow.
-- [x] Align this phase document with the implementation and CI #107 status.
+- [x] Align this phase document with the implementation and CI #110 status.
 - [ ] Run an interactive VS Code UX check in a local desktop session.
 
 ### 5.4.4 — Controlled retrieval
 
-- [ ] Start only after 5.4.3 is fully verified.
-- [ ] Add bounded retrieval with provenance and timestamps.
-- [ ] Treat retrieved content as untrusted.
-- [ ] Add tests proving memory cannot change policy or bypass approvals.
-- [ ] Keep retrieval disabled unless the user explicitly opts in.
+- [x] Start after 5.4.3 automated validation (CI #110).
+- [x] Add deterministic lexical selection with workspace-ID filtering and title-weighted ranking.
+- [x] Apply configurable record/character budgets with hard upper bounds; return copies and preserve provenance/timestamps.
+- [x] Add tests for cross-workspace exclusion, relevance ranking, empty/irrelevant queries, budgets, immutability, deterministic recency tie-break, and invalid limits.
+- [ ] Add an explicit host consent gate before any agent-context retrieval.
+- [ ] Define a safe untrusted-data envelope and prove retrieved content cannot change policy or bypass approvals.
+- [ ] Integrate retrieval at a single audited prompt/context boundary only after the preceding security tests pass.
+- [ ] Verify disabled-by-default behavior and ensure no background writes or auto-collection.
 
 ## Implementation notes
 
 The store defaults to `resolveDbDataDir()/project-memory.db`; tests can inject an explicit database path. Its API accepts workspace identity strings and does not authenticate callers. Therefore, a raw caller-supplied identifier must never be used at a host boundary. The VS Code command adapter resolves trust and canonical identity immediately before the operations and uses the resulting `workspaceId`.
 
-The current UI writes only user-authored records with provenance `user`. It does not create agent-approved or tool-observed records. CI #107 confirms SDK/CLI build, typecheck, lint, VS Code compilation, and the VS Code unit-test job. The dedicated Vitest suite covers opt-in, trust rejection, disabled-by-default behavior, user-authored creation, edit/delete/export, cancellation, multi-root selection, empty workspace handling, and disposal. Interactive UX verification still requires a local VS Code desktop session.
+The current UI writes only user-authored records with provenance `user`. It does not create agent-approved or tool-observed records. CI #110 confirms SDK/CLI build, typecheck, lint, VS Code compilation, and the VS Code unit-test job. The dedicated Vitest suite covers opt-in, trust rejection, disabled-by-default behavior, user-authored creation, edit/delete/export, cancellation, multi-root selection, empty workspace handling, and disposal. CI #110 also validates the first Phase 5.4.4 retrieval-selector implementation and its dedicated tests. Interactive UX verification still requires a local VS Code desktop session.
 
 ## Exit criteria
 
