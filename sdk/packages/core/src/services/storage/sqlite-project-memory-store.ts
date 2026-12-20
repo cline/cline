@@ -11,7 +11,7 @@ import type {
 	ProjectMemoryUpdateInput,
 } from "../../types/project-memory";
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 const MAX_WORKSPACE_ID_LENGTH = 512;
 const MAX_TITLE_LENGTH = 160;
 const MAX_CONTENT_LENGTH = 4000;
@@ -160,12 +160,42 @@ export class SqliteProjectMemoryStore implements ProjectMemoryStore {
 				CREATE INDEX IF NOT EXISTS idx_project_memory_workspace_updated
 				ON project_memory(workspace_id, updated_at DESC);
 			`);
+			if (version < 2) {
+				db.exec(`
+					CREATE TABLE IF NOT EXISTS project_memory_preferences (
+						workspace_id TEXT PRIMARY KEY,
+						retrieval_enabled INTEGER NOT NULL DEFAULT 0 CHECK (retrieval_enabled IN (0, 1)),
+						updated_at TEXT NOT NULL
+					);
+				`);
+			}
 			db.exec("PRAGMA user_version = " + SCHEMA_VERSION + ";");
 			db.exec("COMMIT;");
 		} catch (error) {
 			db.exec("ROLLBACK;");
 			throw error;
 		}
+	}
+
+	/** Retrieval consent is separate from memory-management opt-in and defaults to false. */
+	isRetrievalEnabled(workspaceIdInput: string): boolean {
+		const workspaceId = requireWorkspaceId(workspaceIdInput);
+		const row = this.getRawDb().prepare(
+			"SELECT retrieval_enabled FROM project_memory_preferences WHERE workspace_id = ?",
+		).get(workspaceId) as { retrieval_enabled?: unknown } | undefined;
+		return row?.retrieval_enabled === 1;
+	}
+
+	setRetrievalEnabled(workspaceIdInput: string, enabled: boolean): void {
+		const workspaceId = requireWorkspaceId(workspaceIdInput);
+		if (typeof enabled !== "boolean") throw new Error("enabled must be a boolean");
+		this.getRawDb().prepare(`
+			INSERT INTO project_memory_preferences (workspace_id, retrieval_enabled, updated_at)
+			VALUES (?, ?, ?)
+			ON CONFLICT(workspace_id) DO UPDATE SET
+				retrieval_enabled = excluded.retrieval_enabled,
+				updated_at = excluded.updated_at
+		`).run(workspaceId, enabled ? 1 : 0, nowIso());
 	}
 
 	create(workspaceIdInput: string, input: ProjectMemoryCreateInput): ProjectMemoryRecord {
@@ -255,9 +285,18 @@ export class SqliteProjectMemoryStore implements ProjectMemoryStore {
 
 	clearWorkspace(workspaceIdInput: string): number {
 		const workspaceId = requireWorkspaceId(workspaceIdInput);
-		const result = this.getRawDb().prepare(
-			"DELETE FROM project_memory WHERE workspace_id = ?",
-		).run(workspaceId);
-		return result.changes ?? 0;
+		const db = this.getRawDb();
+		db.exec("BEGIN IMMEDIATE;");
+		try {
+			const result = db.prepare(
+				"DELETE FROM project_memory WHERE workspace_id = ?",
+			).run(workspaceId);
+			db.prepare("DELETE FROM project_memory_preferences WHERE workspace_id = ?").run(workspaceId);
+			db.exec("COMMIT;");
+			return result.changes ?? 0;
+		} catch (error) {
+			db.exec("ROLLBACK;");
+			throw error;
+		}
 	}
 }

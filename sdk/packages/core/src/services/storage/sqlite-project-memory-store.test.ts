@@ -27,6 +27,31 @@ describe("SqliteProjectMemoryStore", () => {
 		provenance: "user" as const,
 	};
 
+	it("keeps agent retrieval disabled by default and scopes consent per workspace", () => {
+		expect(store.isRetrievalEnabled("workspace-a")).toBe(false);
+		expect(store.isRetrievalEnabled("workspace-b")).toBe(false);
+		store.setRetrievalEnabled("workspace-a", true);
+		expect(store.isRetrievalEnabled("workspace-a")).toBe(true);
+		expect(store.isRetrievalEnabled("workspace-b")).toBe(false);
+		store.setRetrievalEnabled("workspace-a", false);
+		expect(store.isRetrievalEnabled("workspace-a")).toBe(false);
+	});
+
+	it("persists retrieval consent and removes it when clearing that workspace", () => {
+		store.setRetrievalEnabled("workspace-a", true);
+		store.close();
+		store = new SqliteProjectMemoryStore({ dbPath: join(dir, "project-memory.db") });
+		expect(store.isRetrievalEnabled("workspace-a")).toBe(true);
+		store.setRetrievalEnabled("workspace-b", true);
+		store.clearWorkspace("workspace-a");
+		expect(store.isRetrievalEnabled("workspace-a")).toBe(false);
+		expect(store.isRetrievalEnabled("workspace-b")).toBe(true);
+	});
+
+	it("rejects non-boolean retrieval consent", () => {
+		expect(() => store.setRetrievalEnabled("workspace-a", "yes" as never)).toThrow(/boolean/);
+	});
+
 	it("creates, reads, lists, updates and deletes records", () => {
 		const created = store.create("workspace-a", input);
 		expect(store.get("workspace-a", created.id)).toEqual(created);
