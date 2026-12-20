@@ -233,6 +233,11 @@
 				"command": "cline.bf2b.analyzeCurrentProject",
 				"title": "BF2B: Analyze Current Project",
 				"category": "BF2B DEV AI"
+			},
+			{
+				"command": "cline.bf2b.planDevelopment",
+				"title": "BF2B: Plan Development",
+				"category": "BF2B DEV AI"
 			}
 		],
 		"keybindings": [
