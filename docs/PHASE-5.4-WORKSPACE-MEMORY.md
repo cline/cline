@@ -2,7 +2,7 @@
 
 ## Status
 
-Phase 5.4.1 storage is implemented and its CI passed. Phase 5.4.2 now provides a canonical, trust-checked workspace identity helper and symlink/path tests. The helper is not yet wired into a VS Code or CLI memory-access flow; user-facing memory remains unavailable until host integration and consent controls are implemented.
+Phase 5.4.1 storage is implemented and its CI passed. Phase 5.4.2 identity and trust checks are now wired into the VS Code memory command boundary. Phase 5.4.3 has an initial VS Code control surface: memory is disabled by default, requires explicit opt-in per trusted workspace, and supports user-authored add, inspect, edit, export, and delete operations. CLI integration and automated host-command tests remain outstanding.
 
 ## Objective
 
