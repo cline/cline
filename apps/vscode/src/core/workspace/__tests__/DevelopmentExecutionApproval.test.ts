@@ -17,7 +17,7 @@ const request: ExistingToolApprovalRequest & { conversationId: string; workspace
 	conversationId: "conversation-1",
 	workspaceRoot: process.cwd(),
 	toolCallId: "call-1",
-	toolName: "read_file",
+	toolName: "editor",
 	input: { path: "src/index.ts" },
 }
 
