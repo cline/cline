@@ -51,6 +51,7 @@ import { finishControlledRepairAttemptFromObservedPaths, type ControlledRepairLo
 import { formatControlledRepairReport } from "@/core/workspace/ControlledRepairReport"
 import { createControlledRepairValidationCheck } from "@/core/workspace/ControlledRepairValidation"
 import type { RepairValidationCheck } from "@/core/workspace/ControlledRepairLoop"
+import type { TerminalCompletionDetails } from "@/integrations/terminal/types"
 import { routeDevelopmentExecutionToolApproval } from "@/core/workspace/DevelopmentExecutionApproval"
 import { HostProvider } from "@/hosts/host-provider"
 import { appendProjectMemoryPromptContext } from "@/hosts/vscode/project-memory-prompt-context"
@@ -1763,7 +1764,7 @@ export class Controller {
 
 		const startedAt = Date.now()
 		let process: ReturnType<VscodeTerminalManager["runCommand"]> | undefined
-		let completion: ReturnType<NonNullable<typeof process>["getCompletionDetails"]> | undefined
+		let completion: TerminalCompletionDetails | undefined
 		try {
 			const workspaceRoot = await this.getWorkspaceRoot()
 			const manager = this._terminalManager ?? (this._terminalManager = new VscodeTerminalManager())
