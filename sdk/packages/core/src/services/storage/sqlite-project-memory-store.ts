@@ -143,7 +143,7 @@ export class SqliteProjectMemoryStore implements ProjectMemoryStore {
 
 		db.exec("BEGIN IMMEDIATE;");
 		try {
-			db.exec(\`
+			db.exec(`
 				CREATE TABLE IF NOT EXISTS project_memory (
 					record_id TEXT PRIMARY KEY,
 					workspace_id TEXT NOT NULL,
@@ -154,11 +154,11 @@ export class SqliteProjectMemoryStore implements ProjectMemoryStore {
 					created_at TEXT NOT NULL,
 					updated_at TEXT NOT NULL
 				);
-			\`);
-			db.exec(\`
+			`);
+			db.exec(`
 				CREATE INDEX IF NOT EXISTS idx_project_memory_workspace_updated
 				ON project_memory(workspace_id, updated_at DESC);
-			\`);
+			`);
 			db.exec("PRAGMA user_version = " + SCHEMA_VERSION + ";");
 			db.exec("COMMIT;");
 		} catch (error) {
@@ -178,21 +178,21 @@ export class SqliteProjectMemoryStore implements ProjectMemoryStore {
 			id: randomUUID(), workspaceId, category, title, content, provenance,
 			createdAt: now, updatedAt: now,
 		};
-		this.getRawDb().prepare(\`
+		this.getRawDb().prepare(`
 			INSERT INTO project_memory
 			(record_id, workspace_id, category, title, content, provenance, created_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-		\`).run(record.id, workspaceId, category, title, content, provenance, now, now);
+		`).run(record.id, workspaceId, category, title, content, provenance, now, now);
 		return record;
 	}
 
 	get(workspaceIdInput: string, recordId: string): ProjectMemoryRecord | undefined {
 		const workspaceId = requireWorkspaceId(workspaceIdInput);
 		if (typeof recordId !== "string" || !recordId.trim()) throw new Error("A valid recordId is required");
-		const row = this.getRawDb().prepare(\`
+		const row = this.getRawDb().prepare(`
 			SELECT record_id, workspace_id, category, title, content, provenance, created_at, updated_at
 			FROM project_memory WHERE workspace_id = ? AND record_id = ?
-		\`).get(workspaceId, recordId.trim());
+		`).get(workspaceId, recordId.trim());
 		return row ? toRecord(row as ProjectMemoryRow) : undefined;
 	}
 
@@ -201,10 +201,10 @@ export class SqliteProjectMemoryStore implements ProjectMemoryStore {
 		if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIST_LIMIT) {
 			throw new Error("limit must be an integer between 1 and " + MAX_LIST_LIMIT);
 		}
-		return this.getRawDb().prepare(\`
+		return this.getRawDb().prepare(`
 			SELECT record_id, workspace_id, category, title, content, provenance, created_at, updated_at
 			FROM project_memory WHERE workspace_id = ? ORDER BY updated_at DESC LIMIT ?
-		\`).all(workspaceId, limit).map((row) => toRecord(row as ProjectMemoryRow));
+		`).all(workspaceId, limit).map((row) => toRecord(row as ProjectMemoryRow));
 	}
 
 	update(
@@ -223,10 +223,10 @@ export class SqliteProjectMemoryStore implements ProjectMemoryStore {
 			provenance: input.provenance === undefined ? current.provenance : validateProvenance(input.provenance),
 		};
 		const updatedAt = nowIso();
-		this.getRawDb().prepare(\`
+		this.getRawDb().prepare(`
 			UPDATE project_memory SET category = ?, title = ?, content = ?, provenance = ?, updated_at = ?
 			WHERE workspace_id = ? AND record_id = ?
-		\`).run(next.category, next.title, next.content, next.provenance, updatedAt, workspaceId, recordId.trim());
+		`).run(next.category, next.title, next.content, next.provenance, updatedAt, workspaceId, recordId.trim());
 		return { ...current, ...next, updatedAt };
 	}
 
@@ -245,7 +245,10 @@ export class SqliteProjectMemoryStore implements ProjectMemoryStore {
 			schemaVersion: 1,
 			workspaceId,
 			exportedAt: nowIso(),
-			records: this.list(workspaceId, MAX_LIST_LIMIT),
+			records: this.getRawDb().prepare(`
+			SELECT record_id, workspace_id, category, title, content, provenance, created_at, updated_at
+			FROM project_memory WHERE workspace_id = ? ORDER BY updated_at DESC
+		`).all(workspaceId).map((row) => toRecord(row as ProjectMemoryRow)),
 		};
 	}
 
