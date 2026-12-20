@@ -233,4 +233,15 @@ describe("ProjectMemoryCommands", () => {
 		expect(mocks.list).not.toHaveBeenCalled()
 	})
 
+	it("disables memory for the selected workspace without deleting stored records", async () => {
+		globalState.get.mockReturnValue(true)
+		mocks.showQuickPick.mockResolvedValueOnce("Désactiver")
+
+		await mocks.commandHandler?.()
+
+		expect(globalState.update).toHaveBeenCalledWith("bf2b.projectMemory.enabled:workspace-sha256-v1:test", false)
+		expect(mocks.deleteMemory).not.toHaveBeenCalled()
+		expect(mocks.close).not.toHaveBeenCalled()
+	})
+
 })
