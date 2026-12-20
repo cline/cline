@@ -78,3 +78,18 @@ export type {
 } from "./DebuggingEvidence"
 
 export { DevelopmentExecutionSessionBridge } from "./DevelopmentExecutionSessionBridge"
+
+export {
+	createControlledRepairLoop,
+	startControlledRepairAttempt,
+	finishControlledRepairAttempt,
+	cancelControlledRepairLoop,
+} from "./ControlledRepairLoop"
+export type {
+	RepairCheckStatus,
+	RepairLoopStatus,
+	RepairValidationCheck,
+	RepairAttemptResult,
+	ControlledRepairLoop,
+	ControlledRepairOptions,
+} from "./ControlledRepairLoop"

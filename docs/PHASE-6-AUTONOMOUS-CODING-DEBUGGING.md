@@ -52,7 +52,7 @@ Deliver incremental, traceable implementation and debugging workflows by orchest
 
 ### 6.4 — Controlled repair loop
 
-- Support one bounded repair attempt at a time, with a fresh diff and validation result after each attempt.
+- Support one bounded repair attempt at a time, with a fresh diff and validation result after each attempt.\n- Require a current approved debugging proposal and bind the repair ledger to the same plan fingerprint.\n- Enforce approved-path scope, a maximum of three attempts, explicit review after failed validation, and cancellation/stop boundaries.\n- Treat skipped, not-run, failed, or cancelled checks as non-success; never infer a successful repair from model text.
 - Never auto-accept a patch or silently expand scope.
 - Stop on cancellation, repeated failure, scope drift, or configured retry limit.
 - Require user review before continuing after a failed or risky repair.
