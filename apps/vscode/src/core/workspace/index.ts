@@ -48,3 +48,13 @@ export type {
 	ExecutionTaskState,
 	DevelopmentExecutionState,
 } from "./DevelopmentExecution"
+
+export {
+	authorizeDevelopmentTaskToolCall,
+} from "./DevelopmentExecutionAdapter"
+export type {
+	ExistingToolApprovalRequest,
+	ExistingToolApprovalDecision,
+	ExistingToolApprovalPort,
+	DevelopmentTaskToolAuthorization,
+} from "./DevelopmentExecutionAdapter"
