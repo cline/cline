@@ -24,7 +24,7 @@ type ActiveExecution = {
 
 type RegisteredExecution = ActiveExecution | { status: "revoked"; reason: string }
 
-function normalizeApprovedRelativePath(value: string): string {
+export function normalizeApprovedRelativePath(value: string): string {
 	const raw = value.trim().replace(/\\/g, "/")
 	if (!raw || raw.startsWith("/") || /^[A-Za-z]:/.test(raw) || /[\u0000-\u001f\u007f]/.test(raw)) {
 		throw new Error("Approved paths must be non-empty workspace-relative paths")
@@ -131,8 +131,8 @@ export class DevelopmentExecutionSessionBridge {
 		const task = state.tasks.find((item) => item.id === taskId)
 		if (!task || task.status !== "running") throw new Error("The bound BF2B task must be running")
 		if (typeof workspaceRoot !== "string" || !path.isAbsolute(workspaceRoot)) throw new Error("A valid absolute workspace root is required")
-		if (!Array.isArray(approvedPaths) || approvedPaths.length === 0 || approvedPaths.length > 500) {
-			throw new Error("An explicit file scope containing 1 to 500 approved paths is required")
+		if (!Array.isArray(approvedPaths) || approvedPaths.length === 0 || approvedPaths.length > 100) {
+			throw new Error("An explicit file scope containing 1 to 100 approved paths is required")
 		}
 		const normalizedPaths = approvedPaths.map(normalizeApprovedRelativePath)
 		const existing = this.sessions.get(id)

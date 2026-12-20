@@ -45,7 +45,7 @@ import { clearSdkRemoteConfig, refreshSdkRemoteConfig } from "@/core/storage/rem
 import { StateManager } from "@/core/storage/StateManager"
 import { WorkspaceRootManager } from "@/core/workspace/WorkspaceRootManager"
 import { startDevelopmentExecutionTask, type DevelopmentExecutionState } from "@/core/workspace/DevelopmentExecution"
-import { DevelopmentExecutionSessionBridge } from "@/core/workspace/DevelopmentExecutionSessionBridge"
+import { DevelopmentExecutionSessionBridge, normalizeApprovedRelativePath } from "@/core/workspace/DevelopmentExecutionSessionBridge"
 import { routeDevelopmentExecutionToolApproval } from "@/core/workspace/DevelopmentExecutionApproval"
 import { HostProvider } from "@/hosts/host-provider"
 import { appendProjectMemoryPromptContext } from "@/hosts/vscode/project-memory-prompt-context"
@@ -1613,16 +1613,52 @@ export class Controller {
 		await this.postStateToWebview()
 	}
 
-	/** Bind approved BF2B work to a conversation and its explicit workspace-relative edit scope. */
-	registerDevelopmentExecutionSession(
+	/** Ask the user to approve the exact file scope before binding BF2B work to Cline. */
+	private async confirmDevelopmentExecutionScope(
+		planFingerprint: string,
+		taskId: string,
+		approvedPaths: string[],
+	): Promise<string[] | undefined> {
+		if (!Array.isArray(approvedPaths) || approvedPaths.length === 0 || approvedPaths.length > 100) {
+			throw new Error("An explicit file scope containing 1 to 100 approved paths is required")
+		}
+		const normalizedPaths = approvedPaths.map(normalizeApprovedRelativePath)
+		if (new Set(normalizedPaths).size !== normalizedPaths.length) {
+			throw new Error("The approved file scope contains duplicate paths")
+		}
+		const detail = [
+			`Plan: ${planFingerprint}`,
+			`Task: ${taskId}`,
+				`Exact editable files (${normalizedPaths.length}):`,
+				...normalizedPaths.map((filePath) => `• ${filePath}`),
+		].join("\\n")
+		const response = await HostProvider.window.showMessage(
+			ShowMessageRequest.create({
+				type: ShowMessageType.WARNING,
+				message: `Authorize this BF2B task to edit exactly ${normalizedPaths.length} file(s)?`,
+				options: {
+					modal: true,
+					items: ["Approve exact file scope", "Reject"],
+					detail,
+				},
+			}),
+		)
+		return response.selectedOption === "Approve exact file scope" ? normalizedPaths : undefined
+	}
+
+	/** Bind BF2B work only after a distinct modal confirmation of the exact file scope. */
+	async registerDevelopmentExecutionSession(
 		conversationId: string,
 		state: DevelopmentExecutionState,
 		taskId: string,
 		workspaceRoot: string,
 		approvedPaths: string[],
-	): void {
+	): Promise<boolean> {
 		if (this.isDisposed) throw new Error("SdkController is disposed")
-		this.developmentExecutionBridge.register(conversationId, state, taskId, workspaceRoot, approvedPaths)
+		const confirmedPaths = await this.confirmDevelopmentExecutionScope(state.planFingerprint, taskId, approvedPaths)
+		if (!confirmedPaths) return false
+		this.developmentExecutionBridge.register(conversationId, state, taskId, workspaceRoot, confirmedPaths)
+		return true
 	}
 
 	/** Refresh a bound execution after a task state transition; invalid states revoke the binding. */
@@ -1665,6 +1701,8 @@ export class Controller {
 		taskSettings?: Partial<Settings>,
 	): Promise<string | undefined> {
 		if (this.isDisposed) throw new Error("SdkController is disposed")
+		const confirmedPaths = await this.confirmDevelopmentExecutionScope(approvedPlanFingerprint, taskId, approvedPaths)
+		if (!confirmedPaths) return undefined
 		const workspaceRoot = await this.getWorkspaceRoot()
 		const runningState = startDevelopmentExecutionTask(state, taskId, approvedPlanFingerprint)
 		return this.initTaskInternal(
@@ -1674,7 +1712,7 @@ export class Controller {
 			undefined,
 			taskSettings,
 			undefined,
-			(conversationId) => this.developmentExecutionBridge.register(conversationId, runningState, taskId, workspaceRoot, approvedPaths),
+			(conversationId) => this.developmentExecutionBridge.register(conversationId, runningState, taskId, workspaceRoot, confirmedPaths),
 			(conversationId) => this.developmentExecutionBridge.clear(conversationId),
 		)
 	}
