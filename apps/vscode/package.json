@@ -243,6 +243,11 @@
 				"command": "cline.bf2b.planTddScenarios",
 				"title": "BF2B: Plan TDD Scenarios",
 				"category": "BF2B DEV AI"
+			},
+			{
+				"command": "cline.bf2b.analyzeTestCoverage",
+				"title": "BF2B: Analyze Test Coverage",
+				"category": "BF2B DEV AI"
 			}
 		],
 		"keybindings": [
