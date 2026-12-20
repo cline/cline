@@ -83,7 +83,7 @@ describe("BF2B Coverage Intelligence", () => {
 		const symlinkReport = await analyzeProjectCoverage(root)
 		expect(symlinkReport.format).toBe("none")
 
-		await writeFile(path.join(root, "lcov.info"), "SF:src/a.ts\nDA:1,1\nLF:1\nLH:1\nend_of_record")
+		await writeFile(path.join(root, "lcov.info"), "SF:src/a.ts\nDA:1,1\nLF:1\nLH:1\nend_of_record" + " ".repeat(1100))
 		const sizeLimitedReport = await analyzeProjectCoverage(root, { maxReportBytes: 1024 })
 		expect(sizeLimitedReport.format).toBe("none")
 	})
