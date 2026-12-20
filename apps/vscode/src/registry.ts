@@ -21,6 +21,7 @@ const ClineCommands = {
 	Bf2bPlanDevelopment: prefix + ".bf2b.planDevelopment",
 	Bf2bPlanTddScenarios: prefix + ".bf2b.planTddScenarios",
 	Bf2bAnalyzeTestCoverage: prefix + ".bf2b.analyzeTestCoverage",
+	Bf2bManageProjectMemory: prefix + ".bf2b.manageProjectMemory",
 	TerminalOutput: prefix + ".addTerminalOutputToChat",
 	AddToChat: prefix + ".addToChat",
 	FixWithCline: prefix + ".fixWithCline",
