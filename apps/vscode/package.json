@@ -238,6 +238,11 @@
 				"command": "cline.bf2b.planDevelopment",
 				"title": "BF2B: Plan Development",
 				"category": "BF2B DEV AI"
+			},
+			{
+				"command": "cline.bf2b.planTddScenarios",
+				"title": "BF2B: Plan TDD Scenarios",
+				"category": "BF2B DEV AI"
 			}
 		],
 		"keybindings": [
