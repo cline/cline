@@ -1618,8 +1618,12 @@ export class Controller {
 		planFingerprint: string,
 		taskId: string,
 		taskSummary: string,
+		workspaceRoot: string,
 		approvedPaths: string[],
 	): Promise<string[] | undefined> {
+		if (typeof workspaceRoot !== "string" || !path.isAbsolute(workspaceRoot)) {
+			throw new Error("A valid absolute workspace root is required for scope approval")
+		}
 		if (typeof taskSummary !== "string" || !taskSummary.trim() || taskSummary.length > 2000) {
 			throw new Error("A non-empty task summary of at most 2,000 characters is required for scope approval")
 		}
@@ -1634,6 +1638,7 @@ export class Controller {
 			`Plan: ${planFingerprint}`,
 			`Task: ${taskId}`,
 			`Task summary: ${taskSummary.trim()}`,
+			`Workspace: ${path.resolve(workspaceRoot)}`,
 			`Exact editable files (${normalizedPaths.length}):`,
 			...normalizedPaths.map((filePath) => `• ${filePath}`),
 		].join("\n")
@@ -1661,7 +1666,7 @@ export class Controller {
 		approvedPaths: string[],
 	): Promise<boolean> {
 		if (this.isDisposed) throw new Error("SdkController is disposed")
-		const confirmedPaths = await this.confirmDevelopmentExecutionScope(state.planFingerprint, taskId, taskSummary, approvedPaths)
+		const confirmedPaths = await this.confirmDevelopmentExecutionScope(state.planFingerprint, taskId, taskSummary, workspaceRoot, approvedPaths)
 		if (!confirmedPaths) return false
 		this.developmentExecutionBridge.register(conversationId, state, taskId, workspaceRoot, confirmedPaths)
 		return true
@@ -1707,10 +1712,10 @@ export class Controller {
 		taskSettings?: Partial<Settings>,
 	): Promise<string | undefined> {
 		if (this.isDisposed) throw new Error("SdkController is disposed")
-		const confirmedPaths = await this.confirmDevelopmentExecutionScope(approvedPlanFingerprint, taskId, prompt, approvedPaths)
-		if (!confirmedPaths) return undefined
 		const workspaceRoot = await this.getWorkspaceRoot()
 		const runningState = startDevelopmentExecutionTask(state, taskId, approvedPlanFingerprint)
+		const confirmedPaths = await this.confirmDevelopmentExecutionScope(approvedPlanFingerprint, taskId, prompt, workspaceRoot, approvedPaths)
+		if (!confirmedPaths) return undefined
 		return this.initTaskInternal(
 			prompt,
 			images,
