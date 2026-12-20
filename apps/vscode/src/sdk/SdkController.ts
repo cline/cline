@@ -1901,7 +1901,7 @@ export class Controller {
 	finishControlledRepairAttemptReportFromExecution(
 		conversationId: string,
 		loop: ControlledRepairLoop,
-		result: Omit<RepairAttemptResult, "changedPaths" | "diffReference">,
+		result: Pick<RepairAttemptResult, "attempt"> & Pick<RepairAttemptResult, "checkpointReference">,
 	): { loop: ControlledRepairLoop; report: string } {
 		const completedLoop = this.finishControlledRepairAttemptFromExecution(conversationId, loop, result)
 		return { loop: completedLoop, report: formatControlledRepairReport(completedLoop) }
