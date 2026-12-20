@@ -59,7 +59,7 @@ function sourceAliases(file: string): string[] {
 function testAliases(file: string): string[] {
 	const extension = path.extname(file)
 	let withoutExtension = file.slice(0, -extension.length)
-	withoutExtension = withoutExtension.replace(/\.(?:test|spec)$/i, "")
+	withoutExtension = withoutExtension.replace(/(?:\.(?:test|spec)|_test)$/i, "").replace(/(^|\/)test_([^/]+)$/i, "$1$2")
 	const segments = withoutExtension.split("/")
 	const aliases = [withoutExtension.toLowerCase(), path.basename(withoutExtension).toLowerCase()]
 	const testDirectoryIndex = segments.findIndex((segment) => /^(?:__tests__|tests?|spec)$/i.test(segment))
