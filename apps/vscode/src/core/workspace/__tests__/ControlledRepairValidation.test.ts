@@ -34,11 +34,11 @@ describe("createControlledRepairValidationCheck", () => {
 		})).toMatchObject({ status: "not_run", exitCode: undefined })
 	})
 
-	it("records process signals as cancellation", () => {
+	it("records process signals as failures, not user cancellation", () => {
 		expect(createControlledRepairValidationCheck("tests", {
 			...evidence,
 			completion: { signal: "SIGINT" },
-		})).toMatchObject({ status: "cancelled" })
+		})).toMatchObject({ status: "failed" })
 	})
 
 	it("rejects malformed metadata", () => {

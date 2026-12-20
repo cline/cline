@@ -35,7 +35,7 @@ export function createControlledRepairValidationCheck(
 		return { ...base, status: "not_run", detail: "Command completion was not observable; its result is unknown." }
 	}
 	if (completion?.signal) {
-		return { ...base, status: "cancelled", detail: "Command process was terminated by a signal." }
+		return { ...base, status: "failed", detail: "Command process was terminated by a signal; successful completion was not established." }
 	}
 	if (!Number.isSafeInteger(completion?.exitCode)) {
 		return { ...base, status: "not_run", detail: "No authoritative process exit code was recorded." }
