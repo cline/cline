@@ -15,6 +15,7 @@ import { StateManager } from "@/core/storage/StateManager"
 import { telemetryService } from "@/services/telemetry"
 import { Logger } from "@/shared/services/Logger"
 import { discoverChromeInstances, isPortOpen, testBrowserConnection } from "./BrowserDiscovery"
+import { inspectResponsivePage, type ResponsiveInspectionReport, type ResponsiveViewport } from "./ResponsiveInspection"
 import { ensureChromiumExists } from "./utils"
 
 // Define browser connection info interface
@@ -476,6 +477,18 @@ export class BrowserSession {
 			currentUrl: this.page.url(),
 			currentMousePosition: this.currentMousePosition,
 		}
+	}
+
+
+	/**
+	 * Inspect responsive overflow on the active browser page.
+	 * The caller owns browser lifecycle and must close the session when finished.
+	 */
+	async inspectResponsivePage(viewports: ResponsiveViewport[]): Promise<ResponsiveInspectionReport> {
+		if (!this.page) {
+			throw new Error("Browser is not launched. Launch a browser and navigate to a page before responsive inspection.")
+		}
+		return inspectResponsivePage(this.page, viewports)
 	}
 
 	async navigateToUrl(url: string): Promise<BrowserActionResult> {

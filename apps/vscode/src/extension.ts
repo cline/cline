@@ -13,6 +13,8 @@ import { sendMcpButtonClickedEvent } from "./core/controller/ui/subscribeToMcpBu
 import { sendSettingsButtonClickedEvent } from "./core/controller/ui/subscribeToSettingsButtonClicked"
 import { sendWorktreesButtonClickedEvent } from "./core/controller/ui/subscribeToWorktreesButtonClicked"
 import { WebviewProvider } from "./core/webview"
+import { BrowserSession } from "./services/browser/BrowserSession"
+import { formatResponsiveInspectionReport } from "./services/browser/ResponsiveInspection"
 import { createClineAPI } from "./exports"
 import "./utils/path" // necessary to have access to String.prototype.toPosix
 import path from "node:path"
@@ -329,6 +331,58 @@ export async function activate(context: vscode.ExtensionContext) {
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error)
 				void vscode.window.showErrorMessage(`BF2B : impossible d’exécuter la validation — ${message}`)
+			}
+		}),
+	)
+
+
+	context.subscriptions.push(
+		vscode.commands.registerCommand(commands.Bf2bInspectResponsive, async () => {
+			const urlInput = await vscode.window.showInputBox({
+				prompt: "URL HTTP(S) à inspecter dans un navigateur dédié.",
+				placeHolder: "http://localhost:3000",
+				ignoreFocusOut: true,
+				validateInput: (value) => {
+					try {
+						const url = new URL(value.trim())
+						return url.protocol === "http:" || url.protocol === "https:" ? undefined : "Seules les URL HTTP et HTTPS sont acceptées."
+					} catch {
+						return "Saisissez une URL HTTP ou HTTPS valide."
+					}
+				},
+			})
+			if (urlInput === undefined) return
+			const url = new URL(urlInput.trim())
+			const session = new BrowserSession(WebviewProvider.getInstance().controller.stateManager)
+			try {
+				await vscode.window.withProgress(
+					{ location: vscode.ProgressLocation.Notification, title: "BF2B : inspection responsive du navigateur…", cancellable: false },
+					async () => {
+						await session.launchBrowser()
+						await session.navigateToUrl(url.toString())
+						const report = await session.inspectResponsivePage([
+							{ name: "mobile", width: 375, height: 812 },
+							{ name: "mobile-large", width: 430, height: 932 },
+							{ name: "tablet", width: 768, height: 1024 },
+							{ name: "desktop", width: 1366, height: 768 },
+						{ name: "desktop-wide", width: 1920, height: 1080 },
+						])
+						bf2bProjectIntelligenceOutput.clear()
+						bf2bProjectIntelligenceOutput.appendLine(`URL inspectée : ${url.toString()}`)
+						bf2bProjectIntelligenceOutput.appendLine(formatResponsiveInspectionReport(report))
+						bf2bProjectIntelligenceOutput.show(true)
+						if (report.overflowingViewportCount > 0) {
+							void vscode.window.showWarningMessage(`BF2B : débordement horizontal détecté sur ${report.overflowingViewportCount} résolution(s).`)
+						} else {
+							void vscode.window.showInformationMessage("BF2B : aucun débordement horizontal détecté sur les résolutions testées.")
+						}
+					},
+				)
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				void vscode.window.showErrorMessage(`BF2B : inspection responsive impossible — ${message}`)
+			} finally {
+				await session.closeBrowser().catch((error) => Logger.warn("BF2B responsive browser cleanup failed:", error))
 			}
 		}),
 	)

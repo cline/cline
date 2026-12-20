@@ -23,6 +23,7 @@ const ClineCommands = {
 	Bf2bAnalyzeTestCoverage: prefix + ".bf2b.analyzeTestCoverage",
 	Bf2bRunRepairValidation: prefix + ".bf2b.runRepairValidation",
 	Bf2bGenerateRepairReport: prefix + ".bf2b.generateRepairReport",
+	Bf2bInspectResponsive: prefix + ".bf2b.inspectResponsive",
 	Bf2bManageProjectMemory: prefix + ".bf2b.manageProjectMemory",
 	TerminalOutput: prefix + ".addTerminalOutputToChat",
 	AddToChat: prefix + ".addToChat",

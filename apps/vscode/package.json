@@ -263,6 +263,11 @@
 				"command": "cline.bf2b.manageProjectMemory",
 				"title": "BF2B: Manage Project Memory",
 				"category": "BF2B DEV AI"
+			},
+			{
+				"command": "cline.bf2b.inspectResponsive",
+				"title": "BF2B: Inspect Responsive Layout",
+				"category": "BF2B DEV AI"
 			}
 		],
 		"keybindings": [
