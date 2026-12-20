@@ -38,7 +38,7 @@ import {
 	migrateWelcomeViewCompleted,
 	migrateWorkspaceToGlobalStorage,
 } from "./core/storage/state-migrations"
-import { analyzeProject, analyzeProjectArchitecture, diagnoseProjectCode, formatCodeDiagnosticReport, formatIntelligentDiagnosticReport, formatProjectAnalysisReport, formatProjectArchitectureReport, prioritizeCodeDiagnostic, workspaceResolver } from "./core/workspace"
+import { analyzeProject, analyzeProjectArchitecture, createDevelopmentPlan, diagnoseProjectCode, formatCodeDiagnosticReport, formatDevelopmentPlan, formatIntelligentDiagnosticReport, formatProjectAnalysisReport, formatProjectArchitectureReport, prioritizeCodeDiagnostic, workspaceResolver } from "./core/workspace"
 import { findMatchingNotebookCell, getContextForCommand, showWebview } from "./hosts/vscode/commandUtils"
 import { abortCommitGeneration, generateCommitMsg } from "./hosts/vscode/commit-message-generator"
 import { registerClineOutputChannel } from "./hosts/vscode/hostbridge/env/debugLog"
@@ -168,6 +168,53 @@ export async function activate(context: vscode.ExtensionContext) {
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error)
 				void vscode.window.showErrorMessage(`BF2B : échec de l’analyse du projet — ${message}`)
+			}
+		}),
+	)
+
+	context.subscriptions.push(
+		vscode.commands.registerCommand(commands.Bf2bPlanDevelopment, async () => {
+			const workspaceFolder = vscode.workspace.workspaceFolders?.[0]
+			if (!workspaceFolder) {
+				void vscode.window.showWarningMessage("BF2B Project Intelligence : ouvrez un dossier avant de préparer un plan.")
+				return
+			}
+
+			const request = await vscode.window.showInputBox({
+				prompt: "Décrivez la fonctionnalité ou l'amélioration à planifier.",
+				placeHolder: "Ex. : Ajouter une authentification sécurisée avec gestion des rôles",
+				ignoreFocusOut: true,
+				validateInput: (value) => value.trim().length === 0 ? "La demande ne peut pas être vide." : undefined,
+			})
+			if (request === undefined) {
+				return
+			}
+
+			try {
+				const plan = await vscode.window.withProgress(
+					{ location: vscode.ProgressLocation.Notification, title: "BF2B : préparation du plan de développement en lecture seule…", cancellable: false },
+					async () => {
+						const [projectReport, architectureReport, diagnosticReport] = await Promise.all([
+							analyzeProject(workspaceFolder.uri.fsPath),
+							analyzeProjectArchitecture(workspaceFolder.uri.fsPath),
+							diagnoseProjectCode(workspaceFolder.uri.fsPath),
+						])
+						return createDevelopmentPlan({
+							request,
+							project: projectReport,
+							architecture: architectureReport,
+							diagnostics: prioritizeCodeDiagnostic(diagnosticReport),
+						})
+					},
+				)
+
+				bf2bProjectIntelligenceOutput.clear()
+				bf2bProjectIntelligenceOutput.appendLine(formatDevelopmentPlan(plan))
+				bf2bProjectIntelligenceOutput.show(true)
+				void vscode.window.showInformationMessage("BF2B : plan de développement préparé. Aucune modification du projet n'a été effectuée.")
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				void vscode.window.showErrorMessage(`BF2B : impossible de préparer le plan — ${message}`)
 			}
 		}),
 	)
