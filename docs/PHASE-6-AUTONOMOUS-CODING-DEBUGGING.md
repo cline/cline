@@ -5,6 +5,7 @@
 - Phase 5.4 automated validation: complete; CI #142 and the documentation-head CI #143 passed.
 - Manual interactive VS Code desktop UX check: deferred at the project owner's request; not claimed as passed.
 - Phase 6 starts with a controlled orchestration contract. This phase does not authorize unrestricted autonomy.\n- Phase 6.1 and 6.2 validated by CI; Phase 6.3 core evidence normalization/proposal guards validated by CI run `50651590767`.
+- Phase 6.4 validated on branch head `7b73f3d75cd989753fabf1fa737db86a55abbcd3` by CI run `50661114025`; build, typecheck, lint, VS Code compilation, and unit tests passed.
 
 ## Objective
 
@@ -73,15 +74,16 @@ The live tool-approval route checks edit paths before calling Cline's existing a
 
 The controller now requests a separate modal confirmation through the VS Code host before starting a BF2B execution. The modal receives a current pending debugging proposal and displays its evidence identifiers, hypotheses, plan fingerprint, task identifier, task summary, workspace, and exact proposed file list. Only the exact `Approve exact file scope` response transitions that proposal to approved; the Cline bridge receives only those approved proposal paths. Closing the modal or choosing Reject stops the start. The same confirmation is required by the direct session-registration entry point.
 
-**Still pending:** validate the end-to-end proposal creation and VS Code modal path with automated tests and CI. File scope is now carried by the proposal and approved through the explicit modal. Command execution and opaque skill execution are intentionally disabled within file-scoped BF2B repair sessions; a separately reviewed command-authorization design is required before enabling them. Phase 6.4 remains in progress.
+**Validation:** the end-to-end proposal approval and file-scope changes passed automated tests and CI run `50661114025` on the exact branch head. Command execution and opaque skill execution remain intentionally disabled within file-scoped BF2B repair sessions; a separately reviewed command-authorization design is required before enabling them.
 - Require user review before continuing after a failed or risky repair.
 
 ### 6.5 — Reporting and regression validation
 
-- Report changed paths, diff/checkpoint references, commands actually run, exit codes, durations, and test outcomes.
-- Distinguish not-run, skipped, cancelled, failed, and passed checks.
-- Validate the final commit with CI before reporting completion.
-- Update user documentation and operational guidance.
+- [x] Add a deterministic report formatter for changed paths, diff/checkpoint references, recorded commands, exit codes, durations, and validation outcomes.
+- [x] Preserve distinct `not_run`, `skipped`, `cancelled`, `failed`, and `passed` states in reports.
+- [ ] Validate report generation and malformed metadata through unit tests and CI.
+- [ ] Validate the final commit with CI before reporting completion.
+- [ ] Complete regression review and update operational guidance.
 
 ## Initial test matrix
 
@@ -101,6 +103,7 @@ The controller now requests a separate modal confirmation through the VS Code ho
 - 6.1 state model and tests pass before any execution adapter is implemented.
 - 6.2 integration tests demonstrate that BF2B cannot bypass Cline permissions or dispatch unapproved tasks.
 - 6.3 and 6.4 demonstrate evidence-based status, bounded retries, cancellation, and explicit repair approval.
+- 6.5 reports only recorded execution metadata and preserves distinct validation outcomes; final CI must pass on the exact branch head.
 - Final CI is green on the exact branch head.
 - Manual VS Code UX remains a deferred external check until the owner asks to perform it; it must not be silently marked complete.
 
