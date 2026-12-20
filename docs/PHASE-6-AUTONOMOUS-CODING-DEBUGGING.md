@@ -82,7 +82,7 @@ The controller now requests a separate modal confirmation through the VS Code ho
 VS Code's existing `VscodeTerminalProcess` exposes shell-integration completion metadata (exit code, termination signal, terminal closure, and unobserved-command state). The new `createControlledRepairValidationCheck` adapter converts only this metadata into a repair check:
 
 - An observed integer exit code of zero is the only outcome recorded as `passed`.
-- A non-zero exit code is `failed`; a process signal is `cancelled`.
+- A non-zero exit code or process termination signal is `failed`; `cancelled` is reserved for an explicit user cancellation event.
 - Missing exit codes, terminal closure, or unobserved command completion are `not_run`; none can produce success.
 - Raw terminal output is intentionally excluded from the repair ledger to avoid persisting secrets.
 - Command identity and duration are validated before metadata enters the ledger.
