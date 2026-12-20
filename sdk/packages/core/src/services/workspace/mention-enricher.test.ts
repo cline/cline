@@ -62,13 +62,19 @@ describe("enrichPromptWithMentions", () => {
 		}
 	});
 
-	it("matches mentions wrapped in parens, brackets and quotes", async () => {
+	it.each([
+		"(@README.md)",
+		'"@README.md"',
+		"'@README.md'",
+		"[@README.md]",
+		"{@README.md}",
+		"`@README.md`",
+	])("matches %s after an opening wrapper", async (wrapped) => {
 		const cwd = await createTempWorkspace();
 		try {
 			await writeFile(path.join(cwd, "README.md"), "# Demo\n", "utf8");
-
 			const result = await enrichPromptWithMentions(
-				`Compare (@README.md), "@README.md", '[@README.md]', {@README.md} and \`@README.md\`.`,
+				`Compare ${wrapped}, then ${wrapped}.`,
 				cwd,
 			);
 

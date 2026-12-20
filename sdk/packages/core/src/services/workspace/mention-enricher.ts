@@ -28,9 +28,6 @@ function stripTrailingPunctuation(input: string): string {
 }
 
 function extractMentionTokens(input: string): string[] {
-	// A mention can follow an opening wrapper, not only whitespace: for
-	// example "(@src/index.ts)" or a quoted path. The matching closers are
-	// stripped from the token below.
 	const matches = input.matchAll(/(^|[\s([{"'`])@([^\s]+)/g);
 	const mentions: string[] = [];
 	for (const match of matches) {
