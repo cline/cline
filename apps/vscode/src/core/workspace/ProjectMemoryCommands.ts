@@ -21,7 +21,6 @@ function enabledKey(workspaceId: string): string {
 
 export function registerProjectMemoryCommands(context: vscode.ExtensionContext): void {
 	const store = new SqliteProjectMemoryStore()
-	store.init()
 	context.subscriptions.push({ dispose: () => store.close() })
 
 	context.subscriptions.push(
