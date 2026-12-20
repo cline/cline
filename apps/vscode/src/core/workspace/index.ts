@@ -59,4 +59,22 @@ export type {
 	DevelopmentTaskToolAuthorization,
 } from "./DevelopmentExecutionAdapter"
 
+export {
+	normalizeDebugEvidence,
+	createDebuggingProposal,
+	approveDebuggingProposal,
+	rejectDebuggingProposal,
+	assertDebuggingProposalApproved,
+} from "./DebuggingEvidence"
+export type {
+	DebugEvidenceSource,
+	DebugEvidenceSeverity,
+	DebugEvidenceInput,
+	DebugEvidenceRecord,
+	DebugEvidenceReport,
+	DebugEvidenceOptions,
+	DebuggingHypothesis,
+	DebuggingProposal,
+} from "./DebuggingEvidence"
+
 export { DevelopmentExecutionSessionBridge } from "./DevelopmentExecutionSessionBridge"
