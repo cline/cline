@@ -37,7 +37,7 @@ export function createControlledRepairValidationCheck(
 	if (completion?.signal) {
 		return { ...base, status: "failed", detail: "Command process was terminated by a signal; successful completion was not established." }
 	}
-	if (!Number.isSafeInteger(completion?.exitCode)) {
+	if (!completion || !Number.isSafeInteger(completion.exitCode)) {
 		return { ...base, status: "not_run", detail: "No authoritative process exit code was recorded." }
 	}
 
