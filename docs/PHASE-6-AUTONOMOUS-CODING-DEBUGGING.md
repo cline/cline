@@ -85,6 +85,8 @@ The controller now requests a separate modal confirmation through the VS Code ho
 - [ ] Validate the final commit with CI before reporting completion.
 - [ ] Complete regression review and update operational guidance.
 
+**Integration boundary:** `ControlledRepairReport` currently formats a `ControlledRepairLoop` ledger but is not wired into `SdkController` or the Cline session lifecycle. `DevelopmentExecutionSessionBridge` records task terminal outcomes only; those outcomes are not build, lint, typecheck, or test evidence. Phase 6.5 must remain open until a trusted producer records actual validation results and the report is exposed through an explicit, tested workflow.
+
 ## Initial test matrix
 
 | Area | Required cases |
