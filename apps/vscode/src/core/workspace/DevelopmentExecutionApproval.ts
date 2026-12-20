@@ -3,7 +3,7 @@ import type { ExistingToolApprovalDecision, ExistingToolApprovalRequest } from "
 
 export interface DevelopmentExecutionToolApprovalRequest extends ExistingToolApprovalRequest {
 	conversationId: string
-	workspaceRoot: string
+	workspaceRoot?: string
 }
 
 export type NativeToolApproval = () => Promise<ExistingToolApprovalDecision>

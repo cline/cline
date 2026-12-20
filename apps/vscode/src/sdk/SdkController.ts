@@ -432,11 +432,16 @@ export class Controller {
 		this.sessions = new SdkSessionLifecycle({
 			mcpHub: this.mcpHub,
 			telemetry: this.sdkTelemetry.telemetry,
-			requestToolApproval: async (request) => routeDevelopmentExecutionToolApproval(
-				this.developmentExecutionBridge,
-				{ ...request, workspaceRoot: await this.getWorkspaceRoot() },
-				() => this.interactions.handleRequestToolApproval(request),
-			),
+			requestToolApproval: async (request) => {
+				const workspaceRoot = this.developmentExecutionBridge.hasBinding(request.conversationId ?? "")
+					? await this.getWorkspaceRoot()
+					: undefined
+				return routeDevelopmentExecutionToolApproval(
+					this.developmentExecutionBridge,
+					{ ...request, workspaceRoot },
+					() => this.interactions.handleRequestToolApproval(request),
+				)
+			},
 			askQuestion: (question, options, context) => this.interactions.handleAskQuestion(question, options, context),
 			editorExecutor: (input, cwd, context) => this.diffEdits.executeEditorTool(input, cwd, context),
 			applyPatchExecutor: (input, cwd, context) => this.diffEdits.executeApplyPatchTool(input, cwd, context),

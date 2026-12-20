@@ -193,6 +193,11 @@ export class DevelopmentExecutionSessionBridge {
 		return this.terminalStates.get(conversationId.trim())
 	}
 
+	/** True for active or revoked BF2B bindings; revoked bindings must continue to fail closed. */
+	hasBinding(conversationId: string): boolean {
+		return this.sessions.has(conversationId.trim())
+	}
+
 	private revoke(conversationId: string, reason: string): void {
 		this.sessions.set(conversationId, { status: "revoked", reason })
 	}
