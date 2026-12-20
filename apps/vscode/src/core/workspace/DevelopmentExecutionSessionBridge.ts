@@ -24,6 +24,14 @@ type ActiveExecution = {
 
 type RegisteredExecution = ActiveExecution | { status: "revoked"; reason: string }
 
+const READ_ONLY_BF2B_TOOLS = new Set([
+	"read_files",
+	"search_codebase",
+	"fetch_web_content",
+	"ask_question",
+	"submit_and_exit",
+])
+
 export function normalizeApprovedRelativePath(value: string): string {
 	const raw = value.trim().replace(/\\/g, "/")
 	if (!raw || raw.startsWith("/") || /^[A-Za-z]:/.test(raw) || /[\u0000-\u001f\u007f]/.test(raw)) {
@@ -236,6 +244,13 @@ export class DevelopmentExecutionSessionBridge {
 				managed: true,
 				authorized: false,
 				reason: "BF2B workspace authorization denied: the active workspace root changed or is unavailable",
+			}
+		}
+		if (!READ_ONLY_BF2B_TOOLS.has(request.toolName) && request.toolName !== "editor" && request.toolName !== "apply_patch") {
+			return {
+				managed: true,
+				authorized: false,
+				reason: `BF2B execution denied unsupported or side-effecting tool "${request.toolName}"; shell commands and opaque skills are disabled inside file-scoped repair sessions`,
 			}
 		}
 		try {

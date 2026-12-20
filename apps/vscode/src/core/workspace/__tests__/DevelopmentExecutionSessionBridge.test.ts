@@ -82,6 +82,21 @@ describe("DevelopmentExecutionSessionBridge", () => {
 		expect(calls).toBe(0)
 	})
 
+	it("denies shell commands and opaque tools before native Cline approval", async () => {
+		const bridge = new DevelopmentExecutionSessionBridge()
+		bind(bridge)
+		for (const toolName of ["run_commands", "skills", "unknown_tool"]) {
+			let calls = 0
+			const result = await authorize(bridge, "conversation-a", {
+				toolCallId: "blocked-" + toolName,
+				toolName,
+				input: { command: "echo unsafe" },
+			}, { requestToolApproval: async () => { calls++; return { approved: true } } })
+			expect(result).toMatchObject({ managed: true, authorized: false, reason: expect.stringContaining("side-effecting tool") })
+			expect(calls).toBe(0)
+		}
+	})
+
 	it("denies an editor path outside the approved scope before native Cline approval", async () => {
 		const bridge = new DevelopmentExecutionSessionBridge()
 		bind(bridge)

@@ -69,11 +69,11 @@ Deliver incremental, traceable implementation and debugging workflows by orchest
 
 The Cline session bridge now requires `workspaceRoot` and an explicit `approvedPaths` list when a BF2B execution is registered. The list is immutable for that binding and survives state updates. The controller's approved-task entry point passes the current workspace root and the caller-supplied approved file list.
 
-The live tool-approval route checks edit paths before calling Cline's existing approval callback. `apply_patch` is parsed with the SDK's `computePatchChanges`; all affected entries and move destinations are checked. Paths are checked lexically and against resolved filesystem ancestors to reject symlink escapes.
+The live tool-approval route checks edit paths before calling Cline's existing approval callback. File-scoped BF2B sessions allow only the explicitly supported read-only tools plus `editor` and `apply_patch`; arbitrary `run_commands`, opaque `skills`, and unknown tools are denied before native approval, preventing shell commands from bypassing the approved file list. `apply_patch` is parsed with the SDK's `computePatchChanges`; all affected entries and move destinations are checked. Paths are checked lexically and against resolved filesystem ancestors to reject symlink escapes.
 
 The controller now requests a separate modal confirmation through the VS Code host before starting a BF2B execution. The modal displays the plan fingerprint, task identifier, task summary, and complete normalized file list; only the exact `Approve exact file scope` response allows registration. Closing the modal or choosing Reject stops the start. The same confirmation is required by the direct session-registration entry point.
 
-**Still pending:** ensure every approved file list is derived from the current approved debugging proposal and plan revision, rather than supplied by an unrelated caller. The file-scope gate also does not constrain arbitrary shell/command side effects; a separate command-authorization policy is required before the autonomous repair workflow can be considered fully bounded. Phase 6.4 remains in progress.
+**Still pending:** ensure every approved file list is derived from the current approved debugging proposal and plan revision, rather than supplied by an unrelated caller. Command execution and opaque skill execution are intentionally disabled within file-scoped BF2B repair sessions; a separately reviewed command-authorization design is required before enabling them. Phase 6.4 remains in progress.
 - Require user review before continuing after a failed or risky repair.
 
 ### 6.5 — Reporting and regression validation
