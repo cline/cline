@@ -19,6 +19,7 @@ const ClineCommands = {
 	WorktreesButton: prefix + ".worktreesButtonClicked",
 	Bf2bAnalyzeProject: prefix + ".bf2b.analyzeCurrentProject",
 	Bf2bPlanDevelopment: prefix + ".bf2b.planDevelopment",
+	Bf2bPlanTddScenarios: prefix + ".bf2b.planTddScenarios",
 	TerminalOutput: prefix + ".addTerminalOutputToChat",
 	AddToChat: prefix + ".addToChat",
 	FixWithCline: prefix + ".fixWithCline",
