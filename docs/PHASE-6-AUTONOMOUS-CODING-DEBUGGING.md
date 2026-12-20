@@ -77,6 +77,18 @@ The controller now requests a separate modal confirmation through the VS Code ho
 **Validation:** the end-to-end proposal approval and file-scope changes passed automated tests and CI run `50661114025` on the exact branch head. Command execution and opaque skill execution remain intentionally disabled within file-scoped BF2B repair sessions; a separately reviewed command-authorization design is required before enabling them.
 - Require user review before continuing after a failed or risky repair.
 
+### 6.5 trusted validation evidence boundary
+
+VS Code's existing `VscodeTerminalProcess` exposes shell-integration completion metadata (exit code, termination signal, terminal closure, and unobserved-command state). The new `createControlledRepairValidationCheck` adapter converts only this metadata into a repair check:
+
+- An observed integer exit code of zero is the only outcome recorded as `passed`.
+- A non-zero exit code is `failed`; a process signal is `cancelled`.
+- Missing exit codes, terminal closure, or unobserved command completion are `not_run`; none can produce success.
+- Raw terminal output is intentionally excluded from the repair ledger to avoid persisting secrets.
+- Command identity and duration are validated before metadata enters the ledger.
+
+This adapter is a tested evidence-normalization boundary, **not yet a command runner or a user-facing report workflow**. It must only receive completion details from the host terminal process; caller-supplied exit codes or Cline completion events are not trusted evidence. The next integration increment must require an explicit user action and visible command confirmation, use the existing VS Code terminal manager, and connect the resulting check to the active repair attempt. No command execution is added or enabled by this adapter alone.
+
 ### 6.5 — Reporting and regression validation
 
 - [x] Add a deterministic report formatter for changed paths, diff/checkpoint references, recorded commands, exit codes, durations, and validation outcomes.
