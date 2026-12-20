@@ -4,8 +4,10 @@ import path from "node:path"
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte", ".py", ".go", ".java", ".php", ".rb", ".rs"])
 const IGNORED_DIRECTORIES = new Set([".git", ".hg", ".svn", "node_modules", "dist", "build", "coverage", ".next", ".nuxt", ".turbo", "vendor", ".venv", "venv", "__pycache__", ".pytest_cache"])
 const TEST_CONFIG_NAMES = new Set(["vitest.config.ts", "vitest.config.js", "vitest.config.mts", "jest.config.js", "jest.config.ts", "jest.config.cjs", "jest.config.mjs", "playwright.config.ts", "playwright.config.js", "cypress.config.ts", "cypress.config.js", "pytest.ini", "tox.ini", "bunfig.toml"])
-const TEST_FILE_PATTERN = /(?:\.test|\.spec)\.[^.]+$/i
+const TEST_FILE_PATTERN = /(?:\.test|\.spec|_test)\.[^.]+$/i
+const PYTHON_TEST_FILE_PATTERN = /^test_.+\.py$/i
 const TEST_DIRECTORY_PATTERN = /(?:^|\/)(?:__tests__|tests?|spec)(?:\/|$)/i
+const FIXTURE_DIRECTORY_PATTERN = /(?:^|\/)(?:fixtures?|__snapshots__)(?:\/|$)/i
 
 export interface TestIntelligenceOptions {
 	maxFiles?: number
@@ -27,7 +29,7 @@ export interface TestIntelligenceReport {
 	limitations: string[]
 }
 
-function detectFrameworks(dependencies: Set<string>, scripts: string[], configFiles: string[]): string[] {
+function detectFrameworks(dependencies: Set<string>, scripts: string[], configFiles: string[], testFiles: string[]): string[] {
 	const scriptText = scripts.join(" ").toLowerCase()
 	const configs = configFiles.join(" ").toLowerCase()
 	const frameworks: string[] = []
@@ -38,10 +40,11 @@ function detectFrameworks(dependencies: Set<string>, scripts: string[], configFi
 	if (dependencies.has("@playwright/test") || dependencies.has("playwright") || configs.includes("playwright.config") || scriptText.includes("playwright")) add("Playwright")
 	if (dependencies.has("cypress") || configs.includes("cypress.config") || scriptText.includes("cypress")) add("Cypress")
 	if (dependencies.has("mocha") || scriptText.includes("mocha")) add("Mocha")
-	if (scriptText.includes("bun test") || scriptText.includes("bun:test") || dependencies.has("bun-types")) add("Bun Test")
+	if (/bun\\s+(?:test|.*run-bun-unit-tests)/i.test(scriptText) || scriptText.includes("bun:test") || dependencies.has("bun-types")) add("Bun Test")
 	if (dependencies.has("pytest") || configFiles.some((file) => /(?:pytest\.ini|tox\.ini|pyproject\.toml)$/.test(file)) || scriptText.includes("pytest")) add("pytest")
-	if (scriptText.includes("go test")) add("Go test")
+	if (scriptText.includes("go test") || testFiles.some((file) => /_test\\.go$/i.test(file))) add("Go test")
 	if (scriptText.includes("cargo test")) add("Rust test")
+	if (testFiles.some((file) => /(?:^|\\/)test_[^/]+\\.py$/i.test(file))) add("pytest")
 	if (dependencies.has("jasmine")) add("Jasmine")
 	return frameworks.sort()
 }
@@ -118,7 +121,7 @@ export async function analyzeProjectTests(rootPath: string, options: TestIntelli
 				testConfigurations.add(relative)
 			}
 			if (!SOURCE_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) continue
-			if (TEST_FILE_PATTERN.test(entry.name) || TEST_DIRECTORY_PATTERN.test(relative)) testFiles.push(relative)
+			if (TEST_FILE_PATTERN.test(entry.name) || PYTHON_TEST_FILE_PATTERN.test(entry.name) || (TEST_DIRECTORY_PATTERN.test(relative) && !FIXTURE_DIRECTORY_PATTERN.test(relative))) testFiles.push(relative)
 			else if (!/^\.env(?:\.|$)/i.test(entry.name) && !/\.d\.ts$/i.test(entry.name)) sourceFiles.push(relative)
 		}
 	}
@@ -126,7 +129,7 @@ export async function analyzeProjectTests(rootPath: string, options: TestIntelli
 	await visit(root, 0)
 	const knownTestAliases = new Set(testFiles.flatMap(testAliases))
 	const unmatched = sourceFiles.filter((file) => !sourceAliases(file).some((alias) => knownTestAliases.has(alias))).sort()
-	const frameworks = detectFrameworks(dependencies, testScripts, [...testConfigurations])
+	const frameworks = detectFrameworks(dependencies, testScripts, [...testConfigurations], testFiles)
 
 	const limitations = [
 		"Les correspondances entre fichiers source et tests reposent sur les noms et conventions de dossiers ; elles peuvent produire des faux positifs ou faux négatifs.",
