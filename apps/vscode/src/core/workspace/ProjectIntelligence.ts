@@ -100,10 +100,9 @@ function detectFrameworks(dependencies: Set<string>): string[] {
 		["react", "React"],
 		["vue", "Vue"],
 		["@angular/core", "Angular"],
-		"svelte" as unknown as [string, string],
+		["svelte", "Svelte"],
 		["express", "Express"],
 		["fastify", "Fastify"],
-		"nestjs" as unknown as [string, string],
 		["@nestjs/core", "NestJS"],
 		["vite", "Vite"],
 		["astro", "Astro"],
@@ -132,6 +131,7 @@ export async function analyzeProject(
 	let filesScanned = 0
 	let directoriesScanned = 0
 	let truncated = false
+	let hasReadme = false
 
 	const visit = async (directory: string, depth: number): Promise<void> => {
 		if (depth > maxDepth || filesScanned >= maxFiles) {
@@ -169,6 +169,7 @@ export async function analyzeProject(
 			const extension = path.extname(entry.name).toLowerCase()
 			const language = EXTENSION_LANGUAGES[extension]
 			if (language) languageCounts.set(language, (languageCounts.get(language) ?? 0) + 1)
+			if (entry.name.toLowerCase() === "readme.md" && depth === 0) hasReadme = true
 			if (CONFIGURATION_FILES.includes(entry.name) || CONFIGURATION_FILES.includes(relativePath)) {
 				configurationFiles.add(relativePath)
 			}
@@ -213,7 +214,7 @@ export async function analyzeProject(
 	}
 
 	const recommendations: string[] = []
-	if (!configurationFiles.has("README.md") && filesScanned > 0) recommendations.push("Ajouter un README.md décrivant le projet et son démarrage.")
+	if (!hasReadme && filesScanned > 0) recommendations.push("Ajouter un README.md décrivant le projet et son démarrage.")
 	if (!packageManagers.size && (dependencies.size > 0 || manifestExists)) recommendations.push("Ajouter ou vérifier un fichier de verrouillage des dépendances.")
 	if (truncated) recommendations.push("Analyse limitée par les paramètres de sécurité ; relancer avec des limites adaptées si nécessaire.")
 	if (manifestExists && !manifestScripts.length) recommendations.push("Définir des scripts standardisés de développement, test et compilation dans package.json.")
