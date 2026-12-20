@@ -352,14 +352,23 @@ export function parseApplyPatchInput(
 
 export function shortenPath(filePath: string, maxLen = 50): string {
 	if (filePath.length <= maxLen) return filePath;
+	const ellipsis = "...";
+	const prefix = ellipsis + "/";
+	if (maxLen <= prefix.length) return ellipsis.slice(0, Math.max(0, maxLen));
+
 	const parts = filePath.split(/[\\/]/);
-	const fileName = parts.pop() ?? "";
-	if (fileName.length >= maxLen - 4) return `.../${fileName}`;
-	let result = fileName;
+	const limit = maxLen - prefix.length;
+	let result = parts.pop() ?? "";
+	if (result.length > limit) {
+		const tail = result
+			.slice(ellipsis.length - maxLen)
+			.replace(/^[\uDC00-\uDFFF]/u, "");
+		return ellipsis + tail;
+	}
 	for (let i = parts.length - 1; i >= 0; i--) {
 		const candidate = `${parts[i]}/${result}`;
-		if (candidate.length + 4 > maxLen) break;
+		if (candidate.length > limit) break;
 		result = candidate;
 	}
-	return `.../${result}`;
+	return prefix + result;
 }

@@ -114,9 +114,28 @@ describe("shortenPath", () => {
 
 	it("shortens long Windows paths instead of keeping them in full", () => {
 		const long =
-			"C:\\Users\\mathi\\project\\src\\components\\some-really-long-file-name.ts";
+			"C:\\Users\\guest\\project\\src\\components\\some-really-long-file-name.ts";
 		expect(shortenPath(long)).toBe(
 			".../src/components/some-really-long-file-name.ts",
 		);
+	});
+
+	it("handles mixed separators and an exact length limit", () => {
+		expect(shortenPath("C:\\workspace/src\\main.ts", 15)).toBe(
+			".../src/main.ts",
+		);
+	});
+
+	it("keeps the extension when the file name alone is too long", () => {
+		expect(shortenPath("C:\\src\\long-file-name.ts", 11)).toBe("...-name.ts");
+	});
+
+	it("does not split a surrogate pair when clipping a file name", () => {
+		expect(shortenPath("src/long-name🌍ok.ts", 9)).toBe("...ok.ts");
+	});
+
+	it("respects limits smaller than the prefix", () => {
+		expect(shortenPath("C:\\src\\name.ts", 3)).toBe("...");
+		expect(shortenPath("C:\\src\\name.ts", 0)).toBe("");
 	});
 });
