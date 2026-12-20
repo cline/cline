@@ -28,7 +28,7 @@ export function resolveTrustedWorkspaceMemoryIdentity(
 		throw new Error("Workspace root must exist and be resolvable");
 	}
 
-	let stats;
+	let stats: ReturnType<typeof statSync>;
 	try {
 		stats = statSync(canonicalRoot);
 	} catch {
