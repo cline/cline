@@ -137,7 +137,7 @@ export function finishControlledRepairAttempt(
 	if (scopeDrift || checks.some((check) => check.status === "cancelled")) {
 		return { ...loop, attempts, status: "stopped", cancelRequested: checks.some((check) => check.status === "cancelled") }
 	}
-	if (checks.every((check) => check.status === "passed")) return { ...loop, attempts, status: "succeeded" }
+	if (checks.every((check) => check.status === "passed" && typeof check.command === "string" && check.command.trim().length > 0 && check.exitCode === 0)) return { ...loop, attempts, status: "succeeded" }
 	return { ...loop, attempts, status: "review_required", lastFailureReviewed: false }
 }
 

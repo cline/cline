@@ -42,12 +42,27 @@ describe("ControlledRepairLoop", () => {
 		const done = finishControlledRepairAttempt(running, {
 			attempt: 1, changedPaths: ["src/a.ts"], diffReference: "diff://attempt-1",
 			checks: [
+				{ id: "build", status: "passed", command: "bun run build", exitCode: 0 },
+				{ id: "typecheck", status: "passed", command: "bun run typecheck", exitCode: 0 },
+				{ id: "lint", status: "passed", command: "bun run lint", exitCode: 0 },
+				{ id: "vscode-compile", status: "passed", command: "bun run compile", exitCode: 0 },
+				{ id: "tests", status: "passed", command: "bun run test", exitCode: 0 },
+			], scopeDrift: false,
+		})
+		expect(done.status).toBe("succeeded")
+	})
+
+	it("does not declare success when passed checks lack observed command and zero exit-code metadata", () => {
+		const running = startControlledRepairAttempt(createControlledRepairLoop("plan-1", approvedProposal()), approvedProposal(), "plan-1")
+		const done = finishControlledRepairAttempt(running, {
+			attempt: 1, changedPaths: ["src/a.ts"], diffReference: "diff://attempt-1",
+			checks: [
 				{ id: "build", status: "passed" }, { id: "typecheck", status: "passed" },
 				{ id: "lint", status: "passed" }, { id: "vscode-compile", status: "passed" },
 				{ id: "tests", status: "passed" },
 			], scopeDrift: false,
 		})
-		expect(done.status).toBe("succeeded")
+		expect(done.status).toBe("review_required")
 	})
 
 	it("requires user review after failed, skipped or not-run validation", () => {
