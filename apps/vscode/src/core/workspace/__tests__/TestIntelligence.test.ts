@@ -37,6 +37,24 @@ describe("BF2B Test Intelligence", () => {
 		expect(report.unmatchedSourceFiles).not.toContain("src/service.ts")
 	})
 
+	it("recognizes Go, Python and Bun test conventions", async () => {
+		await mkdir(path.join(root, "go", "pkg"), { recursive: true })
+		await mkdir(path.join(root, "python"), { recursive: true })
+		await writeFile(path.join(root, "package.json"), JSON.stringify({ scripts: { "test:unit": "bun scripts/run-bun-unit-tests.ts" } }))
+		await writeFile(path.join(root, "go", "pkg", "service.go"), "package pkg")
+		await writeFile(path.join(root, "go", "pkg", "service_test.go"), "package pkg")
+		await writeFile(path.join(root, "python", "worker.py"), "def worker(): pass")
+		await writeFile(path.join(root, "python", "test_worker.py"), "def test_worker(): pass")
+
+		const report = await analyzeProjectTests(root)
+
+		expect(report.testFileCount).toBe(2)
+		expect(report.testFrameworks).toContain("Go test")
+		expect(report.testFrameworks).toContain("pytest")
+		expect(report.testFrameworks).toContain("Bun Test")
+		expect(report.unmatchedSourceFiles).toEqual([])
+	})
+
 	it("ignores generated folders and symbolic links are not traversed", async () => {
 		await mkdir(path.join(root, "node_modules", "hidden"), { recursive: true })
 		await mkdir(path.join(root, "src"), { recursive: true })
