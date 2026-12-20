@@ -78,7 +78,7 @@ export function registerProjectMemoryCommands(context: vscode.ExtensionContext):
 			if (!enabled) return
 			try {
 				if (action === "Ajouter") {
-					const category = await vscode.window.showQuickPick(CATEGORIES, { placeHolder: "Catégorie de mémoire" })
+					const category = await vscode.window.showQuickPick<ProjectMemoryCategory>(CATEGORIES, { placeHolder: "Catégorie de mémoire" })
 					if (!category) return
 					const title = await vscode.window.showInputBox({
 						prompt: "Titre (160 caractères maximum)",
