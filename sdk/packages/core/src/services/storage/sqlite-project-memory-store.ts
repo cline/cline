@@ -20,6 +20,7 @@ const SECRET_PATTERNS = [
 	/(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|authorization)\s*[:=]\s*["']?[^\s"',;]{6,}/i,
 	/\bBearer\s+[A-Za-z0-9._~+/-]{12,}={0,2}/i,
 	/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i,
+	/(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9_-]{20,})/,
 ];
 
 export interface SqliteProjectMemoryStoreOptions {
