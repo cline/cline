@@ -19,7 +19,7 @@ export interface ProjectMemoryPromptRecord {
 
 /** Escape text and attribute values before placing stored content in XML. */
 function escapeXml(value: string): string {
-	Array.from(value, (character) => {
+	const xmlSafeValue = Array.from(value, (character) => {
 		const codePoint = character.codePointAt(0) ?? 0;
 		const isValidXmlCharacter =
 			codePoint === 0x09 || codePoint === 0x0a || codePoint === 0x0d ||
@@ -27,7 +27,9 @@ function escapeXml(value: string): string {
 			(codePoint >= 0xe000 && codePoint <= 0xfffd) ||
 			(codePoint >= 0x10000 && codePoint <= 0x10ffff);
 		return isValidXmlCharacter ? character : "\uFFFD";
-	}).join("")
+	}).join("");
+
+	return xmlSafeValue
 		.replace(/&/g, "&amp;")
 		.replace(/</g, "&lt;")
 		.replace(/>/g, "&gt;")
