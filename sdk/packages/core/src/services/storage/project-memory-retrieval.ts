@@ -26,7 +26,7 @@ export interface ProjectMemoryRetrievalResult {
 /** Tokenize a request deterministically; this selector never calls a model or writes memory. */
 function tokenize(value: string): Set<string> {
 	return new Set(
-		(value.toLocaleLowerCase().normalize("NFKC").match(/[\p{L}\p{N}_-]{3,}/gu) ?? [])
+		(value.toLowerCase().normalize("NFKC").match(/[\p{L}\p{N}_-]{3,}/gu) ?? [])
 			.filter((token) => token.length >= MIN_TOKEN_LENGTH && !STOP_WORDS.has(token)),
 	);
 }
