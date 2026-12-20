@@ -20,7 +20,7 @@ export interface ProjectMemoryPromptRecord {
 /** Escape text and attribute values before placing stored content in XML. */
 function escapeXml(value: string): string {
 	return value
-		.replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\uFFFE\\uFFFF]/g, "\\uFFFD")
+		.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "\uFFFD")
 		.replace(/&/g, "&amp;")
 		.replace(/</g, "&lt;")
 		.replace(/>/g, "&gt;")
