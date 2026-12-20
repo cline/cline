@@ -19,10 +19,11 @@ function approvedProposal() {
 describe("ControlledRepairLoop", () => {
 	it("requires a current approved proposal and binds attempts to approved scope", () => {
 		const loop = createControlledRepairLoop("plan-1", ["src/a.ts"])
-		const pending = createDebuggingProposal("plan-1", normalizeDebugEvidence([{ source: "test", message: "failed" }]), [{
-			description: "Fix the failing test", evidenceIds: ["missing"],
+		const evidence = normalizeDebugEvidence([{ source: "test", message: "failed" }])
+		const pending = createDebuggingProposal("plan-1", evidence, [{
+			description: "Fix the failing test", evidenceIds: [evidence.records[0].id],
 		}])
-		expect(() => startControlledRepairAttempt(loop, pending, "plan-1")).toThrow()
+		expect(() => startControlledRepairAttempt(loop, pending, "plan-1")).toThrow("Explicit approval")
 		expect(() => startControlledRepairAttempt(loop, approvedProposal(), "plan-2")).toThrow("stale")
 	})
 
