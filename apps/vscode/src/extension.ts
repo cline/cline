@@ -359,7 +359,14 @@ export async function activate(context: vscode.ExtensionContext) {
 					{ location: vscode.ProgressLocation.Notification, title: "BF2B : inspection responsive du navigateur…", cancellable: false },
 					async () => {
 						await session.launchBrowser()
-						await session.navigateToUrl(url.toString())
+						const navigation = await session.navigateToUrl(url.toString())
+						const navigationFailed = navigation.logs.split("\n").some((line) => line.startsWith("[Error]"))
+							|| navigation.currentUrl === "about:blank"
+							|| navigation.currentUrl.startsWith("chrome-error:")
+						if (navigationFailed) {
+							const details = navigation.logs.trim() || "Browser ended at " + (navigation.currentUrl || "an unknown URL")
+							throw new Error("Navigation failed; responsive measurements were not started. " + details)
+						}
 						const report = await session.inspectResponsivePage([
 							{ name: "mobile", width: 375, height: 812 },
 							{ name: "mobile-large", width: 430, height: 932 },
