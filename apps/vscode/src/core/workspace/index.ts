@@ -13,3 +13,6 @@ export type { ProjectAnalysisOptions, ProjectAnalysisReport } from "./ProjectInt
 
 export { analyzeProjectArchitecture, formatProjectArchitectureReport } from "./ProjectArchitecture"
 export type { ProjectArchitectureOptions, ProjectArchitectureReport, ArchitectureNode, ArchitectureEdge } from "./ProjectArchitecture"
+
+export { diagnoseProjectCode, formatCodeDiagnosticReport } from "./CodeDiagnostic"
+export type { CodeDiagnosticOptions, CodeDiagnosticFinding, CodeDiagnosticReport } from "./CodeDiagnostic"
