@@ -39,8 +39,8 @@ describe("formatUntrustedProjectMemoryContext", () => {
 	});
 
 	it("replaces XML-invalid control characters", () => {
-		const result = formatUntrustedProjectMemoryContext([{ ...record, content: "alpha\\u0000beta\\u0007gamma" }]);
-		expect(result).toContain("alpha\\uFFFDbeta\\uFFFＤgamma".replace("Ｆ", "F"));
+		const result = formatUntrustedProjectMemoryContext([{ ...record, content: "alpha\u0000beta\u0007gamma" }]);
+		expect(result).toContain("alpha\uFFFDbeta\uFFFDgamma");
 	});
 
 	it("keeps the authority and approval rules outside the untrusted payload", () => {
