@@ -91,6 +91,22 @@ describe("SdkTaskStartCoordinator", () => {
 		expect(options.sessions.fireAndForgetSend).not.toHaveBeenCalled()
 	})
 
+
+	it("revokes the binding and stops the session when startup fails after binding but before the first prompt", async () => {
+		const { coordinator, options } = makeCoordinator()
+		const onSessionStarted = vi.fn()
+		const onSessionStartFailed = vi.fn()
+		options.taskHistory.updateTaskHistoryItem.mockRejectedValue(new Error("history write failed"))
+
+		const result = await coordinator.initTask("must not run", undefined, undefined, undefined, undefined, onSessionStarted, onSessionStartFailed)
+
+		expect(result).toBeUndefined()
+		expect(onSessionStarted).toHaveBeenCalledWith("session-123")
+		expect(onSessionStartFailed).toHaveBeenCalledWith("session-123")
+		expect(options.sessions.endActiveSession).toHaveBeenCalledWith("developmentExecutionStartFailed", { awaitStop: true })
+		expect(options.sessions.fireAndForgetSend).not.toHaveBeenCalled()
+	})
+
 	it("initializes a new task, emits the task message, and sends the resolved prompt", async () => {
 		const { coordinator, options, state } = makeCoordinator()
 

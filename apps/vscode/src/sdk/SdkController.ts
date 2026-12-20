@@ -1658,6 +1658,7 @@ export class Controller {
 			taskSettings,
 			undefined,
 			(conversationId) => this.developmentExecutionBridge.register(conversationId, runningState, taskId),
+			(conversationId) => this.developmentExecutionBridge.clear(conversationId),
 		)
 	}
 
@@ -1686,7 +1687,15 @@ export class Controller {
 		await this.waitForInitialRemoteConfig()
 		this.turnStateTracker.set("streaming")
 		this.messageTranslatorState.clearTurnOutcome()
-		return this.taskStart.initTask(prompt, images, files, historyItem, taskSettings, onSessionStarted)
+		return this.taskStart.initTask(
+			prompt,
+			images,
+			files,
+			historyItem,
+			taskSettings,
+			onSessionStarted,
+			onSessionStarted ? (sessionId) => this.developmentExecutionBridge.clear(sessionId) : undefined,
+		)
 	}
 
 	/**
