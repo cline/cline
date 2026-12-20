@@ -16,3 +16,6 @@ export type { ProjectArchitectureOptions, ProjectArchitectureReport, Architectur
 
 export { diagnoseProjectCode, formatCodeDiagnosticReport } from "./CodeDiagnostic"
 export type { CodeDiagnosticOptions, CodeDiagnosticFinding, CodeDiagnosticReport } from "./CodeDiagnostic"
+
+export { prioritizeCodeDiagnostic, formatIntelligentDiagnosticReport } from "./CodeDiagnosticPrioritizer"
+export type { DiagnosticPriority, PrioritizedCodeFinding, IntelligentDiagnosticReport } from "./CodeDiagnosticPrioritizer"
