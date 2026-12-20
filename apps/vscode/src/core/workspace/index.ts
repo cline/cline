@@ -22,3 +22,6 @@ export type { DiagnosticPriority, PrioritizedCodeFinding, IntelligentDiagnosticR
 
 export { createDevelopmentPlan, formatDevelopmentPlan } from "./DevelopmentPlanner"
 export type { DevelopmentPlanningInput, DevelopmentPlan, DevelopmentPlanStep, DevelopmentPlanRisk } from "./DevelopmentPlanner"
+
+export { analyzeProjectTests, formatTestIntelligenceReport } from "./TestIntelligence"
+export type { TestIntelligenceOptions, TestIntelligenceReport } from "./TestIntelligence"
