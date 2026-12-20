@@ -38,7 +38,7 @@ import {
 	migrateWelcomeViewCompleted,
 	migrateWorkspaceToGlobalStorage,
 } from "./core/storage/state-migrations"
-import { workspaceResolver } from "./core/workspace"
+import { analyzeProject, formatProjectAnalysisReport, workspaceResolver } from "./core/workspace"
 import { findMatchingNotebookCell, getContextForCommand, showWebview } from "./hosts/vscode/commandUtils"
 import { abortCommitGeneration, generateCommitMsg } from "./hosts/vscode/commit-message-generator"
 import { registerClineOutputChannel } from "./hosts/vscode/hostbridge/env/debugLog"
@@ -132,6 +132,32 @@ export async function activate(context: vscode.ExtensionContext) {
 
 	// NOTE: Commands must be added to the internal registry before registering them with VSCode
 	const { commands } = ExtensionRegistryInfo
+
+	const bf2bProjectIntelligenceOutput = vscode.window.createOutputChannel("BF2B Project Intelligence")
+	context.subscriptions.push(bf2bProjectIntelligenceOutput)
+	context.subscriptions.push(
+		vscode.commands.registerCommand(commands.Bf2bAnalyzeProject, async () => {
+			const workspaceFolder = vscode.workspace.workspaceFolders?.[0]
+			if (!workspaceFolder) {
+				void vscode.window.showWarningMessage("BF2B Project Intelligence : ouvrez un dossier avant de lancer l’analyse.")
+				return
+			}
+
+			try {
+				const report = await vscode.window.withProgress(
+					{ location: vscode.ProgressLocation.Notification, title: "BF2B : analyse du projet en lecture seule…", cancellable: false },
+					() => analyzeProject(workspaceFolder.uri.fsPath),
+				)
+				bf2bProjectIntelligenceOutput.clear()
+				bf2bProjectIntelligenceOutput.appendLine(formatProjectAnalysisReport(report))
+				bf2bProjectIntelligenceOutput.show(true)
+				void vscode.window.showInformationMessage(`BF2B : analyse terminée — ${report.filesScanned} fichiers, ${report.languages.length} langages détectés.`)
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				void vscode.window.showErrorMessage(`BF2B : échec de l’analyse du projet — ${message}`)
+			}
+		}),
+	)
 
 	context.subscriptions.push(
 		vscode.commands.registerCommand(commands.PlusButton, async () => {
