@@ -29,6 +29,15 @@ Le module `apps/vscode/src/core/workspace/TestIntelligence.ts` fournit :
 
 Les tests couvrent la détection Vitest, Bun Test, Go test et pytest, l'association des fichiers source et tests, l'exclusion des dossiers générés, les limites de parcours et le format du rapport.
 
+## Intégration VS Code
+
+Le rapport Test Intelligence est intégré à la commande existante **BF2B: Analyze Current Project** :
+
+- l'inventaire des tests s'exécute en parallèle des analyses de projet, d'architecture et de diagnostic ;
+- le rapport est ajouté au canal de sortie **BF2B Project Intelligence** ;
+- la notification finale indique le nombre de fichiers de test détectés ;
+- cette intégration reste en lecture seule et n'exécute aucun test du projet.
+
 ## Étape suivante
 
-Après validation de la CI, intégrer ce rapport à la commande d'analyse BF2B existante, puis concevoir un générateur de scénarios TDD qui propose des cas de test à partir d'une demande et du contexte du projet, sans les exécuter ni modifier le code automatiquement.
+Après validation de la CI de cette intégration, concevoir un générateur de scénarios TDD qui propose des cas de test à partir d'une demande et du contexte du projet, sans les exécuter ni modifier le code automatiquement.
