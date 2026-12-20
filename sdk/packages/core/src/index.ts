@@ -792,6 +792,10 @@ export {
 export { ProviderSettingsManager } from "./services/storage/provider-settings-manager";
 export { SqliteSessionStore } from "./services/storage/sqlite-session-store";
 export {
+	SqliteProjectMemoryStore,
+	type SqliteProjectMemoryStoreOptions,
+} from "./services/storage/sqlite-project-memory-store";
+export {
 	SqliteTeamStore,
 	type SqliteTeamStoreOptions,
 } from "./services/storage/team-store";
@@ -1222,3 +1226,12 @@ export type {
 	SessionRef,
 } from "./types/sessions";
 export type { ArtifactStore, SessionStore, TeamStore } from "./types/storage";
+export type {
+	ProjectMemoryCategory,
+	ProjectMemoryCreateInput,
+	ProjectMemoryExport,
+	ProjectMemoryProvenance,
+	ProjectMemoryRecord,
+	ProjectMemoryStore,
+	ProjectMemoryUpdateInput,
+} from "./types/project-memory";
