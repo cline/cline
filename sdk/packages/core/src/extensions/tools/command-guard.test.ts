@@ -25,7 +25,15 @@ describe("findFileEditingCommand — read-only commands pass", () => {
 		"git show HEAD:src/index.ts",
 		"git blame src/index.ts",
 		"git fetch origin main",
+		"git branch",
 		"git branch --list",
+		"git branch -a",
+		"git branch -vv",
+		"git branch --show-current",
+		"git branch --contains HEAD",
+		"git tag",
+		"git tag -l 'v*'",
+		"git tag --points-at HEAD",
 		"wc -l src/*.ts",
 		"du -sh node_modules",
 		"df -h",
@@ -187,6 +195,23 @@ describe("findFileEditingCommand — file mutations are blocked", () => {
 		expect(blocks("git rebase main")).toBe(true);
 		// Global options before the subcommand are skipped.
 		expect(blocks("git -C /repo -c user.name=x commit -m hi")).toBe(true);
+	});
+
+	it.each([
+		"git branch -D feature",
+		"git branch -d feature",
+		"git branch -m old new",
+		"git branch new-branch",
+		"git branch -v -D feature",
+		"git branch --set-upstream-to=origin/main",
+		"git tag -d v1.0.0",
+		"git tag v1.0.0",
+		"git tag -a v1.0.0 -m release",
+	])("blocks ref mutations in %s", (command) => {
+		const expected = command.startsWith("git branch ")
+			? "`git branch`"
+			: "`git tag`";
+		expect(findFileEditingCommand(command)).toBe(expected);
 	});
 
 	it("blocks package-manager mutations", () => {

@@ -78,6 +78,7 @@ const GIT_SUBCOMMANDS = new Set([
 	"add",
 	"am",
 	"apply",
+	"branch",
 	"checkout",
 	"cherry-pick",
 	"clean",
@@ -96,6 +97,7 @@ const GIT_SUBCOMMANDS = new Set([
 	"stash",
 	"submodule",
 	"switch",
+	"tag",
 	"worktree",
 ]);
 const NODE_PM_SUBCOMMANDS = new Set([
@@ -184,6 +186,110 @@ const READ_ONLY_GIT_FORMS: Record<string, Set<string>> = {
 	worktree: new Set(["list"]),
 	submodule: new Set(["status", "summary"]),
 };
+
+const GIT_REF_LISTING_OPTIONS = [
+	"--contains",
+	"--no-contains",
+	"--merged",
+	"--no-merged",
+	"--points-at",
+	"--sort",
+	"--format",
+	"--column",
+	"--abbrev",
+	"--color",
+];
+
+type GitRefCommandConfig = {
+	mutationFlags: ReadonlySet<string>;
+	mutationLetters: string;
+	valueFlags: ReadonlySet<string>;
+};
+
+const GIT_REF_COMMANDS: Record<"branch" | "tag", GitRefCommandConfig> = {
+	branch: {
+		mutationFlags: new Set([
+			"--delete",
+			"--move",
+			"--copy",
+			"--force",
+			"--set-upstream-to",
+			"--unset-upstream",
+			"--edit-description",
+			"--track",
+			"--no-track",
+			"--create-reflog",
+			"--delete-merged",
+		]),
+		mutationLetters: "dDmMcCfut",
+		valueFlags: new Set(GIT_REF_LISTING_OPTIONS),
+	},
+	tag: {
+		mutationFlags: new Set([
+			"--delete",
+			"--annotate",
+			"--sign",
+			"--message",
+			"--file",
+			"--force",
+			"--edit",
+			"--create-reflog",
+			"--local-user",
+		]),
+		mutationLetters: "dasFfeum",
+		valueFlags: new Set([...GIT_REF_LISTING_OPTIONS, "-n", "-v", "--verify"]),
+	},
+};
+
+type GitRefCommand = keyof typeof GIT_REF_COMMANDS;
+
+function isGitRefCommand(value: string): value is GitRefCommand {
+	return value === "branch" || value === "tag";
+}
+
+function isMutatingGitRefCommand(
+	subcommand: GitRefCommand,
+	args: readonly string[],
+): boolean {
+	const config = GIT_REF_COMMANDS[subcommand];
+	let listing = false;
+	for (let index = 0; index < args.length; index += 1) {
+		const raw = args[index];
+		const arg = raw.toLowerCase();
+		if (arg === "--") {
+			return !listing && index + 1 < args.length;
+		}
+		const flag = arg.startsWith("--") ? arg.split("=")[0] : arg;
+		if (config.mutationFlags.has(flag)) {
+			return true;
+		}
+		if (
+			/^-[A-Za-z]+$/.test(raw) &&
+			[...raw.slice(1)].some((letter) =>
+				config.mutationLetters.includes(letter),
+			)
+		) {
+			return true;
+		}
+		if (flag === "--list" || flag === "-l") {
+			listing = true;
+			continue;
+		}
+		if (config.valueFlags.has(flag)) {
+			if (!arg.includes("=")) {
+				index += 1;
+			}
+			continue;
+		}
+		if (arg.startsWith("-")) {
+			continue;
+		}
+		if (!listing) {
+			return true;
+		}
+	}
+	return false;
+}
 
 /** Prefix commands to skip over to reach the command that actually runs. */
 const WRAPPERS = new Set([
@@ -359,6 +465,11 @@ function checkTokens(tokens: string[]): string | undefined {
 		}
 		const subcommand = args[cursor]?.toLowerCase();
 		if (subcommand && subcommands.has(subcommand)) {
+			if (name === "git" && isGitRefCommand(subcommand)) {
+				return isMutatingGitRefCommand(subcommand, args.slice(cursor + 1))
+					? `\`${name} ${subcommand}\``
+					: undefined;
+			}
 			const next = args[cursor + 1]?.toLowerCase();
 			if (
 				name === "git" &&
