@@ -913,25 +913,21 @@ function readSelectionFromState(providerId: ProviderId, mode: Mode): ResolvedMod
 		)
 	}
 
-	const providerSettingsSelection = readSelectionFromProviderSettings(providerId)
 	const activeProvider = mode === "plan" ? apiConfiguration.planModeApiProvider : apiConfiguration.actModeApiProvider
 	const provider = providerForStorage(providerId)
-	if (activeProvider !== provider) {
-		return rememberedSelection ?? providerSettingsSelection
+	if (
+		activeProvider !== provider ||
+		typeof modelId !== "string" ||
+		!modelId ||
+		!isKnownModelIdForProvider(providerId, modelId)
+	) {
+		return rememberedSelection ?? readSelectionFromProviderSettings(providerId)
 	}
 
-	if (typeof modelId !== "string" || modelId.length === 0) {
-		return rememberedSelection ?? providerSettingsSelection
+	if (rememberedSelection?.modelId === modelId) {
+		return rememberedSelection
 	}
-
-	if (!isKnownModelIdForProvider(providerId, modelId)) {
-		return rememberedSelection ?? providerSettingsSelection
-	}
-
-	if (!rememberedSelection || rememberedSelection.modelId !== modelId) {
-		return providerSettingsSelection
-	}
-	return rememberedSelection
+	return resolveSelection({ providerId, modelId })
 }
 
 /**
