@@ -124,4 +124,31 @@ describe("ControlledRepairLoop", () => {
 		expect(stopped.status).toBe("stopped")
 		expect(() => startControlledRepairAttempt(stopped, approvedProposal(), "plan-1")).toThrow("not active")
 	})
+	it("rejects malformed recorded validation metadata", () => {
+		const makeRunning = () => startControlledRepairAttempt(
+			createControlledRepairLoop("plan-1", approvedProposal()),
+			approvedProposal(),
+			"plan-1",
+		)
+		const baseResult = {
+			attempt: 1,
+			changedPaths: ["src/a.ts"],
+			diffReference: "diff://attempt-1",
+			checks: [{ id: "tests", status: "passed" as const }],
+			scopeDrift: false,
+		}
+		expect(() => finishControlledRepairAttempt(makeRunning(), {
+			...baseResult, checks: [{ id: "tests", status: "passed", command: " " }],
+		})).toThrow("Invalid validation command")
+		expect(() => finishControlledRepairAttempt(makeRunning(), {
+			...baseResult, checks: [{ id: "tests", status: "passed", exitCode: 1.5 }],
+		})).toThrow("Invalid validation exit code")
+		expect(() => finishControlledRepairAttempt(makeRunning(), {
+			...baseResult, checks: [{ id: "tests", status: "passed", durationMs: -1 }],
+		})).toThrow("Invalid validation duration")
+		expect(() => finishControlledRepairAttempt(makeRunning(), {
+			...baseResult, checkpointReference: " ",
+		})).toThrow("Invalid checkpoint reference")
+	})
+
 })
