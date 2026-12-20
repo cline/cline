@@ -76,6 +76,38 @@ describe("controlled repair reporting from execution evidence", () => {
 		expect(bridge.getAppliedPaths).toHaveBeenCalledWith("conversation-1")
 	})
 
+	it("rejects repair reporting when the implementation task did not succeed", () => {
+		const controller = {
+			developmentExecutionBridge: {
+				getTerminalState: vi.fn(() => ({
+					planFingerprint: "plan-1", approval: "approved" as const, status: "completed" as const,
+					cancelRequested: false, tasks: [{ id: "task-1", dependsOn: [], status: "failed" as const }],
+				})),
+				getAppliedPaths: vi.fn(() => ["src/observed.ts"]),
+			},
+			controlledRepairValidationChecks: new Map([["conversation-1", new Map([["plan-1:1:tests", { id: "tests", status: "passed", command: "bun test", exitCode: 0, durationMs: 120 }]])]]),
+		}
+		const loop = {
+			planFingerprint: "plan-1", approvedPaths: ["src/observed.ts"], requiredCheckIds: ["tests"],
+			maxAttempts: 1, attempts: [], status: "running" as const, cancelRequested: false, lastFailureReviewed: true,
+		}
+		expect(() => SdkController.prototype.finishControlledRepairAttemptFromExecution.call(
+			controller as never, "conversation-1", loop,
+			{ attempt: 1, diffReference: "diff://observed", checks: [], scopeDrift: false },
+		)).toThrow("BF2B implementation task must complete successfully before reporting")
+	})
+
+	it("clears validation evidence when an execution session is cleared", () => {
+		const bridge = { clear: vi.fn() }
+		const checks = new Map([["conversation-1", new Map([["plan-1:1:tests", { id: "tests", status: "passed" }]])]])
+		SdkController.prototype.clearDevelopmentExecutionSession.call(
+			{ developmentExecutionBridge: bridge, controlledRepairValidationChecks: checks } as never,
+			"conversation-1",
+		)
+		expect(bridge.clear).toHaveBeenCalledWith("conversation-1")
+		expect(checks.has("conversation-1")).toBe(false)
+	})
+
 	it("rejects caller-supplied validation checks without terminal-ledger evidence", () => {
 		const terminalState = {
 			planFingerprint: "plan-1", approval: "approved" as const, status: "completed" as const,

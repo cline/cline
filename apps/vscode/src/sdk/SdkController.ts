@@ -1092,6 +1092,7 @@ export class Controller {
 	async dispose(): Promise<void> {
 		this.providerConfigStoreSubscription.dispose()
 		this.developmentExecutionBridge.clearAll()
+		this.controlledRepairValidationChecks.clear()
 		// Clear the remote config timer to prevent stale fetches
 		if (this.remoteConfigTimer) {
 			clearInterval(this.remoteConfigTimer)
@@ -1701,6 +1702,7 @@ export class Controller {
 
 	clearDevelopmentExecutionSession(conversationId: string): void {
 		this.developmentExecutionBridge.clear(conversationId)
+		this.controlledRepairValidationChecks.delete(conversationId)
 	}
 
 	/** Returns the immutable terminal ledger recorded from actual Cline events. */
@@ -1810,8 +1812,8 @@ export class Controller {
 		if (terminalState.planFingerprint !== loop.planFingerprint) {
 			throw new Error("BF2B execution evidence belongs to a different repair plan")
 		}
-		if (terminalState.tasks.some((task) => task.status === "running" || task.status === "pending")) {
-			throw new Error("BF2B execution still has unfinished tasks")
+		if (terminalState.status !== "completed" || terminalState.tasks.some((task) => task.status !== "succeeded")) {
+			throw new Error("BF2B implementation task must complete successfully before reporting")
 		}
 		const appliedPaths = this.developmentExecutionBridge.getAppliedPaths(conversationId)
 		const attemptKeyPrefix = `${loop.planFingerprint}:${loop.attempts.length + 1}:`
@@ -1945,7 +1947,10 @@ export class Controller {
 
 	async cancelTask(): Promise<void> {
 		const activeSession = this.sessions.getActiveSession()
-		if (activeSession) this.developmentExecutionBridge.cancel(activeSession.sessionId)
+		if (activeSession) {
+			this.developmentExecutionBridge.cancel(activeSession.sessionId)
+			this.controlledRepairValidationChecks.delete(activeSession.sessionId)
+		}
 		// Fence first: mark resumable and invalidate provisioning before any abort await,
 		// so straggler work cannot restore the cancelled turn's streaming state.
 		this.turnStateTracker.set("resumable")
@@ -2011,6 +2016,7 @@ export class Controller {
 
 	async clearTask(): Promise<void> {
 		this.developmentExecutionBridge.clearAll()
+		this.controlledRepairValidationChecks.clear()
 		this.pendingStartRetry = undefined
 		// No active task — UI returns to idle (input enabled, no buttons/thinking).
 		this.turnStateTracker.set("idle")
