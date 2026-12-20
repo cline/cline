@@ -46,7 +46,10 @@ export function createControlledRepairLoop(
 		if (normalized.startsWith("/") || /^[A-Za-z]:\//.test(normalized) || normalized.split("/").includes("..")) throw new Error("Approved repair path must stay inside the workspace")
 		return normalized
 	}))]
-	const maxAttempts = Math.max(1, Math.min(3, Math.floor(options.maxAttempts ?? 1)))
+	const requestedAttempts = options.maxAttempts ?? 1
+	const maxAttempts = typeof requestedAttempts === "number" && Number.isFinite(requestedAttempts)
+		? Math.max(1, Math.min(3, Math.floor(requestedAttempts)))
+		: 1
 	return { planFingerprint: fingerprint, approvedPaths: paths, maxAttempts, attempts: [], status: "ready", cancelRequested: false, lastFailureReviewed: true }
 }
 
@@ -75,10 +78,11 @@ export function finishControlledRepairAttempt(
 	if (result.attempt !== loop.attempts.length + 1 || result.attempt > loop.maxAttempts) throw new Error("Invalid repair attempt sequence")
 	if (!result.diffReference.trim() || result.diffReference.length > 512) throw new Error("A fresh diff reference is required")
 	if (!Array.isArray(result.changedPaths) || !Array.isArray(result.checks) || result.checks.length === 0) throw new Error("Fresh changed paths and validation checks are required")
+	if (result.changedPaths.some((path) => typeof path !== "string" || !path.trim() || path.length > 512)) throw new Error("Invalid changed path in repair diff")
 	const changedPaths = [...new Set(result.changedPaths)]
 	const scopeDrift = result.scopeDrift || changedPaths.some((path) => !loop.approvedPaths.includes(path))
 	const checks = result.checks.map((check) => {
-		if (!check.id.trim() || !["passed", "failed", "skipped", "not_run", "cancelled"].includes(check.status)) throw new Error("Invalid repair validation result")
+		if (typeof check.id !== "string" || !check.id.trim() || !["passed", "failed", "skipped", "not_run", "cancelled"].includes(check.status)) throw new Error("Invalid repair validation result")
 		return { ...check, detail: check.detail?.slice(0, 1000) }
 	})
 	const attempt: RepairAttemptResult = { ...result, changedPaths, checks, scopeDrift }
