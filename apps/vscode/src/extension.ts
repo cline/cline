@@ -14,7 +14,7 @@ import { sendSettingsButtonClickedEvent } from "./core/controller/ui/subscribeTo
 import { sendWorktreesButtonClickedEvent } from "./core/controller/ui/subscribeToWorktreesButtonClicked"
 import { WebviewProvider } from "./core/webview"
 import { BrowserSession } from "./services/browser/BrowserSession"
-import { formatResponsiveInspectionReport } from "./services/browser/ResponsiveInspection"
+import { formatResponsiveInspectionReport, getNavigationFailureDetails } from "./services/browser/ResponsiveInspection"
 import { createClineAPI } from "./exports"
 import "./utils/path" // necessary to have access to String.prototype.toPosix
 import path from "node:path"
@@ -360,14 +360,9 @@ export async function activate(context: vscode.ExtensionContext) {
 					async () => {
 						await session.launchBrowser()
 						const navigation = await session.navigateToUrl(url.toString())
-						const navigationLogs = navigation.logs ?? ""
-						const navigationUrl = navigation.currentUrl ?? ""
-						const navigationFailed = navigationLogs.split("\n").some((line) => line.startsWith("[Error]"))
-							|| navigationUrl === "about:blank"
-							|| navigationUrl.startsWith("chrome-error:")
-						if (navigationFailed) {
-							const details = navigationLogs.trim() || "Browser ended at " + (navigationUrl || "an unknown URL")
-							throw new Error("Navigation failed; responsive measurements were not started. " + details)
+						const navigationFailure = getNavigationFailureDetails(navigation)
+						if (navigationFailure) {
+							throw new Error("Navigation failed; responsive measurements were not started. " + navigationFailure)
 						}
 						const report = await session.inspectResponsivePage([
 							{ name: "mobile", width: 375, height: 812 },

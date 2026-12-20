@@ -24,6 +24,23 @@ export interface ResponsiveInspectionReport {
 
 const MAX_VIEWPORTS = 8
 
+/**
+ * Returns a diagnostic when navigation did not complete reliably.
+ * A missing destination URL is treated as failure because there is no evidence
+ * that the requested page was reached.
+ */
+export function getNavigationFailureDetails(navigation: { logs?: string; currentUrl?: string }): string | undefined {
+	const logs = navigation.logs ?? ""
+	const currentUrl = navigation.currentUrl ?? ""
+	const failureLine = logs.split("\n").find((line) => line.startsWith("[Error]") || line.startsWith("[Timeout]"))
+
+	if (failureLine) return logs.trim() || failureLine
+	if (!currentUrl || currentUrl === "about:blank" || currentUrl.startsWith("chrome-error:")) {
+		return "Browser did not reach the requested page. Current URL: " + (currentUrl || "unavailable")
+	}
+	return undefined
+}
+
 function normalizeViewports(viewports: ResponsiveViewport[]): ResponsiveViewport[] {
 	if (!Array.isArray(viewports) || viewports.length === 0 || viewports.length > MAX_VIEWPORTS) {
 		throw new Error(`Responsive inspection requires between 1 and ${MAX_VIEWPORTS} viewports`)

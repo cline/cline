@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import type { Page } from "puppeteer-core"
-import { formatResponsiveInspectionReport, inspectResponsivePage } from "./ResponsiveInspection"
+import { formatResponsiveInspectionReport, getNavigationFailureDetails, inspectResponsivePage } from "./ResponsiveInspection"
 
 function mockPage(initialViewport = { width: 1280, height: 800 }) {
 	let currentViewport: { width: number; height: number } | null = initialViewport
@@ -66,5 +66,23 @@ describe("inspectResponsivePage", () => {
 		expect(output).toContain("Document dimensions: 420 × 1800")
 		expect(output).toContain("Horizontal overflow: YES")
 		expect(output).not.toContain("accessibility")
+	})
+})
+
+describe("getNavigationFailureDetails", () => {
+	it("accepts a completed navigation with a real destination URL", () => {
+		expect(getNavigationFailureDetails({ logs: "Loaded", currentUrl: "https://example.com/" })).toBeUndefined()
+	})
+
+	it("rejects navigation timeouts even when the browser reports the requested URL", () => {
+		expect(getNavigationFailureDetails({ logs: "[Timeout] Navigation timeout", currentUrl: "https://example.com/" })).toContain("[Timeout]")
+	})
+
+	it("rejects explicit navigation errors", () => {
+		expect(getNavigationFailureDetails({ logs: "[Error] net::ERR_NAME_NOT_RESOLVED", currentUrl: "https://example.com/" })).toContain("[Error]")
+	})
+
+	it.each(["", "about:blank", "chrome-error://chromewebdata/"])("rejects an invalid or missing destination URL: %s", (currentUrl) => {
+		expect(getNavigationFailureDetails({ currentUrl })).toContain("did not reach")
 	})
 })

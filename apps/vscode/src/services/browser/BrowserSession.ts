@@ -409,7 +409,10 @@ export class BrowserSession {
 		} catch (err) {
 			const errorMessage = err instanceof Error ? err.message : String(err)
 
-			if (!(err instanceof TimeoutError)) {
+			if (err instanceof TimeoutError) {
+				// Keep timeouts visible to callers: a timed-out navigation must not look successful.
+				logs.push(`[Timeout] ${errorMessage}`)
+			} else {
 				logs.push(`[Error] ${errorMessage}`)
 
 				// Capture error telemetry
