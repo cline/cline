@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test"
+import * as path from "node:path"
+import type { ExistingToolApprovalRequest } from "../DevelopmentExecutionAdapter"
 import { approveDevelopmentExecution, createDevelopmentExecutionState, startDevelopmentExecutionTask } from "../DevelopmentExecution"
 import { DevelopmentExecutionSessionBridge } from "../DevelopmentExecutionSessionBridge"
 import { routeDevelopmentExecutionToolApproval } from "../DevelopmentExecutionApproval"
@@ -8,12 +10,13 @@ function runningBridge(): DevelopmentExecutionSessionBridge {
 	const initial = createDevelopmentExecutionState("plan-v1", [{ id: "task-1" }])
 	const approved = approveDevelopmentExecution(initial, "plan-v1")
 	const running = startDevelopmentExecutionTask(approved, "task-1", "plan-v1")
-	bridge.register("conversation-1", running, "task-1")
+	bridge.register("conversation-1", running, "task-1", process.cwd(), ["src/index.ts"])
 	return bridge
 }
 
-const request = {
+const request: ExistingToolApprovalRequest & { conversationId: string; workspaceRoot: string } = {
 	conversationId: "conversation-1",
+	workspaceRoot: process.cwd(),
 	toolCallId: "call-1",
 	toolName: "read_file",
 	input: { path: "src/index.ts" },

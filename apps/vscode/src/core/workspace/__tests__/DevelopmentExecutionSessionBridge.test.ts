@@ -4,6 +4,7 @@ import * as path from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "bun:test"
 import { approveDevelopmentExecution, createDevelopmentExecutionState, startDevelopmentExecutionTask } from "../DevelopmentExecution"
 import { DevelopmentExecutionSessionBridge } from "../DevelopmentExecutionSessionBridge"
+import type { ExistingToolApprovalRequest } from "../DevelopmentExecutionAdapter"
 
 function runningState(fingerprint = "plan-1") {
 	return startDevelopmentExecutionTask(
@@ -12,8 +13,8 @@ function runningState(fingerprint = "plan-1") {
 		fingerprint,
 	)
 }
-const request = { toolCallId: "call-1", toolName: "editor", input: { path: "src/a.ts" } }
-const approval = { requestToolApproval: async () => ({ approved: true }) }
+const request: ExistingToolApprovalRequest = { toolCallId: "call-1", toolName: "editor", input: { path: "src/a.ts" } }
+const approval = { requestToolApproval: async (_request: ExistingToolApprovalRequest) => ({ approved: true }) }
 
 describe("DevelopmentExecutionSessionBridge", () => {
 	let workspaceRoot: string
