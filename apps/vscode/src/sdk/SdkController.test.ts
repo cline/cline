@@ -32,6 +32,77 @@ describe("development execution evidence access", () => {
 	})
 })
 
+describe("controlled repair reporting from execution evidence", () => {
+	it("formats the repair report with only paths observed by the terminal execution bridge", () => {
+		const terminalState = {
+			planFingerprint: "plan-1",
+			approval: "approved" as const,
+			status: "completed" as const,
+			cancelRequested: false,
+			tasks: [{ id: "task-1", dependsOn: [], status: "succeeded" as const }],
+		}
+		const bridge = {
+			getTerminalState: vi.fn(() => terminalState),
+			getAppliedPaths: vi.fn(() => ["src/observed.ts"]),
+		}
+		const controller = { developmentExecutionBridge: bridge }
+		const loop = {
+			planFingerprint: "plan-1",
+			approvedPaths: ["src/observed.ts"],
+			requiredCheckIds: ["tests"],
+			maxAttempts: 1,
+			attempts: [],
+			status: "running" as const,
+			cancelRequested: false,
+			lastFailureReviewed: true,
+		}
+		const result = SdkController.prototype.finishControlledRepairAttemptReportFromExecution.call(
+			controller as never,
+			"conversation-1",
+			loop,
+			{
+				attempt: 1,
+				diffReference: "diff://observed",
+				checks: [{ id: "tests", status: "passed", command: "bun test", exitCode: 0, durationMs: 120 }],
+				scopeDrift: false,
+			},
+		)
+
+		expect(result.loop.attempts[0].changedPaths).toEqual(["src/observed.ts"])
+		expect(result.report).toContain("Changed paths: src/observed\\.ts")
+		expect(result.report).toContain("Command run: bun test")
+		expect(result.report).toContain("Overall status: **succeeded**")
+		expect(bridge.getTerminalState).toHaveBeenCalledWith("conversation-1")
+		expect(bridge.getAppliedPaths).toHaveBeenCalledWith("conversation-1")
+	})
+
+	it("does not create a report when terminal execution evidence is missing", () => {
+		const controller = {
+			developmentExecutionBridge: {
+				getTerminalState: vi.fn(() => undefined),
+				getAppliedPaths: vi.fn(),
+			},
+		}
+		const loop = {
+			planFingerprint: "plan-1",
+			approvedPaths: ["src/observed.ts"],
+			requiredCheckIds: ["tests"],
+			maxAttempts: 1,
+			attempts: [],
+			status: "running" as const,
+			cancelRequested: false,
+			lastFailureReviewed: true,
+		}
+		expect(() => SdkController.prototype.finishControlledRepairAttemptReportFromExecution.call(
+			controller as never,
+			"conversation-1",
+			loop,
+			{ attempt: 1, diffReference: "diff://observed", checks: [{ id: "tests", status: "passed" }], scopeDrift: false },
+		)).toThrow("BF2B execution has no recorded terminal state")
+		expect(controller.developmentExecutionBridge.getAppliedPaths).not.toHaveBeenCalled()
+	})
+})
+
 describe("resolveWorkspaceRootPath", () => {
 	it("uses the first non-empty workspace path when available", () => {
 		expect(resolveWorkspaceRootPath(["", "/workspace"], "/Users/tester/Desktop")).toBe("/workspace")

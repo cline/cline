@@ -48,6 +48,7 @@ import { startDevelopmentExecutionTask, type DevelopmentExecutionState } from "@
 import { approveDebuggingProposal, assertDebuggingProposalApproved, type DebuggingProposal } from "@/core/workspace/DebuggingEvidence"
 import { DevelopmentExecutionSessionBridge, normalizeApprovedRelativePath } from "@/core/workspace/DevelopmentExecutionSessionBridge"
 import { finishControlledRepairAttemptFromObservedPaths, type ControlledRepairLoop, type RepairAttemptResult } from "@/core/workspace/ControlledRepairLoop"
+import { formatControlledRepairReport } from "@/core/workspace/ControlledRepairReport"
 import { routeDevelopmentExecutionToolApproval } from "@/core/workspace/DevelopmentExecutionApproval"
 import { HostProvider } from "@/hosts/host-provider"
 import { appendProjectMemoryPromptContext } from "@/hosts/vscode/project-memory-prompt-context"
@@ -1730,6 +1731,20 @@ export class Controller {
 			planFingerprint: terminalState.planFingerprint,
 			appliedPaths,
 		})
+	}
+
+	/**
+	 * Finishes the evidence-bound repair attempt and formats its auditable report.
+	 * The report is generated only from the returned loop; no terminal task success
+	 * is treated as proof that build, lint, typecheck, or tests passed.
+	 */
+	finishControlledRepairAttemptReportFromExecution(
+		conversationId: string,
+		loop: ControlledRepairLoop,
+		result: Omit<RepairAttemptResult, "changedPaths">,
+	): { loop: ControlledRepairLoop; report: string } {
+		const completedLoop = this.finishControlledRepairAttemptFromExecution(conversationId, loop, result)
+		return { loop: completedLoop, report: formatControlledRepairReport(completedLoop) }
 	}
 
 	// ---- Task lifecycle ----
