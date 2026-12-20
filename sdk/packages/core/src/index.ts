@@ -799,6 +799,7 @@ export {
 	SqliteProjectMemoryStore,
 	type SqliteProjectMemoryStoreOptions,
 } from "./services/storage/sqlite-project-memory-store";
+export { retrieveRelevantProjectMemory, type ProjectMemoryRetrievalOptions, type ProjectMemoryRetrievalResult } from "./services/storage/project-memory-retrieval";
 export {
 	SqliteTeamStore,
 	type SqliteTeamStoreOptions,
