@@ -197,19 +197,21 @@ describe("findFileEditingCommand — file mutations are blocked", () => {
 		expect(blocks("git -C /repo -c user.name=x commit -m hi")).toBe(true);
 	});
 
-	it("blocks git ref mutations while keeping listings read-only", () => {
-		expect(findFileEditingCommand("git branch -D feature")).toBe(
-			"`git branch`",
-		);
-		expect(blocks("git branch -d feature")).toBe(true);
-		expect(blocks("git branch -m old new")).toBe(true);
-		expect(blocks("git branch new-branch")).toBe(true);
-		// A read-only first flag must not hide a mutating one.
-		expect(blocks("git branch -v -D feature")).toBe(true);
-		expect(blocks("git branch --set-upstream-to=origin/main")).toBe(true);
-		expect(blocks("git tag -d v1.0.0")).toBe(true);
-		expect(blocks("git tag v1.0.0")).toBe(true);
-		expect(blocks("git tag -a v1.0.0 -m release")).toBe(true);
+	it.each([
+		"git branch -D feature",
+		"git branch -d feature",
+		"git branch -m old new",
+		"git branch new-branch",
+		"git branch -v -D feature",
+		"git branch --set-upstream-to=origin/main",
+		"git tag -d v1.0.0",
+		"git tag v1.0.0",
+		"git tag -a v1.0.0 -m release",
+	])("blocks ref mutations in %s", (command) => {
+		const expected = command.startsWith("git branch ")
+			? "`git branch`"
+			: "`git tag`";
+		expect(findFileEditingCommand(command)).toBe(expected);
 	});
 
 	it("blocks package-manager mutations", () => {

@@ -187,20 +187,25 @@ const READ_ONLY_GIT_FORMS: Record<string, Set<string>> = {
 	submodule: new Set(["status", "summary"]),
 };
 
+const GIT_REF_LISTING_OPTIONS = [
+	"--contains",
+	"--no-contains",
+	"--merged",
+	"--no-merged",
+	"--points-at",
+	"--sort",
+	"--format",
+	"--column",
+	"--abbrev",
+	"--color",
+];
+
 type GitRefCommandConfig = {
 	mutationFlags: ReadonlySet<string>;
-	/** Short flags that mutate a ref or configure tracking, checked per letter. */
 	mutationLetters: string;
 	valueFlags: ReadonlySet<string>;
 };
 
-/**
- * `git branch` and `git tag` list refs by default but also create, rename,
- * copy and delete them. Their flags overlap with read-only ones (`-a`, `-v`,
- * `-n`), so checking only the first argument after the subcommand is not
- * enough: `git branch -v -D foo` deletes. A ref command is read-only only when
- * no argument can mutate a ref and no ref name is passed outside a listing.
- */
 const GIT_REF_COMMANDS: Record<"branch" | "tag", GitRefCommandConfig> = {
 	branch: {
 		mutationFlags: new Set([
@@ -217,18 +222,7 @@ const GIT_REF_COMMANDS: Record<"branch" | "tag", GitRefCommandConfig> = {
 			"--delete-merged",
 		]),
 		mutationLetters: "dDmMcCfut",
-		valueFlags: new Set([
-			"--contains",
-			"--no-contains",
-			"--merged",
-			"--no-merged",
-			"--points-at",
-			"--sort",
-			"--format",
-			"--column",
-			"--abbrev",
-			"--color",
-		]),
+		valueFlags: new Set(GIT_REF_LISTING_OPTIONS),
 	},
 	tag: {
 		mutationFlags: new Set([
@@ -243,21 +237,7 @@ const GIT_REF_COMMANDS: Record<"branch" | "tag", GitRefCommandConfig> = {
 			"--local-user",
 		]),
 		mutationLetters: "dasFfeum",
-		valueFlags: new Set([
-			"--contains",
-			"--no-contains",
-			"--merged",
-			"--no-merged",
-			"--points-at",
-			"--sort",
-			"--format",
-			"--column",
-			"--abbrev",
-			"--color",
-			"-n",
-			"-v",
-			"--verify",
-		]),
+		valueFlags: new Set([...GIT_REF_LISTING_OPTIONS, "-n", "-v", "--verify"]),
 	},
 };
 
@@ -272,13 +252,11 @@ function isMutatingGitRefCommand(
 	args: readonly string[],
 ): boolean {
 	const config = GIT_REF_COMMANDS[subcommand];
-	let listing = args.length === 0;
+	let listing = false;
 	for (let index = 0; index < args.length; index += 1) {
 		const raw = args[index];
 		const arg = raw.toLowerCase();
 		if (arg === "--") {
-			// Everything after `--` is a ref name or pattern. Patterns are only
-			// read-only while listing; otherwise they create a ref.
 			return !listing && index + 1 < args.length;
 		}
 		const flag = arg.startsWith("--") ? arg.split("=")[0] : arg;
