@@ -48,12 +48,12 @@ export function formatUntrustedProjectMemoryContext(
 			`    <title>${title}</title>`,
 			`    <content>${content}</content>`,
 			"  </record>",
-		].join("\\n");
+		].join("\n");
 	});
 
 	return [
 		'<project_memory_context trust="untrusted" source="local-workspace-memory">',
 		...entries,
 		"</project_memory_context>",
-	].join("\\n");
+	].join("\n");
 }
