@@ -92,7 +92,7 @@ describe("DebuggingEvidence", () => {
 		const makeProposal = (proposedPaths: string[]) => createDebuggingProposal("plan-1", evidence, [{
 			description: "Investigate the failing test.", evidenceIds: [evidence.records[0].id],
 		}], proposedPaths)
-		expect(makeProposal(["src\\\\nested\\\\file.ts"]).proposedPaths).toEqual(["src/nested/file.ts"])
+		expect(makeProposal(["src\\nested\\file.ts"]).proposedPaths).toEqual(["src/nested/file.ts"])
 		expect(() => makeProposal(["../outside.ts"])).toThrow("inside the workspace")
 		expect(() => makeProposal(["/etc/passwd"])).toThrow("inside the workspace")
 		expect(() => makeProposal(["src/../outside.ts"])).toThrow("inside the workspace")

@@ -28,7 +28,7 @@ describe("ControlledRepairLoop", () => {
 	})
 
 	it("allows one active attempt and requires a fresh diff plus validation", () => {
-		const loop = createControlledRepairLoop("plan-1", ["src/a.ts"])
+		const loop = createControlledRepairLoop("plan-1", approvedProposal())
 		const running = startControlledRepairAttempt(loop, approvedProposal(), "plan-1")
 		expect(() => startControlledRepairAttempt(running, approvedProposal(), "plan-1")).toThrow("already running")
 		expect(() => finishControlledRepairAttempt(running, {
@@ -37,7 +37,7 @@ describe("ControlledRepairLoop", () => {
 	})
 
 	it("marks success only when every reported validation check passed", () => {
-		const running = startControlledRepairAttempt(createControlledRepairLoop("plan-1", ["src/a.ts"]), approvedProposal(), "plan-1")
+		const running = startControlledRepairAttempt(createControlledRepairLoop("plan-1", approvedProposal()), approvedProposal(), "plan-1")
 		const done = finishControlledRepairAttempt(running, {
 			attempt: 1, changedPaths: ["src/a.ts"], diffReference: "diff://attempt-1",
 			checks: [
@@ -62,13 +62,13 @@ describe("ControlledRepairLoop", () => {
 	})
 
 	it("stops immediately on scope drift and after the configured attempt limit", () => {
-		const running = startControlledRepairAttempt(createControlledRepairLoop("plan-1", ["src/a.ts"]), approvedProposal(), "plan-1")
+		const running = startControlledRepairAttempt(createControlledRepairLoop("plan-1", approvedProposal()), approvedProposal(), "plan-1")
 		const drift = finishControlledRepairAttempt(running, {
 			attempt: 1, changedPaths: ["src/other.ts"], diffReference: "diff://attempt-1",
 			checks: [{ id: "tests", status: "passed" }], scopeDrift: false,
 		})
 		expect(drift.status).toBe("stopped")
-		const bounded = createControlledRepairLoop("plan-1", ["src/a.ts"], { maxAttempts: 1 })
+		const bounded = createControlledRepairLoop("plan-1", approvedProposal(), { maxAttempts: 1 })
 		const attempt = startControlledRepairAttempt(bounded, approvedProposal(), "plan-1")
 		const failed = finishControlledRepairAttempt(attempt, {
 			attempt: 1, changedPaths: ["src/a.ts"], diffReference: "diff://attempt-1",
@@ -78,7 +78,7 @@ describe("ControlledRepairLoop", () => {
 	})
 
 	it("does not succeed when required validation checks are missing", () => {
-		const running = startControlledRepairAttempt(createControlledRepairLoop("plan-1", ["src/a.ts"]), approvedProposal(), "plan-1")
+		const running = startControlledRepairAttempt(createControlledRepairLoop("plan-1", approvedProposal()), approvedProposal(), "plan-1")
 		const incomplete = finishControlledRepairAttempt(running, {
 			attempt: 1, changedPaths: ["src/a.ts"], diffReference: "diff://attempt-1",
 			checks: [{ id: "tests", status: "passed" }], scopeDrift: false,
@@ -90,7 +90,7 @@ describe("ControlledRepairLoop", () => {
 	})
 
 	it("rejects empty diffs, duplicate checks and paths escaping the workspace", () => {
-		const running = startControlledRepairAttempt(createControlledRepairLoop("plan-1", ["src/a.ts"]), approvedProposal(), "plan-1")
+		const running = startControlledRepairAttempt(createControlledRepairLoop("plan-1", approvedProposal()), approvedProposal(), "plan-1")
 		expect(() => finishControlledRepairAttempt(running, {
 			attempt: 1, changedPaths: [], diffReference: "diff://attempt-1",
 			checks: [{ id: "tests", status: "passed" }], scopeDrift: false,
@@ -106,7 +106,7 @@ describe("ControlledRepairLoop", () => {
 	})
 
 	it("normalizes Windows separators before checking approved paths", () => {
-		const running = startControlledRepairAttempt(createControlledRepairLoop("plan-1", ["src\\a.ts"]), approvedProposal(), "plan-1")
+		const running = startControlledRepairAttempt(createControlledRepairLoop("plan-1", approvedProposal()), approvedProposal(), "plan-1")
 		const result = finishControlledRepairAttempt(running, {
 			attempt: 1, changedPaths: ["src/a.ts"], diffReference: "diff://attempt-1",
 			checks: [
@@ -119,7 +119,7 @@ describe("ControlledRepairLoop", () => {
 	})
 
 	it("cancellation prevents future attempts", () => {
-		const running = startControlledRepairAttempt(createControlledRepairLoop("plan-1", ["src/a.ts"]), approvedProposal(), "plan-1")
+		const running = startControlledRepairAttempt(createControlledRepairLoop("plan-1", approvedProposal()), approvedProposal(), "plan-1")
 		const stopped = cancelControlledRepairLoop(running)
 		expect(stopped.status).toBe("stopped")
 		expect(() => startControlledRepairAttempt(stopped, approvedProposal(), "plan-1")).toThrow("not active")
