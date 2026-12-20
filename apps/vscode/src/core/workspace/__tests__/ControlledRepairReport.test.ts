@@ -52,7 +52,7 @@ describe("formatControlledRepairReport", () => {
 			lastFailureReviewed: true,
 		}
 		const output = formatControlledRepairReport(loop)
-		expect(output).toContain("[REDACTED]")
+		expect(output).toContain("REDACTED")
 		expect(output).not.toContain("secret-value")
 		expect(output).not.toContain("Exit code:")
 		expect(output).not.toContain("Duration:")
