@@ -84,4 +84,20 @@ describe("retrieveRelevantProjectMemory", () => {
 		expect(() => retrieveRelevantProjectMemory("workspace-a", "SQLite", records, { maxRecords: 21 })).toThrow(/maxRecords/);
 		expect(() => retrieveRelevantProjectMemory("workspace-a", "SQLite", records, { maxCharacters: 12001 })).toThrow(/maxCharacters/);
 	});
+
+	it("splits compound category names into searchable terms", () => {
+		const technicalDecision = {
+			...record("decision", "Release process", "Keep release checks reproducible."),
+			category: "technical-decision" as const,
+		};
+		const result = retrieveRelevantProjectMemory("workspace-a", "technical", [technicalDecision]);
+		expect(result.records.map((entry) => entry.id)).toEqual(["decision"]);
+	});
+
+	it("rejects an excessive candidate set before ranking", () => {
+		const records = Array.from({ length: 501 }, (_, index) =>
+			record(String(index), "SQLite notes", "SQLite storage details."),
+		);
+		expect(() => retrieveRelevantProjectMemory("workspace-a", "SQLite", records)).toThrow(/candidates/);
+	});
 });
