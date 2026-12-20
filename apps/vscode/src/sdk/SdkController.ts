@@ -48,7 +48,7 @@ import { WorkspaceRootManager } from "@/core/workspace/WorkspaceRootManager"
 import { startDevelopmentExecutionTask, type DevelopmentExecutionState } from "@/core/workspace/DevelopmentExecution"
 import { approveDebuggingProposal, assertDebuggingProposalApproved, type DebuggingProposal } from "@/core/workspace/DebuggingEvidence"
 import { DevelopmentExecutionSessionBridge, normalizeApprovedRelativePath } from "@/core/workspace/DevelopmentExecutionSessionBridge"
-import { finishControlledRepairAttemptFromObservedPaths, type ControlledRepairLoop, type RepairAttemptResult } from "@/core/workspace/ControlledRepairLoop"
+import { createControlledRepairLoop, finishControlledRepairAttemptFromObservedPaths, startControlledRepairAttempt, type ControlledRepairLoop, type RepairAttemptResult } from "@/core/workspace/ControlledRepairLoop"
 import { formatControlledRepairReport } from "@/core/workspace/ControlledRepairReport"
 import { createControlledRepairValidationCheck } from "@/core/workspace/ControlledRepairValidation"
 import type { RepairValidationCheck } from "@/core/workspace/ControlledRepairLoop"
@@ -236,6 +236,7 @@ export class Controller {
 	private taskStart: SdkTaskStartCoordinator
 	private readonly developmentExecutionBridge = new DevelopmentExecutionSessionBridge()
 	private readonly controlledRepairValidationChecks = new Map<string, Map<string, RepairValidationCheck>>()
+	private readonly controlledRepairLoops = new Map<string, ControlledRepairLoop>()
 	private readonly controlledRepairDiffReferences = new Map<string, string[]>()
 	private compaction: SdkCompactionCoordinator
 	private sessionEvents: SdkSessionEventCoordinator
@@ -1098,6 +1099,7 @@ export class Controller {
 		this.providerConfigStoreSubscription.dispose()
 		this.developmentExecutionBridge.clearAll()
 		this.controlledRepairValidationChecks.clear()
+		this.controlledRepairLoops.clear()
 		this.controlledRepairDiffReferences.clear()
 		// Clear the remote config timer to prevent stale fetches
 		if (this.remoteConfigTimer) {
@@ -1709,6 +1711,7 @@ export class Controller {
 	clearDevelopmentExecutionSession(conversationId: string): void {
 		this.developmentExecutionBridge.clear(conversationId)
 		this.controlledRepairValidationChecks.delete(conversationId)
+		this.controlledRepairLoops.delete(conversationId)
 		this.controlledRepairDiffReferences.delete(conversationId)
 	}
 
@@ -1720,6 +1723,34 @@ export class Controller {
 	/** Returns observed on-disk edit paths for the bound or terminal BF2B conversation. */
 	getDevelopmentExecutionAppliedPaths(conversationId: string): string[] {
 		return this.developmentExecutionBridge.getAppliedPaths(conversationId)
+	}
+
+	/** Returns required checks for the active BF2B repair, without exposing mutable loop state. */
+	getActiveControlledRepairRequiredCheckIds(): string[] {
+		const session = this.sessions.getActiveSession()
+		const loop = session ? this.controlledRepairLoops.get(session.sessionId) : undefined
+		return loop ? [...loop.requiredCheckIds] : []
+	}
+
+	/** Runs a user-selected validation against the controller-owned active repair loop. */
+	async runActiveControlledRepairValidation(checkId: string, command: string): Promise<RepairValidationCheck> {
+		const session = this.sessions.getActiveSession()
+		const loop = session ? this.controlledRepairLoops.get(session.sessionId) : undefined
+		if (!session || !loop) throw new Error("No active BF2B controlled repair is available")
+		return this.runControlledRepairValidation(session.sessionId, loop, checkId, command)
+	}
+
+	/** Finalizes and retains the report for the active repair using only controller-owned evidence. */
+	finishActiveControlledRepairAttemptReport(): { loop: ControlledRepairLoop; report: string } {
+		const session = this.sessions.getActiveSession()
+		const loop = session ? this.controlledRepairLoops.get(session.sessionId) : undefined
+		if (!session || !loop) throw new Error("No active BF2B controlled repair is available")
+		const result = this.finishControlledRepairAttemptReportFromExecution(session.sessionId, loop, {
+			attempt: loop.attempts.length + 1,
+			scopeDrift: false,
+		})
+		this.controlledRepairLoops.set(session.sessionId, result.loop)
+		return result
 	}
 
 	/** Revalidates the session after every asynchronous boundary in validation execution. */
@@ -1905,8 +1936,19 @@ export class Controller {
 			undefined,
 			taskSettings,
 			undefined,
-			(conversationId) => this.developmentExecutionBridge.register(conversationId, runningState, taskId, workspaceRoot, approvedProposal.proposedPaths),
-			(conversationId) => this.developmentExecutionBridge.clear(conversationId),
+			(conversationId) => {
+				const loop = startControlledRepairAttempt(
+					createControlledRepairLoop(approvedPlanFingerprint, approvedProposal),
+					approvedProposal,
+					approvedPlanFingerprint,
+				)
+				this.controlledRepairLoops.set(conversationId, loop)
+				this.developmentExecutionBridge.register(conversationId, runningState, taskId, workspaceRoot, approvedProposal.proposedPaths)
+			},
+			(conversationId) => {
+				this.controlledRepairLoops.delete(conversationId)
+				this.developmentExecutionBridge.clear(conversationId)
+			},
 		)
 	}
 
@@ -1971,6 +2013,7 @@ export class Controller {
 		if (activeSession) {
 			this.developmentExecutionBridge.cancel(activeSession.sessionId)
 			this.controlledRepairValidationChecks.delete(activeSession.sessionId)
+			this.controlledRepairLoops.delete(activeSession.sessionId)
 			this.controlledRepairDiffReferences.delete(activeSession.sessionId)
 		}
 		// Fence first: mark resumable and invalidate provisioning before any abort await,
@@ -2039,6 +2082,7 @@ export class Controller {
 	async clearTask(): Promise<void> {
 		this.developmentExecutionBridge.clearAll()
 		this.controlledRepairValidationChecks.clear()
+		this.controlledRepairLoops.clear()
 		this.controlledRepairDiffReferences.clear()
 		this.pendingStartRetry = undefined
 		// No active task — UI returns to idle (input enabled, no buttons/thinking).

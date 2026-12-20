@@ -33,6 +33,27 @@ describe("development execution evidence access", () => {
 })
 
 describe("controlled repair reporting from execution evidence", () => {
+ 	it("exposes only required check ids from the active controller-owned repair loop", () => {
+		const controller = {
+			sessions: { getActiveSession: () => ({ sessionId: "conversation-1" }) },
+			controlledRepairLoops: new Map([["conversation-1", {
+				planFingerprint: "plan-1", approvedPaths: ["src/a.ts"], requiredCheckIds: ["build", "tests"],
+				maxAttempts: 1, attempts: [], status: "running", cancelRequested: false, lastFailureReviewed: true,
+			}]]),
+		}
+		expect(SdkController.prototype.getActiveControlledRepairRequiredCheckIds.call(controller as never)).toEqual(["build", "tests"])
+	})
+
+	it("rejects active validation when no controller-owned repair loop exists", async () => {
+		const controller = {
+			sessions: { getActiveSession: () => ({ sessionId: "conversation-1" }) },
+			controlledRepairLoops: new Map(),
+		}
+		await expect(SdkController.prototype.runActiveControlledRepairValidation.call(
+			controller as never, "tests", "bun test",
+		)).rejects.toThrow("No active BF2B controlled repair is available")
+	})
+
 	it("formats the repair report with only paths observed by the terminal execution bridge", () => {
 		const terminalState = {
 			planFingerprint: "plan-1",
