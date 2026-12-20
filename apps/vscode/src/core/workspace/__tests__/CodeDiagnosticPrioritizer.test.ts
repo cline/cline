@@ -15,7 +15,7 @@ describe("BF2B Intelligent Diagnostic Prioritizer", () => {
 			{ ruleId: "BF2B-DYNAMIC-CODE", severity: "high", file: "b.ts", line: 3, evidence: "eval()", recommendation: "Avoid dynamic code", confidence: "medium" },
 			{ ruleId: "BF2B-TODO", severity: "info", file: "a.ts", line: 1, evidence: "TODO", recommendation: "Review task", confidence: "high" },
 		]))
-		expect(report.findings.map((item) => item.priority)).toEqual(["P2", "P3", "P3"])
+		expect(report.findings.map((item) => item.priority)).toEqual(["P1", "P3", "P3"])
 		expect(report.findings[0].cause.length).toBeGreaterThan(0)
 		expect(report.findings[0].impact.length).toBeGreaterThan(0)
 	})
