@@ -31,3 +31,20 @@ export { createTddScenarioPlan, formatTddScenarioPlan } from "./TddScenarioPlann
 export { analyzeProjectCoverage, formatProjectCoverageReport } from "./CoverageIntelligence"
 export type { CoverageMetric, CoverageFileSummary, ProjectCoverageReport, ProjectCoverageOptions } from "./CoverageIntelligence"
 export type { TddScenarioCategory, TddScenario, TddScenarioInput, TddScenarioPlan } from "./TddScenarioPlanner"
+
+export {
+	createDevelopmentExecutionState,
+	approveDevelopmentExecution,
+	rejectDevelopmentExecution,
+	startDevelopmentExecutionTask,
+	finishDevelopmentExecutionTask,
+	requestDevelopmentExecutionCancellation,
+} from "./DevelopmentExecution"
+export type {
+	ExecutionApproval,
+	ExecutionStatus,
+	ExecutionTaskStatus,
+	ExecutionTaskDefinition,
+	ExecutionTaskState,
+	DevelopmentExecutionState,
+} from "./DevelopmentExecution"
