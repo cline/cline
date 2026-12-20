@@ -7,12 +7,16 @@ export interface RepairValidationCheck {
 	id: string
 	status: RepairCheckStatus
 	detail?: string
+	command?: string
+	exitCode?: number
+	durationMs?: number
 }
 
 export interface RepairAttemptResult {
 	attempt: number
 	changedPaths: string[]
 	diffReference: string
+	checkpointReference?: string
 	checks: RepairValidationCheck[]
 	scopeDrift: boolean
 }
@@ -119,12 +123,16 @@ export function finishControlledRepairAttempt(
 		const id = check.id.trim()
 		if (seenChecks.has(id)) throw new Error("Duplicate repair validation check id")
 		seenChecks.add(id)
-		return { ...check, id, detail: typeof check.detail === "string" ? check.detail.slice(0, 1000) : undefined }
+		if (check.command !== undefined && (typeof check.command !== "string" || !check.command.trim() || check.command.length > 1000)) throw new Error("Invalid validation command")
+		if (check.exitCode !== undefined && (!Number.isSafeInteger(check.exitCode) || Math.abs(check.exitCode) > 2147483647)) throw new Error("Invalid validation exit code")
+		if (check.durationMs !== undefined && (typeof check.durationMs !== "number" || !Number.isFinite(check.durationMs) || check.durationMs < 0 || check.durationMs > 86400000)) throw new Error("Invalid validation duration")
+		return { ...check, id, detail: typeof check.detail === "string" ? check.detail.slice(0, 1000) : undefined, command: typeof check.command === "string" ? check.command.trim() : undefined }
 	})
 	for (const id of loop.requiredCheckIds) {
 		if (!seenChecks.has(id)) checks.push({ id, status: "not_run", detail: "Required validation check was not reported." })
 	}
-	const attempt: RepairAttemptResult = { ...result, changedPaths, checks, scopeDrift }
+	if (result.checkpointReference !== undefined && (typeof result.checkpointReference !== "string" || !result.checkpointReference.trim() || result.checkpointReference.length > 512)) throw new Error("Invalid checkpoint reference")
+	const attempt: RepairAttemptResult = { ...result, checkpointReference: result.checkpointReference?.trim(), changedPaths, checks, scopeDrift }
 	const attempts = [...loop.attempts, attempt]
 	if (scopeDrift || checks.some((check) => check.status === "cancelled")) {
 		return { ...loop, attempts, status: "stopped", cancelRequested: checks.some((check) => check.status === "cancelled") }
