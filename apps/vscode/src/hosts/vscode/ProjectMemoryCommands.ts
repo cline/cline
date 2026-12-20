@@ -48,8 +48,17 @@ export function registerProjectMemoryCommands(globalState: ClineMemento): vscode
 		}
 
 		const enabled = globalState.get<boolean>(enabledKey(workspaceId), false)
+		const retrievalEnabled = enabled && store.isRetrievalEnabled(workspaceId)
 		const actions = enabled
-			? ["Consulter", "Ajouter", "Modifier", "Supprimer", "Exporter", "Désactiver"]
+			? [
+				"Consulter",
+				"Ajouter",
+				"Modifier",
+				"Supprimer",
+				"Exporter",
+				retrievalEnabled ? "Retirer l’autorisation de consultation par l’agent" : "Autoriser la consultation par l’agent",
+				"Désactiver",
+			]
 			: ["Activer"]
 		const action = await vscode.window.showQuickPick(actions, {
 			placeHolder: enabled
@@ -73,12 +82,30 @@ export function registerProjectMemoryCommands(globalState: ClineMemento): vscode
 
 		if (action === "Désactiver") {
 			await globalState.update(enabledKey(workspaceId), false)
-			void vscode.window.showInformationMessage("BF2B : mémoire désactivée. Les données existantes sont conservées.")
+			store.setRetrievalEnabled(workspaceId, false)
+			void vscode.window.showInformationMessage("BF2B : mémoire désactivée et consultation par l’agent révoquée. Les données existantes sont conservées.")
 			return
 		}
 
 		if (!enabled) return
 		try {
+			if (action === "Autoriser la consultation par l’agent") {
+				const confirmation = await vscode.window.showWarningMessage(
+					"Autoriser explicitement l’agent à consulter les notes locales pertinentes de ce workspace pour enrichir vos demandes ? Les notes resteront des données non fiables, limitées à ce workspace. Aucun contenu ne sera créé automatiquement.",
+					{ modal: true },
+					"Autoriser",
+				)
+				if (confirmation === "Autoriser") {
+					store.setRetrievalEnabled(workspaceId, true)
+					void vscode.window.showInformationMessage("BF2B : consultation par l’agent autorisée pour ce workspace.")
+				}
+				return
+			}
+			if (action === "Retirer l’autorisation de consultation par l’agent") {
+				store.setRetrievalEnabled(workspaceId, false)
+				void vscode.window.showInformationMessage("BF2B : consultation par l’agent désactivée.")
+				return
+			}
 			if (action === "Ajouter") {
 				const category = (await vscode.window.showQuickPick(CATEGORIES, { placeHolder: "Catégorie de mémoire" })) as ProjectMemoryCategory | undefined
 				if (!category) return

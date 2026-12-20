@@ -52,6 +52,8 @@ vi.mock("@cline/core", () => ({
 			mocks.storeInstance = this
 		}
 		create = mocks.create
+		isRetrievalEnabled = mocks.isRetrievalEnabled
+		setRetrievalEnabled = mocks.setRetrievalEnabled
 		list = mocks.list
 		export = mocks.exportMemory
 		delete = mocks.deleteMemory
@@ -80,6 +82,7 @@ describe("ProjectMemoryCommands", () => {
 		mocks.showInformationMessage.mockResolvedValue(undefined)
 		mocks.list.mockReturnValue([])
 		globalState.get.mockReturnValue(false)
+		mocks.isRetrievalEnabled.mockReturnValue(false)
 		globalState.update.mockResolvedValue(undefined)
 		registerProjectMemoryCommands(globalState as any)
 	})
@@ -116,6 +119,33 @@ describe("ProjectMemoryCommands", () => {
 		expect(mocks.list).not.toHaveBeenCalled()
 		expect(mocks.create).not.toHaveBeenCalled()
 	})
+
+	it("requires a separate modal consent before enabling agent retrieval", async () => {
+		globalState.get.mockReturnValue(true)
+		mocks.isRetrievalEnabled.mockReturnValue(false)
+		mocks.showQuickPick.mockResolvedValueOnce("Autoriser la consultation par l’agent")
+		mocks.showWarningMessage.mockResolvedValueOnce("Autoriser")
+		await mocks.commandHandler?.()
+		expect(mocks.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining("Autoriser explicitement l’agent"), { modal: true }, "Autoriser")
+		expect(mocks.setRetrievalEnabled).toHaveBeenCalledWith("workspace-sha256-v1:test", true)
+	});
+
+	it("does not enable agent retrieval when the consent dialog is cancelled", async () => {
+		globalState.get.mockReturnValue(true)
+		mocks.isRetrievalEnabled.mockReturnValue(false)
+		mocks.showQuickPick.mockResolvedValueOnce("Autoriser la consultation par l’agent")
+		mocks.showWarningMessage.mockResolvedValueOnce(undefined)
+		await mocks.commandHandler?.()
+		expect(mocks.setRetrievalEnabled).not.toHaveBeenCalled()
+	});
+
+	it("allows retrieval consent to be revoked independently", async () => {
+		globalState.get.mockReturnValue(true)
+		mocks.isRetrievalEnabled.mockReturnValue(true)
+		mocks.showQuickPick.mockResolvedValueOnce("Retirer l’autorisation de consultation par l’agent")
+		await mocks.commandHandler?.()
+		expect(mocks.setRetrievalEnabled).toHaveBeenCalledWith("workspace-sha256-v1:test", false)
+	});
 
 	it("creates only explicitly user-authored records in an enabled workspace", async () => {
 		globalState.get.mockReturnValue(true)
@@ -240,6 +270,7 @@ describe("ProjectMemoryCommands", () => {
 		await mocks.commandHandler?.()
 
 		expect(globalState.update).toHaveBeenCalledWith("bf2b.projectMemory.enabled:workspace-sha256-v1:test", false)
+		expect(mocks.setRetrievalEnabled).toHaveBeenCalledWith("workspace-sha256-v1:test", false)
 		expect(mocks.deleteMemory).not.toHaveBeenCalled()
 		expect(mocks.close).not.toHaveBeenCalled()
 	})
