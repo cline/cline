@@ -31,7 +31,11 @@ describe("createControlledRepairValidationCheck", () => {
 		expect(createControlledRepairValidationCheck("tests", {
 			...evidence,
 			completion: { exitCode: 0, terminalClosed: true },
-		})).toMatchObject({ status: "not_run", exitCode: undefined })
+		})).toMatchObject({ status: "not_run" })
+		expect(createControlledRepairValidationCheck("tests", {
+			...evidence,
+			completion: { exitCode: 0, terminalClosed: true },
+		})).not.toHaveProperty("exitCode")
 	})
 
 	it("records process signals as failures, not user cancellation", () => {
