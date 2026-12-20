@@ -15,5 +15,6 @@ export {
 	SqliteProjectMemoryStore,
 	type SqliteProjectMemoryStoreOptions,
 } from "./sqlite-project-memory-store";
+export { retrieveRelevantProjectMemory, type ProjectMemoryRetrievalOptions, type ProjectMemoryRetrievalResult } from "./project-memory-retrieval";
 export type { TeamStore } from "./team-store";
 export { SqliteTeamStore, type SqliteTeamStoreOptions } from "./team-store";
