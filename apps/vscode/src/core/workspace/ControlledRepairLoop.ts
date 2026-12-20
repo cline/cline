@@ -115,7 +115,7 @@ export function finishControlledRepairAttempt(
 	const changedPaths = [...new Set(result.changedPaths.map((path) => normalizeWorkspaceRelativePath(path, "changed repair path")))]
 	const scopeDrift = result.scopeDrift === true || changedPaths.some((path) => !loop.approvedPaths.includes(path))
 	const seenChecks = new Set<string>()
-	const checks = result.checks.map((check) => {
+	const checks: RepairValidationCheck[] = result.checks.map((check): RepairValidationCheck => {
 		if (!check || typeof check !== "object" || typeof check.id !== "string" || !check.id.trim() || check.id.length > 128 ||
 			!["passed", "failed", "skipped", "not_run", "cancelled"].includes(check.status)) {
 			throw new Error("Invalid repair validation result")
