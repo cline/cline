@@ -405,6 +405,12 @@ export class Controller {
 		this.diffEdits = new SdkDiffEditCoordinator({
 			getCwd: () => this.getWorkspaceRoot(),
 			isBackgroundEditEnabled: () => !!this.stateManager.getGlobalSettingsKey("backgroundEditEnabled"),
+			onAppliedEdit: (context, changedPaths) => {
+				const conversationId = context.conversationId
+				if (conversationId && this.developmentExecutionBridge.hasBinding(conversationId)) {
+					this.developmentExecutionBridge.recordAppliedPaths(conversationId, changedPaths)
+				}
+			},
 		})
 		this.interactions = new SdkInteractionCoordinator({
 			messages: this.messages,

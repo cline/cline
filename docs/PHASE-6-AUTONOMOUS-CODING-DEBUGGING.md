@@ -97,6 +97,8 @@ This adapter is a tested evidence-normalization boundary, **not yet a command ru
 - [ ] Validate the final commit with CI before reporting completion.
 - [ ] Complete regression review and update operational guidance.
 
+**Applied-edit evidence integration:** `SdkDiffEditCoordinator` snapshots target files before and after a successful SDK write and reports only byte-level changes observed on disk. The controller correlates those paths with the exact Cline conversation; the session bridge rechecks the active binding and immutable approved scope, retains observed paths for audit after revocation, and revokes a session if an observed change is out of scope. Failed writes, unchanged files, unreadable snapshots, and conversations without a live BF2B binding do not produce applied-path evidence. This evidence records changed paths only; it is not a diff reference, checkpoint, validation result, or proof that a repair passed.
+
 **Integration boundary:** `ControlledRepairReport` currently formats a `ControlledRepairLoop` ledger but is not wired into `SdkController` or the Cline session lifecycle. `DevelopmentExecutionSessionBridge` records task terminal outcomes only; those outcomes are not build, lint, typecheck, or test evidence. Phase 6.5 must remain open until a trusted producer records actual validation results and the report is exposed through an explicit, tested workflow.
 
 ## Initial test matrix

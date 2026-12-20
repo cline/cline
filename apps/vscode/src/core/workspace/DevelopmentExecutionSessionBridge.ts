@@ -20,6 +20,7 @@ type ActiveExecution = {
 	taskId: string
 	workspaceRoot: string
 	approvedPaths: ReadonlySet<string>
+	appliedPaths: Set<string>
 }
 
 type RegisteredExecution = ActiveExecution | { status: "revoked"; reason: string }
@@ -125,6 +126,7 @@ async function getAffectedEditPaths(
 export class DevelopmentExecutionSessionBridge {
 	private readonly sessions = new Map<string, RegisteredExecution>()
 	private readonly terminalStates = new Map<string, DevelopmentExecutionState>()
+	private readonly appliedPathsByConversation = new Map<string, Set<string>>()
 
 	register(
 		conversationId: string,
@@ -152,6 +154,7 @@ export class DevelopmentExecutionSessionBridge {
 			taskId,
 			workspaceRoot: path.resolve(workspaceRoot),
 			approvedPaths: new Set(normalizedPaths),
+			appliedPaths: new Set(),
 		})
 	}
 
@@ -171,6 +174,32 @@ export class DevelopmentExecutionSessionBridge {
 		this.sessions.set(id, { ...current, state, taskId })
 	}
 
+	/**
+	 * Records paths only when the edit coordinator observed a real before/after content change.
+	 * The active binding and immutable approved scope are rechecked at record time.
+	 */
+	recordAppliedPaths(conversationId: string, changedPaths: string[]): void {
+		const id = conversationId.trim()
+		const current = this.sessions.get(id)
+		if (!current || current.status !== "active") throw new Error("No active BF2B execution is bound to this Cline conversation")
+		if (!Array.isArray(changedPaths) || changedPaths.length === 0 || changedPaths.length > 100) {
+			throw new Error("Applied-edit evidence must contain between 1 and 100 changed paths")
+		}
+		const normalized = changedPaths.map(normalizeApprovedRelativePath)
+		for (const filePath of normalized) current.appliedPaths.add(filePath)
+		if (normalized.some((filePath) => !current.approvedPaths.has(filePath))) {
+			this.revoke(id, "Observed file changes exceeded the approved BF2B scope")
+			throw new Error("Observed file changes exceeded the approved BF2B scope; execution binding revoked")
+		}
+	}
+
+	getAppliedPaths(conversationId: string): string[] {
+		const id = conversationId.trim()
+		const entry = this.sessions.get(id)
+		if (entry?.status === "active") return [...entry.appliedPaths].sort()
+		return [...(this.appliedPathsByConversation.get(id) ?? [])].sort()
+	}
+
 	/** Record only a terminal result confirmed by Cline's session events. */
 	finish(
 		conversationId: string,
@@ -181,6 +210,7 @@ export class DevelopmentExecutionSessionBridge {
 		if (!current || current.status !== "active") return undefined
 		const terminal = finishDevelopmentExecutionTask(current.state, current.taskId, result)
 		this.terminalStates.set(id, terminal)
+		this.appliedPathsByConversation.set(id, new Set(current.appliedPaths))
 		this.revoke(id, "BF2B execution task has reached a terminal state")
 		return terminal
 	}
@@ -193,6 +223,7 @@ export class DevelopmentExecutionSessionBridge {
 		const cancellationRequested = requestDevelopmentExecutionCancellation(current.state)
 		const terminal = cancelDevelopmentExecutionTask(cancellationRequested, current.taskId)
 		this.terminalStates.set(id, terminal)
+		this.appliedPathsByConversation.set(id, new Set(current.appliedPaths))
 		this.revoke(id, "BF2B execution task was cancelled")
 		return terminal
 	}
@@ -207,6 +238,8 @@ export class DevelopmentExecutionSessionBridge {
 	}
 
 	private revoke(conversationId: string, reason: string): void {
+		const current = this.sessions.get(conversationId)
+		if (current?.status === "active") this.appliedPathsByConversation.set(conversationId, new Set(current.appliedPaths))
 		this.sessions.set(conversationId, { status: "revoked", reason })
 	}
 
@@ -228,6 +261,7 @@ export class DevelopmentExecutionSessionBridge {
 		const id = conversationId.trim()
 		this.sessions.delete(id)
 		this.terminalStates.delete(id)
+		this.appliedPathsByConversation.delete(id)
 	}
 
 	async authorizeToolCall(

@@ -222,6 +222,26 @@ describe("DevelopmentExecutionSessionBridge", () => {
 		expect(await authorize(bridge, "conversation-b", request, approval)).toMatchObject({ managed: true, authorized: false })
 	})
 
+	it("records observed changed paths only inside approved scope and preserves them after finish", () => {
+		const bridge = new DevelopmentExecutionSessionBridge()
+		bind(bridge)
+		bridge.recordAppliedPaths("conversation-a", ["src/a.ts"])
+		expect(bridge.getAppliedPaths("conversation-a")).toEqual(["src/a.ts"])
+		const terminal = bridge.finish("conversation-a", { success: true })
+		expect(terminal?.status).toBe("completed")
+		expect(bridge.getAppliedPaths("conversation-a")).toEqual(["src/a.ts"])
+		bridge.forgetTerminatedConversation("conversation-a")
+		expect(bridge.getAppliedPaths("conversation-a")).toEqual([])
+	})
+
+	it("preserves observed out-of-scope changes and revokes the binding", () => {
+		const bridge = new DevelopmentExecutionSessionBridge()
+		bind(bridge)
+		expect(() => bridge.recordAppliedPaths("conversation-a", ["src/other.ts"])).toThrow("scope")
+		expect(bridge.hasBinding("conversation-a")).toBe(true)
+		expect(bridge.getAppliedPaths("conversation-a")).toEqual(["src/other.ts"])
+	})
+
 	it("records a Cline-confirmed success and revokes subsequent tool calls", async () => {
 		const bridge = new DevelopmentExecutionSessionBridge()
 		bind(bridge)
