@@ -4,7 +4,7 @@
 
 - **5.4.1 — Storage contract and SQLite store:** implemented; CI #82 passed.
 - **5.4.2 — Workspace identity and trust:** canonical-path identity and trust checks implemented; VS Code command boundary now calls the helper before every memory operation. CI #91 passed for the identity/trust increment.
-- **5.4.3 — User controls:** initial VS Code command surface is implemented and CI #102 passed (SDK/CLI build, typecheck, lint, VS Code compile and unit-test job). The command adapter itself does not yet have dedicated automated host-command tests. This sub-phase remains open until those tests and a final UX/security audit are complete.
+- **5.4.3 — User controls:** VS Code command surface and an initial dedicated host-command test suite are implemented. CI #105 passed all 11 steps, including VS Code unit tests. This sub-phase remains open until broader CRUD/export/cancellation coverage and a final UX/security audit are complete.
 - **5.4.4 — Controlled retrieval:** not started. Do not implement until 5.4.3 is complete.
 
 ## Objective
@@ -77,9 +77,11 @@ The store validates records and bounds title/content sizes. It rejects common cr
 - [x] Keep memory disabled by default and require explicit per-workspace opt-in.
 - [x] Use shared storage abstraction for consent state.
 - [x] Register the command in the VS Code extension and command registry.
-- [ ] Add dedicated automated tests for the host command adapter (including disabled state, trust rejection, CRUD, export, and cancellation paths).
+- [x] Add initial dedicated host-command tests for explicit opt-in, untrusted-workspace rejection, disabled-by-default behavior, user-authored record creation, and store disposal.
+- [ ] Extend automated coverage to edit/delete/export and cancellation paths.
 - [ ] Complete a manual UX/security audit of multi-root workspace selection and export destination behavior.
-- [ ] Confirm all documentation and command metadata remain aligned.
+- [x] Align this phase document with the implementation and CI #105 status.
+- [ ] Recheck command metadata during final UX/security audit.
 
 ### 5.4.4 — Controlled retrieval
 
@@ -93,7 +95,7 @@ The store validates records and bounds title/content sizes. It rejects common cr
 
 The store defaults to `resolveDbDataDir()/project-memory.db`; tests can inject an explicit database path. Its API accepts workspace identity strings and does not authenticate callers. Therefore, a raw caller-supplied identifier must never be used at a host boundary. The VS Code command adapter resolves trust and canonical identity immediately before the operations and uses the resulting `workspaceId`.
 
-The current UI writes only user-authored records with provenance `user`. It does not create agent-approved or tool-observed records. The current CI #102 confirms compilation and the existing VS Code unit-test job, but does not substitute for dedicated tests of the new command adapter.
+The current UI writes only user-authored records with provenance `user`. It does not create agent-approved or tool-observed records. CI #105 confirms SDK/CLI build, typecheck, lint, VS Code compilation, and the VS Code unit-test job. The dedicated Vitest suite currently covers opt-in, trust rejection, disabled-by-default behavior, user-authored creation, and disposal; it does not yet cover the full edit/delete/export/cancellation matrix.
 
 ## Exit criteria
 
