@@ -464,6 +464,35 @@ describe("createProviderConfigStore", () => {
 		expectResolvedSelection(store.readSelection(providerId, "act"), selection, modelInfoA)
 	})
 
+	it.each([
+		"plan",
+		"act",
+	] as const)("restores the %s model independently of the provider's last selection after reload", async (mode) => {
+		const { createProviderConfigStore } = await import("./store")
+		const providerId = parseProviderId("deepseek")
+		const pro = "deepseek-v4-pro"
+		const flash = "deepseek-v4-flash"
+		mocks.setGeneratedModels(providerId, { [pro]: modelInfoA, [flash]: modelInfoB })
+		mocks.setApiConfiguration({
+			planActSeparateModelsSetting: true,
+			planModeApiProvider: "deepseek",
+			actModeApiProvider: "deepseek",
+			planModeApiModelId: pro,
+			actModeApiModelId: flash,
+		})
+		mocks.setProviderSettings({ deepseek: { provider: providerId, model: mode === "plan" ? flash : pro } })
+		const store = createProviderConfigStore()
+
+		expect(store.readSelection(providerId, "plan")).toMatchObject({ modelId: pro, modelInfo: modelInfoA })
+		expect(store.readSelection(providerId, "act")).toMatchObject({ modelId: flash, modelInfo: modelInfoB })
+
+		store.commitSelection(providerId, mode, { providerId, modelId: "custom-model" })
+		const otherMode = mode === "plan" ? "act" : "plan"
+		expect(store.readSelection(providerId, otherMode)).toMatchObject(
+			otherMode === "plan" ? { modelId: pro, modelInfo: modelInfoA } : { modelId: flash, modelInfo: modelInfoB },
+		)
+	})
+
 	it("hydrates a generic provider selection from providers.json after reload", async () => {
 		const { createProviderConfigStore } = await import("./store")
 		mocks.setProviderSettings({ zai: { provider: "zai", model: "manual-zai-model" } })
