@@ -1,0 +1,94 @@
+# Phase 6 — Autonomous Coding & Debugging
+
+## Statut
+
+- Phase 5.4 automated validation: complete; CI #142 and the documentation-head CI #143 passed.
+- Manual interactive VS Code desktop UX check: deferred at the project owner's request; not claimed as passed.
+- Phase 6 starts with a controlled orchestration contract. This phase does not authorize unrestricted autonomy.
+
+## Objective
+
+Deliver incremental, traceable implementation and debugging workflows by orchestrating the existing Cline runtime, tool system, checkpoint/diff flow, and approval model. Do not introduce a parallel agent execution loop.
+
+## Non-negotiable safety invariants
+
+1. Every implementation run is linked to a reviewed plan and stable plan/task identifiers.
+2. No task is dispatched before explicit user approval of the current plan and scope.
+3. Existing tool permission checks and per-tool approval prompts remain authoritative; BF2B must not bypass or weaken them.
+4. Any material scope change invalidates the prior approval and requires review again.
+5. Cancellation prevents new task dispatch after the cancellation boundary; in-flight tool behavior follows the existing runtime cancellation contract.
+6. Task completion is derived from actual runtime/tool/validation outcomes, never from model prose alone.
+7. Partial completion, tool failure, timeout, cancellation, and validation failure are distinct states.
+8. Changes remain reviewable through existing checkpoints and diffs. No automatic commit, push, merge, release, or deployment.
+9. Debugging proposals must be evidence-linked, bounded, and reviewable before code changes.
+10. No background writes, hidden terminal commands, or expanded filesystem/network permissions.
+
+## Delivery increments
+
+### 6.1 — Execution contract and state model
+
+- Define typed plan/task execution states and legal transitions.
+- Bind every execution to a plan fingerprint and approved scope.
+- Reject duplicate, unknown, stale, or unapproved task dispatch requests.
+- Model cancellation and partial completion explicitly.
+- Add deterministic unit tests for transitions, invalid transitions, approval revocation, and cancellation boundaries.
+- No agent dispatch or file modification in this increment.
+
+### 6.2 — Approved task orchestration adapter
+
+- Identify the narrowest supported Cline runtime entry point and lifecycle events.
+- Dispatch only tasks approved in the current plan revision.
+- Preserve all existing tool approval and permission checks.
+- Correlate runtime/tool events with plan and task IDs.
+- Add integration tests proving denied actions remain denied and unapproved tasks are never dispatched.
+
+### 6.3 — Evidence-based debugging
+
+- Normalize compiler, linter, test, and runtime diagnostics into evidence records.
+- Keep observed facts separate from model-generated hypotheses.
+- Bound diagnostic count, payload size, retry count, and analysis scope.
+- Require explicit approval before applying a proposed fix.
+- Test malformed diagnostics, duplicate evidence, secret redaction, and unsupported error formats.
+
+### 6.4 — Controlled repair loop
+
+- Support one bounded repair attempt at a time, with a fresh diff and validation result after each attempt.
+- Never auto-accept a patch or silently expand scope.
+- Stop on cancellation, repeated failure, scope drift, or configured retry limit.
+- Require user review before continuing after a failed or risky repair.
+
+### 6.5 — Reporting and regression validation
+
+- Report changed paths, diff/checkpoint references, commands actually run, exit codes, durations, and test outcomes.
+- Distinguish not-run, skipped, cancelled, failed, and passed checks.
+- Validate the final commit with CI before reporting completion.
+- Update user documentation and operational guidance.
+
+## Initial test matrix
+
+| Area | Required cases |
+|---|---|
+| Approval | no approval, approval, rejection, stale approval, changed plan fingerprint |
+| Dispatch | approved task only, duplicate dispatch, unknown task, dependency not complete |
+| State | valid transitions, invalid transitions, terminal states, partial completion |
+| Cancellation | before dispatch, between tasks, during in-flight task, after completion |
+| Runtime evidence | tool success/failure, missing event, malformed event, contradictory model claim |
+| Scope control | changed paths outside approval, newly requested tool, added dependency |
+| Debugging | diagnostic normalization, secret redaction, bounded retries, user-approved patch only |
+| Regression | existing Cline permission prompts, checkpoints, diff review, runtime behavior |
+
+## Exit criteria
+
+- 6.1 state model and tests pass before any execution adapter is implemented.
+- 6.2 integration tests demonstrate that BF2B cannot bypass Cline permissions or dispatch unapproved tasks.
+- 6.3 and 6.4 demonstrate evidence-based status, bounded retries, cancellation, and explicit repair approval.
+- Final CI is green on the exact branch head.
+- Manual VS Code UX remains a deferred external check until the owner asks to perform it; it must not be silently marked complete.
+
+## Explicitly out of scope
+
+- Unrestricted autonomous shell or filesystem access.
+- Disabling or replacing existing Cline approvals.
+- Automatic commits, pushes, merges, releases, or deployments.
+- A parallel agent runtime or a new permission system.
+- Claiming successful repair without actual validation evidence.
