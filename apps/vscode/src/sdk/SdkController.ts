@@ -49,6 +49,8 @@ import { approveDebuggingProposal, assertDebuggingProposalApproved, type Debuggi
 import { DevelopmentExecutionSessionBridge, normalizeApprovedRelativePath } from "@/core/workspace/DevelopmentExecutionSessionBridge"
 import { finishControlledRepairAttemptFromObservedPaths, type ControlledRepairLoop, type RepairAttemptResult } from "@/core/workspace/ControlledRepairLoop"
 import { formatControlledRepairReport } from "@/core/workspace/ControlledRepairReport"
+import { createControlledRepairValidationCheck } from "@/core/workspace/ControlledRepairValidation"
+import type { RepairValidationCheck } from "@/core/workspace/ControlledRepairLoop"
 import { routeDevelopmentExecutionToolApproval } from "@/core/workspace/DevelopmentExecutionApproval"
 import { HostProvider } from "@/hosts/host-provider"
 import { appendProjectMemoryPromptContext } from "@/hosts/vscode/project-memory-prompt-context"
@@ -231,6 +233,7 @@ export class Controller {
 	private taskControl: SdkTaskControlCoordinator
 	private taskStart: SdkTaskStartCoordinator
 	private readonly developmentExecutionBridge = new DevelopmentExecutionSessionBridge()
+	private readonly controlledRepairValidationChecks = new Map<string, Map<string, RepairValidationCheck>>()
 	private compaction: SdkCompactionCoordinator
 	private sessionEvents: SdkSessionEventCoordinator
 	private cloud!: SdkCloudSessionCoordinator
@@ -1710,6 +1713,89 @@ export class Controller {
 	}
 
 	/**
+	 * Runs one explicitly confirmed validation in the visible VS Code terminal.
+	 * The resulting check is retained internally and cannot be replaced by caller metadata.
+	 */
+	async runControlledRepairValidation(
+		conversationId: string,
+		loop: ControlledRepairLoop,
+		checkId: string,
+		command: string,
+	): Promise<RepairValidationCheck> {
+		const terminalState = this.developmentExecutionBridge.getTerminalState(conversationId)
+		if (!terminalState) throw new Error("BF2B execution has no recorded terminal state")
+		if (terminalState.planFingerprint !== loop.planFingerprint) {
+			throw new Error("BF2B execution evidence belongs to a different repair plan")
+		}
+		if (terminalState.status !== "completed" || terminalState.tasks.some((task) => task.status !== "succeeded")) {
+			throw new Error("BF2B implementation task must complete successfully before validation")
+		}
+		if (loop.status !== "running" || loop.cancelRequested) throw new Error("No active repair attempt can accept validation")
+		const normalizedId = checkId.trim()
+		if (!normalizedId || !loop.requiredCheckIds.includes(normalizedId)) {
+			throw new Error("Validation check is not required by this repair plan")
+		}
+		const normalizedCommand = command.trim()
+		if (!normalizedCommand || normalizedCommand.length > 1000) throw new Error("Invalid validation command")
+		const attemptKey = `${loop.planFingerprint}:${loop.attempts.length + 1}:${normalizedId}`
+		const existing = this.controlledRepairValidationChecks.get(conversationId)?.get(attemptKey)
+		if (existing) throw new Error("This validation check has already been recorded for the current attempt")
+
+		const approval = await HostProvider.window.showMessage(
+			ShowMessageRequest.create({
+				type: ShowMessageType.WARNING,
+				message: `Run validation “${normalizedId}” in the visible VS Code terminal?`,
+				options: {
+					modal: true,
+					items: ["Run exact command", "Cancel"],
+					detail: normalizedCommand,
+				},
+			}),
+		)
+		if (approval.selectedOption !== "Run exact command") {
+			const check = createControlledRepairValidationCheck(normalizedId, {
+				command: normalizedCommand,
+				durationMs: 0,
+			})
+			this.storeControlledRepairValidationCheck(conversationId, attemptKey, check)
+			return check
+		}
+
+		const startedAt = Date.now()
+		let process: ReturnType<VscodeTerminalManager["runCommand"]> | undefined
+		let completion: ReturnType<NonNullable<typeof process>["getCompletionDetails"]> | undefined
+		try {
+			const workspaceRoot = await this.getWorkspaceRoot()
+			const manager = this._terminalManager ?? (this._terminalManager = new VscodeTerminalManager())
+			this.applyTerminalSettings(manager)
+			const terminal = await manager.getOrCreateTerminal(workspaceRoot)
+			process = manager.runCommand(terminal, normalizedCommand)
+			await process
+			completion = process.getCompletionDetails?.()
+		} catch (error) {
+			Logger.warn("[SdkController] Controlled repair validation could not be observed:", error)
+			completion = process?.getCompletionDetails?.()
+		}
+		const check = createControlledRepairValidationCheck(normalizedId, {
+			command: normalizedCommand,
+			durationMs: Math.max(0, Date.now() - startedAt),
+			completion,
+		})
+		this.storeControlledRepairValidationCheck(conversationId, attemptKey, check)
+		return check
+	}
+
+	private storeControlledRepairValidationCheck(conversationId: string, key: string, check: RepairValidationCheck): void {
+		let checks = this.controlledRepairValidationChecks.get(conversationId)
+		if (!checks) {
+			checks = new Map<string, RepairValidationCheck>()
+			this.controlledRepairValidationChecks.set(conversationId, checks)
+		}
+		if (checks.has(key)) throw new Error("Validation evidence is immutable once recorded")
+		checks.set(key, check)
+	}
+
+	/**
 	 * Completes a repair attempt from the terminal BF2B execution ledger and its observed edits.
 	 * Diff and validation evidence must still be supplied by their independent trusted producers.
 	 */
@@ -1727,10 +1813,21 @@ export class Controller {
 			throw new Error("BF2B execution still has unfinished tasks")
 		}
 		const appliedPaths = this.developmentExecutionBridge.getAppliedPaths(conversationId)
-		return finishControlledRepairAttemptFromObservedPaths(loop, result, {
+		const attemptKeyPrefix = `${loop.planFingerprint}:${loop.attempts.length + 1}:`
+		const recordedChecks = this.controlledRepairValidationChecks.get(conversationId)
+		const checks = loop.requiredCheckIds.map((id) => recordedChecks?.get(attemptKeyPrefix + id))
+		if (checks.some((check) => !check)) {
+			throw new Error("Every required validation must be executed and recorded in the VS Code terminal before reporting")
+		}
+		const completed = finishControlledRepairAttemptFromObservedPaths(loop, { ...result, checks: checks as RepairValidationCheck[] }, {
 			planFingerprint: terminalState.planFingerprint,
 			appliedPaths,
 		})
+		if (completed.attempts.length > loop.attempts.length) {
+			const recorded = this.controlledRepairValidationChecks.get(conversationId)
+			for (const id of loop.requiredCheckIds) recorded?.delete(attemptKeyPrefix + id)
+		}
+		return completed
 	}
 
 	/**

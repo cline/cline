@@ -45,7 +45,7 @@ describe("controlled repair reporting from execution evidence", () => {
 			getTerminalState: vi.fn(() => terminalState),
 			getAppliedPaths: vi.fn(() => ["src/observed.ts"]),
 		}
-		const controller = { developmentExecutionBridge: bridge }
+		const controller = { developmentExecutionBridge: bridge, controlledRepairValidationChecks: new Map([["conversation-1", new Map([["plan-1:1:tests", { id: "tests", status: "passed", command: "bun test", exitCode: 0, durationMs: 120 }]])]]) }
 		const loop = {
 			planFingerprint: "plan-1",
 			approvedPaths: ["src/observed.ts"],
