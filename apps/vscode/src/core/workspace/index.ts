@@ -10,3 +10,6 @@ export { WorkspaceRootManager } from "./WorkspaceRootManager"
 
 export { analyzeProject, formatProjectAnalysisReport } from "./ProjectIntelligence"
 export type { ProjectAnalysisOptions, ProjectAnalysisReport } from "./ProjectIntelligence"
+
+export { analyzeProjectArchitecture, formatProjectArchitectureReport } from "./ProjectArchitecture"
+export type { ProjectArchitectureOptions, ProjectArchitectureReport, ArchitectureNode, ArchitectureEdge } from "./ProjectArchitecture"
