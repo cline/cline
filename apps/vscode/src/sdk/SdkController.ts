@@ -1613,10 +1613,16 @@ export class Controller {
 		await this.postStateToWebview()
 	}
 
-	/** Bind an explicitly approved BF2B execution to its exact Cline conversation. */
-	registerDevelopmentExecutionSession(conversationId: string, state: DevelopmentExecutionState, taskId: string): void {
+	/** Bind approved BF2B work to a conversation and its explicit workspace-relative edit scope. */
+	registerDevelopmentExecutionSession(
+		conversationId: string,
+		state: DevelopmentExecutionState,
+		taskId: string,
+		workspaceRoot: string,
+		approvedPaths: string[],
+	): void {
 		if (this.isDisposed) throw new Error("SdkController is disposed")
-		this.developmentExecutionBridge.register(conversationId, state, taskId)
+		this.developmentExecutionBridge.register(conversationId, state, taskId, workspaceRoot, approvedPaths)
 	}
 
 	/** Refresh a bound execution after a task state transition; invalid states revoke the binding. */
@@ -1653,11 +1659,13 @@ export class Controller {
 		state: DevelopmentExecutionState,
 		taskId: string,
 		approvedPlanFingerprint: string,
+		approvedPaths: string[],
 		images?: string[],
 		files?: string[],
 		taskSettings?: Partial<Settings>,
 	): Promise<string | undefined> {
 		if (this.isDisposed) throw new Error("SdkController is disposed")
+		const workspaceRoot = await this.getWorkspaceRoot()
 		const runningState = startDevelopmentExecutionTask(state, taskId, approvedPlanFingerprint)
 		return this.initTaskInternal(
 			prompt,
@@ -1666,7 +1674,7 @@ export class Controller {
 			undefined,
 			taskSettings,
 			undefined,
-			(conversationId) => this.developmentExecutionBridge.register(conversationId, runningState, taskId),
+			(conversationId) => this.developmentExecutionBridge.register(conversationId, runningState, taskId, workspaceRoot, approvedPaths),
 			(conversationId) => this.developmentExecutionBridge.clear(conversationId),
 		)
 	}

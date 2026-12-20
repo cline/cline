@@ -1,4 +1,7 @@
-import { describe, expect, it } from "bun:test"
+import * as fs from "node:fs/promises"
+import * as os from "node:os"
+import * as path from "node:path"
+import { afterEach, beforeEach, describe, expect, it } from "bun:test"
 import { approveDevelopmentExecution, createDevelopmentExecutionState, startDevelopmentExecutionTask } from "../DevelopmentExecution"
 import { DevelopmentExecutionSessionBridge } from "../DevelopmentExecutionSessionBridge"
 
@@ -13,22 +16,39 @@ const request = { toolCallId: "call-1", toolName: "editor", input: { path: "src/
 const approval = { requestToolApproval: async () => ({ approved: true }) }
 
 describe("DevelopmentExecutionSessionBridge", () => {
+	let workspaceRoot: string
+	beforeEach(async () => {
+		workspaceRoot = await fs.mkdtemp(path.join(os.tmpdir(), "bf2b-execution-scope-"))
+	})
+	afterEach(async () => {
+		await fs.rm(workspaceRoot, { recursive: true, force: true })
+	})
+	function bind(bridge: DevelopmentExecutionSessionBridge, conversationId = "conversation-a", state = runningState(), approvedPaths = ["src/a.ts"]) {
+		bridge.register(conversationId, state, "task-1", workspaceRoot, approvedPaths)
+	}
+
 	it("does not manage conversations that were never explicitly bound", async () => {
 		const bridge = new DevelopmentExecutionSessionBridge()
 		expect(await bridge.authorizeToolCall("conversation-a", request, approval)).toEqual({ managed: false })
 	})
 
+	it("requires an explicit non-empty workspace-relative file scope", () => {
+		const bridge = new DevelopmentExecutionSessionBridge()
+		expect(() => bridge.register("conversation-a", runningState(), "task-1", workspaceRoot, [])).toThrow("explicit file scope")
+		expect(() => bridge.register("conversation-a", runningState(), "task-1", workspaceRoot, ["../secret.txt"])).toThrow("traversal")
+	})
+
 	it("binds only approved running tasks and rejects duplicate bindings", () => {
 		const bridge = new DevelopmentExecutionSessionBridge()
 		const state = runningState()
-		bridge.register("conversation-a", state, "task-1")
-		expect(() => bridge.register("conversation-a", state, "task-1")).toThrow("already bound")
-		expect(() => bridge.register("conversation-b", createDevelopmentExecutionState("p", [{ id: "x" }]), "x")).toThrow("approved, running")
+		bind(bridge, "conversation-a", state)
+		expect(() => bind(bridge, "conversation-a", state)).toThrow("already bound")
+		expect(() => bridge.register("conversation-b", createDevelopmentExecutionState("p", [{ id: "x" }]), "x", workspaceRoot, ["src/a.ts"])).toThrow("approved, running")
 	})
 
 	it("uses the exact conversation binding and preserves native Cline denial", async () => {
 		const bridge = new DevelopmentExecutionSessionBridge()
-		bridge.register("conversation-a", runningState(), "task-1")
+		bind(bridge)
 		let calls = 0
 		const result = await bridge.authorizeToolCall("conversation-a", request, {
 			requestToolApproval: async (received) => {
@@ -41,23 +61,95 @@ describe("DevelopmentExecutionSessionBridge", () => {
 		expect(result).toEqual({ managed: true, authorized: false, reason: "Rejected by user" })
 	})
 
+	it("denies an editor path outside the approved scope before native Cline approval", async () => {
+		const bridge = new DevelopmentExecutionSessionBridge()
+		bind(bridge)
+		let calls = 0
+		const result = await bridge.authorizeToolCall("conversation-a", {
+			...request, input: { path: "src/other.ts" },
+		}, { requestToolApproval: async () => { calls++; return { approved: true } } })
+		expect(result).toMatchObject({ managed: true, authorized: false, reason: expect.stringContaining("file-scope") })
+		expect(calls).toBe(0)
+	})
+
+	it("denies editor traversal and absolute paths outside the workspace before native approval", async () => {
+		const bridge = new DevelopmentExecutionSessionBridge()
+		bind(bridge)
+		for (const filePath of ["../outside.ts", path.join(workspaceRoot, "..", "outside.ts")]) {
+			let calls = 0
+			const result = await bridge.authorizeToolCall("conversation-a", { ...request, input: { path: filePath } }, {
+				requestToolApproval: async () => { calls++; return { approved: true } },
+			})
+			expect(result).toMatchObject({ managed: true, authorized: false })
+			expect(calls).toBe(0)
+		}
+	})
+
+	it("checks every file in a multi-file apply_patch before native approval", async () => {
+		const bridge = new DevelopmentExecutionSessionBridge()
+		bind(bridge, "conversation-a", runningState(), ["src/a.ts"])
+		const patch = [
+			"*** Begin Patch",
+			"*** Add File: src/a.ts",
+			"+one",
+			"*** Add File: src/b.ts",
+			"+two",
+			"*** End Patch",
+		].join("\n")
+		let calls = 0
+		const result = await bridge.authorizeToolCall("conversation-a", {
+			toolCallId: "patch-1", toolName: "apply_patch", input: { input: patch },
+		}, { requestToolApproval: async () => { calls++; return { approved: true } } })
+		expect(result).toMatchObject({ managed: true, authorized: false })
+		expect(calls).toBe(0)
+	})
+
+	it("checks both source and destination of apply_patch moves", async () => {
+		const bridge = new DevelopmentExecutionSessionBridge()
+		await fs.mkdir(path.join(workspaceRoot, "src"), { recursive: true })
+		await fs.writeFile(path.join(workspaceRoot, "src", "old.ts"), "old\n", "utf8")
+		bind(bridge, "conversation-a", runningState(), ["src/old.ts"])
+		const patch = [
+			"*** Begin Patch",
+			"*** Update File: src/old.ts",
+			"*** Move to: src/new.ts",
+			"@@",
+			"-old",
+			"+new",
+			"*** End Patch",
+		].join("\n")
+		let calls = 0
+		const result = await bridge.authorizeToolCall("conversation-a", {
+			toolCallId: "patch-move", toolName: "apply_patch", input: { input: patch },
+		}, { requestToolApproval: async () => { calls++; return { approved: true } } })
+		expect(result).toMatchObject({ managed: true, authorized: false })
+		expect(calls).toBe(0)
+	})
+
+	it("allows an in-scope editor change only after native Cline approval", async () => {
+		const bridge = new DevelopmentExecutionSessionBridge()
+		bind(bridge)
+		const result = await bridge.authorizeToolCall("conversation-a", request, approval)
+		expect(result).toEqual({ managed: true, authorized: true })
+	})
+
 	it("does not let another conversation inherit the binding", async () => {
 		const bridge = new DevelopmentExecutionSessionBridge()
-		bridge.register("conversation-a", runningState(), "task-1")
+		bind(bridge)
 		expect(await bridge.authorizeToolCall("conversation-b", request, approval)).toEqual({ managed: false })
 	})
 
 	it("fails closed after a plan fingerprint change revokes the binding", async () => {
 		const bridge = new DevelopmentExecutionSessionBridge()
-		bridge.register("conversation-a", runningState(), "task-1")
+		bind(bridge)
 		expect(() => bridge.update("conversation-a", runningState("plan-2"), "task-1")).toThrow("fingerprint changed")
 		expect(await bridge.authorizeToolCall("conversation-a", request, approval)).toMatchObject({ managed: true, authorized: false })
-		expect(() => bridge.register("conversation-a", runningState(), "task-1")).toThrow("revoked")
+		expect(() => bind(bridge)).toThrow("revoked")
 	})
 
 	it("fails closed when the task is no longer running", async () => {
 		const bridge = new DevelopmentExecutionSessionBridge()
-		bridge.register("conversation-a", runningState(), "task-1")
+		bind(bridge)
 		const approved = approveDevelopmentExecution(createDevelopmentExecutionState("plan-1", [{ id: "task-1" }]), "plan-1")
 		expect(() => bridge.update("conversation-a", approved, "task-1")).toThrow("no longer")
 		expect(await bridge.authorizeToolCall("conversation-a", request, approval)).toMatchObject({ managed: true, authorized: false })
@@ -65,17 +157,17 @@ describe("DevelopmentExecutionSessionBridge", () => {
 
 	it("keeps cleared individual and global bindings revoked", async () => {
 		const bridge = new DevelopmentExecutionSessionBridge()
-		bridge.register("conversation-a", runningState(), "task-1")
+		bind(bridge)
 		bridge.clear("conversation-a")
 		expect(await bridge.authorizeToolCall("conversation-a", request, approval)).toMatchObject({ managed: true, authorized: false })
-		bridge.register("conversation-b", runningState(), "task-1")
+		bind(bridge, "conversation-b")
 		bridge.clearAll()
 		expect(await bridge.authorizeToolCall("conversation-b", request, approval)).toMatchObject({ managed: true, authorized: false })
 	})
 
 	it("records a Cline-confirmed success and revokes subsequent tool calls", async () => {
 		const bridge = new DevelopmentExecutionSessionBridge()
-		bridge.register("conversation-a", runningState(), "task-1")
+		bind(bridge)
 		const terminal = bridge.finish("conversation-a", { success: true })
 		expect(terminal?.status).toBe("completed")
 		expect(terminal?.tasks[0].status).toBe("succeeded")
@@ -85,7 +177,7 @@ describe("DevelopmentExecutionSessionBridge", () => {
 
 	it("records explicit cancellation as cancelled and revokes tool access", async () => {
 		const bridge = new DevelopmentExecutionSessionBridge()
-		bridge.register("conversation-a", runningState(), "task-1")
+		bind(bridge)
 		const terminal = bridge.cancel("conversation-a")
 		expect(terminal?.status).toBe("cancelled")
 		expect(terminal?.tasks[0].status).toBe("cancelled")
@@ -94,7 +186,7 @@ describe("DevelopmentExecutionSessionBridge", () => {
 
 	it("returns to unmanaged only after the host confirms conversation termination", async () => {
 		const bridge = new DevelopmentExecutionSessionBridge()
-		bridge.register("conversation-a", runningState(), "task-1")
+		bind(bridge)
 		bridge.clear("conversation-a")
 		bridge.forgetTerminatedConversation("conversation-a")
 		expect(await bridge.authorizeToolCall("conversation-a", request, approval)).toEqual({ managed: false })
