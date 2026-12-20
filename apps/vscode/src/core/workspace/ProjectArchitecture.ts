@@ -3,7 +3,7 @@ import path from "node:path"
 
 const SOURCE_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte"]
 const IGNORED_DIRECTORIES = new Set([".git", "node_modules", "dist", "build", "coverage", ".next", ".nuxt", ".turbo", "vendor"])
-const IMPORT_PATTERN = /(?:\\bimport\\s+(?:[\\s\\S]*?\\s+from\\s+)?|\\bexport\\s+[\\s\\S]*?\\s+from\\s+|\\bimport\\s*\\()\\s*["']([^"']+)["']|\\brequire\\s*\\(\\s*["']([^"']+)["']\\s*\\)/g
+const IMPORT_PATTERN = /(?:\bimport\s+(?:[\s\S]*?\s+from\s+)?|\bexport\s+[\s\S]*?\s+from\s+|\bimport\s*\()\s*["']([^"']+)["']|\brequire\s*\(\s*["']([^"']+)["']\s*\)/g
 
 export interface ProjectArchitectureOptions { maxFiles?: number; maxDepth?: number; maxFileBytes?: number }
 export interface ArchitectureNode { id: string; file: string }
