@@ -1971,6 +1971,7 @@ export class Controller {
 		if (activeSession) {
 			this.developmentExecutionBridge.cancel(activeSession.sessionId)
 			this.controlledRepairValidationChecks.delete(activeSession.sessionId)
+			this.controlledRepairDiffReferences.delete(activeSession.sessionId)
 		}
 		// Fence first: mark resumable and invalidate provisioning before any abort await,
 		// so straggler work cannot restore the cancelled turn's streaming state.
@@ -2038,6 +2039,7 @@ export class Controller {
 	async clearTask(): Promise<void> {
 		this.developmentExecutionBridge.clearAll()
 		this.controlledRepairValidationChecks.clear()
+		this.controlledRepairDiffReferences.clear()
 		this.pendingStartRetry = undefined
 		// No active task — UI returns to idle (input enabled, no buttons/thinking).
 		this.turnStateTracker.set("idle")

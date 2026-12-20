@@ -120,6 +120,41 @@ describe("controlled repair reporting from execution evidence", () => {
 		expect(diffReferences.has("conversation-1")).toBe(false)
 	})
 
+	it("clears trusted diff evidence when an execution session is cancelled", async () => {
+		const diffReferences = new Map([["conversation-1", ["sha256:" + "c".repeat(64)]]])
+		const checks = new Map([["conversation-1", new Map()]])
+		const controller = {
+			sessions: { getActiveSession: () => ({ sessionId: "conversation-1" }) },
+			developmentExecutionBridge: { cancel: vi.fn() },
+			controlledRepairValidationChecks: checks,
+			controlledRepairDiffReferences: diffReferences,
+			turnStateTracker: { set: vi.fn() },
+			cloud: { cancelPendingStartFor: () => false },
+			taskControl: { cancelTask: vi.fn(async () => undefined) },
+		}
+		await SdkController.prototype.cancelTask.call(controller as never)
+		expect(controller.developmentExecutionBridge.cancel).toHaveBeenCalledWith("conversation-1")
+		expect(checks.has("conversation-1")).toBe(false)
+		expect(diffReferences.has("conversation-1")).toBe(false)
+	})
+
+	it("clears all trusted diff evidence when the task is cleared", async () => {
+		const diffReferences = new Map([["conversation-1", ["sha256:" + "d".repeat(64)]]])
+		const controller = {
+			developmentExecutionBridge: { clearAll: vi.fn() },
+			controlledRepairValidationChecks: new Map([["conversation-1", new Map()]]),
+			controlledRepairDiffReferences: diffReferences,
+			pendingStartRetry: undefined,
+			turnStateTracker: { set: vi.fn() },
+			cloud: { cancelPendingStart: vi.fn() },
+			taskControl: { clearTask: vi.fn(async () => undefined) },
+			postStateToWebview: vi.fn(async () => undefined),
+		}
+		await SdkController.prototype.clearTask.call(controller as never)
+		expect(controller.developmentExecutionBridge.clearAll).toHaveBeenCalledOnce()
+		expect(diffReferences.size).toBe(0)
+	})
+
 	it("rejects caller-supplied validation checks without terminal-ledger evidence", () => {
 		const terminalState = {
 			planFingerprint: "plan-1", approval: "approved" as const, status: "completed" as const,
