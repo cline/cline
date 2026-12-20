@@ -1704,8 +1704,7 @@ export class Controller {
 			historyItem,
 			taskSettings,
 			onSessionStarted,
-			onSessionStarted ? (sessionId) => this.developmentExecutionBridge.clear(sessionId) : undefined,
-			onSessionStartFailed,
+			onSessionStartFailed ?? (onSessionStarted ? (sessionId) => this.developmentExecutionBridge.clear(sessionId) : undefined),
 		)
 	}
 

@@ -1,5 +1,15 @@
-import type { DevelopmentExecutionState } from "./DevelopmentExecution"
-import { authorizeDevelopmentTaskToolCall, type ExistingToolApprovalPort, type ExistingToolApprovalRequest, type DevelopmentTaskToolAuthorization } from "./DevelopmentExecutionAdapter"
+import {
+	cancelDevelopmentExecutionTask,
+	finishDevelopmentExecutionTask,
+	requestDevelopmentExecutionCancellation,
+	type DevelopmentExecutionState,
+} from "./DevelopmentExecution"
+import {
+	authorizeDevelopmentTaskToolCall,
+	type ExistingToolApprovalPort,
+	type ExistingToolApprovalRequest,
+	type DevelopmentTaskToolAuthorization,
+} from "./DevelopmentExecutionAdapter"
 
 type RegisteredExecution =
 	| { status: "active"; state: DevelopmentExecutionState; taskId: string }
@@ -11,6 +21,7 @@ type RegisteredExecution =
  */
 export class DevelopmentExecutionSessionBridge {
 	private readonly sessions = new Map<string, RegisteredExecution>()
+	private readonly terminalStates = new Map<string, DevelopmentExecutionState>()
 
 	register(conversationId: string, state: DevelopmentExecutionState, taskId: string): void {
 		const id = conversationId.trim()
@@ -38,6 +49,36 @@ export class DevelopmentExecutionSessionBridge {
 			throw new Error("BF2B execution is no longer in an authorized running state")
 		}
 		this.sessions.set(id, { status: "active", state, taskId })
+	}
+
+	/** Record only a terminal result confirmed by Cline's session events. */
+	finish(
+		conversationId: string,
+		result: { success: true } | { success: false; error: string },
+	): DevelopmentExecutionState | undefined {
+		const id = conversationId.trim()
+		const current = this.sessions.get(id)
+		if (!current || current.status !== "active") return undefined
+		const terminal = finishDevelopmentExecutionTask(current.state, current.taskId, result)
+		this.terminalStates.set(id, terminal)
+		this.revoke(id, "BF2B execution task has reached a terminal state")
+		return terminal
+	}
+
+	/** Cancellation revokes the binding synchronously, before the host aborts Cline. */
+	cancel(conversationId: string): DevelopmentExecutionState | undefined {
+		const id = conversationId.trim()
+		const current = this.sessions.get(id)
+		if (!current || current.status !== "active") return undefined
+		const cancellationRequested = requestDevelopmentExecutionCancellation(current.state)
+		const terminal = cancelDevelopmentExecutionTask(cancellationRequested, current.taskId)
+		this.terminalStates.set(id, terminal)
+		this.revoke(id, "BF2B execution task was cancelled")
+		return terminal
+	}
+
+	getTerminalState(conversationId: string): DevelopmentExecutionState | undefined {
+		return this.terminalStates.get(conversationId.trim())
 	}
 
 	private revoke(conversationId: string, reason: string): void {
