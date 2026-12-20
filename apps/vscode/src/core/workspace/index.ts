@@ -58,3 +58,5 @@ export type {
 	ExistingToolApprovalPort,
 	DevelopmentTaskToolAuthorization,
 } from "./DevelopmentExecutionAdapter"
+
+export { DevelopmentExecutionSessionBridge } from "./DevelopmentExecutionSessionBridge"
