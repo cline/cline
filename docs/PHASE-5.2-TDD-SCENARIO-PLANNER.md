@@ -22,3 +22,9 @@ Les frameworks détectés et les fichiers candidats sont repris depuis l'analyse
 ## Tests
 
 Les tests vérifient les catégories proposées, le scénario de sécurité conditionnel, les limites de taille, la déduplication des fichiers et le format du rapport.
+
+## Intégration VS Code
+
+La commande `BF2B: Plan TDD Scenarios` est disponible dans la palette de commandes. Elle demande une description de la fonctionnalité, exécute l'inventaire Test Intelligence en lecture seule, puis prépare les scénarios Given/When/Then avec les frameworks détectés et les fichiers source sans test correspondant détecté.
+
+Le rapport est affiché dans le canal `BF2B Project Intelligence`. Cette commande n'exécute aucun test, script ou commande et ne modifie aucun fichier du projet analysé.
