@@ -1702,6 +1702,11 @@ export class Controller {
 		return this.developmentExecutionBridge.getTerminalState(conversationId)
 	}
 
+	/** Returns observed on-disk edit paths for the bound or terminal BF2B conversation. */
+	getDevelopmentExecutionAppliedPaths(conversationId: string): string[] {
+		return this.developmentExecutionBridge.getAppliedPaths(conversationId)
+	}
+
 	// ---- Task lifecycle ----
 
 	async initTask(

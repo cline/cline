@@ -19,6 +19,19 @@ describe("isClineManagedProvider", () => {
 	})
 })
 
+describe("development execution evidence access", () => {
+	it("exposes only the applied paths recorded by the session bridge", () => {
+		const controller = {
+			developmentExecutionBridge: {
+				getAppliedPaths: vi.fn(() => ["src/a.ts", "src/b.ts"]),
+			},
+		}
+		const paths = SdkController.prototype.getDevelopmentExecutionAppliedPaths.call(controller as never, "conversation-1")
+		expect(paths).toEqual(["src/a.ts", "src/b.ts"])
+		expect(controller.developmentExecutionBridge.getAppliedPaths).toHaveBeenCalledWith("conversation-1")
+	})
+})
+
 describe("resolveWorkspaceRootPath", () => {
 	it("uses the first non-empty workspace path when available", () => {
 		expect(resolveWorkspaceRootPath(["", "/workspace"], "/Users/tester/Desktop")).toBe("/workspace")
