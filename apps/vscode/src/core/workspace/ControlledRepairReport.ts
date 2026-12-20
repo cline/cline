@@ -17,28 +17,38 @@ function safeReportText(value: string): string {
 		.slice(0, 1000)
 }
 
+/** Escapes untrusted values so report data cannot inject Markdown structure or HTML. */
+function escapeMarkdownText(value: string): string {
+	const specialCharacters = ["\\", "`", "*", "_", "{", "}", "[", "]", "(", ")", "#", "+", "-", ".", "!", "|", ">", "~", "<"]
+	return specialCharacters.reduce((escaped, character) => escaped.split(character).join(`\\${character}`), value)
+}
+
+function reportText(value: string): string {
+	return escapeMarkdownText(safeReportText(value))
+}
+
 /** Builds an auditable summary from recorded outcomes only; it never infers execution. */
 export function formatControlledRepairReport(loop: ControlledRepairLoop): string {
 	const lines = [
 		"# Controlled repair report",
 		"",
 		`- Overall status: **${loop.status}**`,
-		`- Plan fingerprint: ${safeReportText(loop.planFingerprint)}`,
-		`- Approved paths: ${loop.approvedPaths.join(", ") || "None"}`,
+		`- Plan fingerprint: ${reportText(loop.planFingerprint)}`,
+		`- Approved paths: ${loop.approvedPaths.map(reportText).join(", ") || "None"}`,
 		`- Attempts: ${loop.attempts.length}/${loop.maxAttempts}`,
 	]
 	for (const attempt of loop.attempts) {
 		lines.push("", `## Attempt ${attempt.attempt}`, "")
-		lines.push(`- Changed paths: ${attempt.changedPaths.join(", ") || "None"}`)
-		lines.push(`- Diff reference: ${safeReportText(attempt.diffReference)}`)
-		lines.push(`- Checkpoint reference: ${attempt.checkpointReference ? safeReportText(attempt.checkpointReference) : "Not recorded"}`)
+		lines.push(`- Changed paths: ${attempt.changedPaths.map(reportText).join(", ") || "None"}`)
+		lines.push(`- Diff reference: ${reportText(attempt.diffReference)}`)
+		lines.push(`- Checkpoint reference: ${attempt.checkpointReference ? reportText(attempt.checkpointReference) : "Not recorded"}`)
 		lines.push(`- Scope drift: ${attempt.scopeDrift ? "Yes" : "No"}`)
 		for (const check of attempt.checks) {
-			lines.push(`- ${safeReportText(check.id)}: **${STATUS_LABELS[check.status]}**`)
-			if (check.command) lines.push(`  - Command run: ${safeReportText(check.command)}`)
+			lines.push(`- ${reportText(check.id)}: **${STATUS_LABELS[check.status]}**`)
+			if (check.command) lines.push(`  - Command run: ${reportText(check.command)}`)
 			if (check.exitCode !== undefined) lines.push(`  - Exit code: ${check.exitCode}`)
 			if (check.durationMs !== undefined) lines.push(`  - Duration: ${check.durationMs} ms`)
-			if (check.detail) lines.push(`  - Detail: ${safeReportText(check.detail)}`)
+			if (check.detail) lines.push(`  - Detail: ${reportText(check.detail)}`)
 		}
 	}
 	return lines.join("\n")

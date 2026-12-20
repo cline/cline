@@ -58,4 +58,29 @@ describe("formatControlledRepairReport", () => {
 		expect(output).not.toContain("Duration:")
 		expect(output).toContain("Checkpoint reference: Not recorded")
 	})
+	it("escapes untrusted report fields and flattens injected lines", () => {
+		const loop: ControlledRepairLoop = {
+			planFingerprint: "plan-1\n## injected heading",
+			approvedPaths: ["src/[x]*.ts"],
+			requiredCheckIds: ["tests"],
+			maxAttempts: 1,
+			attempts: [{
+				attempt: 1,
+				changedPaths: ["src/[x]*.ts"],
+				diffReference: "diff://attempt",
+				checks: [{ id: "tests", status: "failed", detail: "<img src=x> **injected**\n# second line" }],
+				scopeDrift: false,
+			}],
+			status: "review_required",
+			cancelRequested: false,
+			lastFailureReviewed: false,
+		}
+		const output = formatControlledRepairReport(loop)
+		expect(output).toContain("plan-1 ## injected heading")
+		expect(output).toContain("src/\\[x\\]\\*.ts")
+		expect(output).toContain("\\<img")
+		expect(output).toContain("\\*\\*injected\\*\\*")
+		expect(output).not.toContain("\n# second line")
+	})
+
 })
