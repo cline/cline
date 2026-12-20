@@ -40,7 +40,7 @@ import {
 } from "./core/storage/state-migrations"
 import { analyzeProject, analyzeProjectArchitecture, analyzeProjectTests, createDevelopmentPlan, createTddScenarioPlan, diagnoseProjectCode, formatCodeDiagnosticReport, formatDevelopmentPlan, formatIntelligentDiagnosticReport, formatProjectAnalysisReport, formatProjectArchitectureReport, formatTddScenarioPlan, formatTestIntelligenceReport, formatProjectCoverageReport, analyzeProjectCoverage, prioritizeCodeDiagnostic, workspaceResolver } from "./core/workspace"
 import { findMatchingNotebookCell, getContextForCommand, showWebview } from "./hosts/vscode/commandUtils"
-import { registerProjectMemoryCommands } from "./core/workspace/ProjectMemoryCommands"
+import { registerProjectMemoryCommands } from "./hosts/vscode/ProjectMemoryCommands"
 import { abortCommitGeneration, generateCommitMsg } from "./hosts/vscode/commit-message-generator"
 import { registerClineOutputChannel } from "./hosts/vscode/hostbridge/env/debugLog"
 import {
@@ -135,7 +135,7 @@ export async function activate(context: vscode.ExtensionContext) {
 	const { commands } = ExtensionRegistryInfo
 
 	const bf2bProjectIntelligenceOutput = vscode.window.createOutputChannel("BF2B Project Intelligence")
-	registerProjectMemoryCommands(context)
+	context.subscriptions.push(registerProjectMemoryCommands(storageContext.globalState))
 	context.subscriptions.push(bf2bProjectIntelligenceOutput)
 	context.subscriptions.push(
 		vscode.commands.registerCommand(commands.Bf2bAnalyzeProject, async () => {
