@@ -19,3 +19,6 @@ export type { CodeDiagnosticOptions, CodeDiagnosticFinding, CodeDiagnosticReport
 
 export { prioritizeCodeDiagnostic, formatIntelligentDiagnosticReport } from "./CodeDiagnosticPrioritizer"
 export type { DiagnosticPriority, PrioritizedCodeFinding, IntelligentDiagnosticReport } from "./CodeDiagnosticPrioritizer"
+
+export { createDevelopmentPlan, formatDevelopmentPlan } from "./DevelopmentPlanner"
+export type { DevelopmentPlanningInput, DevelopmentPlan, DevelopmentPlanStep, DevelopmentPlanRisk } from "./DevelopmentPlanner"
