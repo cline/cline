@@ -393,6 +393,18 @@ describe("SdkDiffEditCoordinator", () => {
 		expect(onAppliedEdit).not.toHaveBeenCalled()
 	})
 
+	it("fails closed when any before/after file snapshot is unreadable", async () => {
+		await fs.mkdir(path.join(tempDir, "a.ts"))
+		const onAppliedEdit = vi.fn()
+		coordinator = makeCoordinator({ onAppliedEdit })
+		await coordinator.executeEditorTool(
+			{ path: "a.ts", old_text: "old", new_text: "new" },
+			tempDir,
+			{ ...makeContext("tc-unknown"), conversationId: "conversation-proof" },
+		)
+		expect(onAppliedEdit).not.toHaveBeenCalled()
+	})
+
 	it("closes the preview even when the write fails", async () => {
 		await writeFile("a.ts", "old content")
 		const input = { path: "a.ts", old_text: "old", new_text: "new" }

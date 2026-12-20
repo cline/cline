@@ -225,6 +225,16 @@ export class SdkDiffEditCoordinator {
 		if (!before || !this.options.onAppliedEdit || !context.conversationId) return
 		const changedPaths: string[] = []
 		const diffHash = createHash("sha256")
+		// Length-prefixed fields make the digest unambiguous even when file bytes
+		// contain separator-like byte sequences.
+		const updateField = (tag: string, value: Buffer) => {
+			const header = Buffer.allocUnsafe(5)
+			header.writeUInt8(tag.charCodeAt(0), 0)
+			header.writeUInt32BE(value.length, 1)
+			diffHash.update(header).update(value)
+		}
+		diffHash.update("BF2B_EDIT_EVIDENCE_V1\\0")
+		let incompleteEvidence = false
 		for (const [absolutePath, previous] of before) {
 			let current: EditFileSnapshot
 			try {
@@ -232,7 +242,10 @@ export class SdkDiffEditCoordinator {
 			} catch (error) {
 				current = (error as NodeJS.ErrnoException).code === "ENOENT" ? { kind: "missing" } : { kind: "unknown" }
 			}
-			if (previous.kind === "unknown" || current.kind === "unknown") continue
+			if (previous.kind === "unknown" || current.kind === "unknown") {
+				incompleteEvidence = true
+				continue
+			}
 			const unchanged = previous.kind === "missing"
 				? current.kind === "missing"
 				: current.kind === "file" && previous.bytes.equals(current.bytes)
@@ -242,14 +255,14 @@ export class SdkDiffEditCoordinator {
 			const normalizedPath = relativePath.split(path.sep).join("/")
 			changedPaths.push(normalizedPath)
 			// Hash the observed before/after bytes, not model-supplied patch text.
-			diffHash.update(normalizedPath).update("\\0")
-			diffHash.update(previous.kind === "file" ? "file\\0" : "missing\\0")
-			if (previous.kind === "file") diffHash.update(previous.bytes)
-			diffHash.update(current.kind === "file" ? "file\\0" : "missing\\0")
-			if (current.kind === "file") diffHash.update(current.bytes)
-			diffHash.update("\\0")
+			updateField("p", Buffer.from(normalizedPath, "utf8"))
+			updateField("b", Buffer.from(previous.kind === "file" ? "file" : "missing", "utf8"))
+			if (previous.kind === "file") updateField("B", previous.bytes)
+			updateField("a", Buffer.from(current.kind === "file" ? "file" : "missing", "utf8"))
+			if (current.kind === "file") updateField("A", current.bytes)
 		}
-		if (changedPaths.length === 0) return
+		// A partial snapshot must never be promoted to complete diff evidence.
+		if (incompleteEvidence || changedPaths.length === 0) return
 		const diffReference = `sha256:${diffHash.digest("hex")}`
 		try {
 			await this.options.onAppliedEdit(context, [...new Set(changedPaths)], diffReference)
