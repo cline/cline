@@ -432,9 +432,9 @@ export class Controller {
 		this.sessions = new SdkSessionLifecycle({
 			mcpHub: this.mcpHub,
 			telemetry: this.sdkTelemetry.telemetry,
-			requestToolApproval: (request) => routeDevelopmentExecutionToolApproval(
+			requestToolApproval: async (request) => routeDevelopmentExecutionToolApproval(
 				this.developmentExecutionBridge,
-				request,
+				{ ...request, workspaceRoot: await this.getWorkspaceRoot() },
 				() => this.interactions.handleRequestToolApproval(request),
 			),
 			askQuestion: (question, options, context) => this.interactions.handleAskQuestion(question, options, context),

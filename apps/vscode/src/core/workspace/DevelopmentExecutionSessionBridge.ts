@@ -221,10 +221,18 @@ export class DevelopmentExecutionSessionBridge {
 		conversationId: string,
 		request: ExistingToolApprovalRequest,
 		approvalPort: ExistingToolApprovalPort,
+		currentWorkspaceRoot?: string,
 	): Promise<{ managed: false } | ({ managed: true } & DevelopmentTaskToolAuthorization)> {
 		const binding = this.sessions.get(conversationId.trim())
 		if (!binding) return { managed: false }
 		if (binding.status === "revoked") return { managed: true, authorized: false, reason: binding.reason }
+		if (!currentWorkspaceRoot || path.resolve(currentWorkspaceRoot) !== binding.workspaceRoot) {
+			return {
+				managed: true,
+				authorized: false,
+				reason: "BF2B workspace authorization denied: the active workspace root changed or is unavailable",
+			}
+		}
 		try {
 			const affectedPaths = await getAffectedEditPaths(request, binding.workspaceRoot)
 			if (affectedPaths && affectedPaths.some((filePath) => !binding.approvedPaths.has(filePath))) {

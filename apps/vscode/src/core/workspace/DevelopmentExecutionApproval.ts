@@ -3,6 +3,7 @@ import type { ExistingToolApprovalDecision, ExistingToolApprovalRequest } from "
 
 export interface DevelopmentExecutionToolApprovalRequest extends ExistingToolApprovalRequest {
 	conversationId: string
+	workspaceRoot: string
 }
 
 export type NativeToolApproval = () => Promise<ExistingToolApprovalDecision>
@@ -17,9 +18,10 @@ export async function routeDevelopmentExecutionToolApproval(
 	request: DevelopmentExecutionToolApprovalRequest,
 	nativeApproval: NativeToolApproval,
 ): Promise<ExistingToolApprovalDecision> {
-	const result = await bridge.authorizeToolCall(request.conversationId, request, {
+	const { workspaceRoot, ...toolRequest } = request
+	const result = await bridge.authorizeToolCall(request.conversationId, toolRequest, {
 		requestToolApproval: async () => nativeApproval(),
-	})
+	}, workspaceRoot)
 	if (!result.managed) {
 		return nativeApproval()
 	}
