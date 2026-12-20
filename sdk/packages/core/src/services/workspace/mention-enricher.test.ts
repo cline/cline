@@ -62,6 +62,30 @@ describe("enrichPromptWithMentions", () => {
 		}
 	});
 
+	it.each([
+		"(@README.md)",
+		'"@README.md"',
+		"'@README.md'",
+		"[@README.md]",
+		"{@README.md}",
+		"`@README.md`",
+	])("matches %s after an opening wrapper", async (wrapped) => {
+		const cwd = await createTempWorkspace();
+		try {
+			await writeFile(path.join(cwd, "README.md"), "# Demo\n", "utf8");
+			const result = await enrichPromptWithMentions(
+				`Compare ${wrapped}, then ${wrapped}.`,
+				cwd,
+			);
+
+			expect(result.mentions).toEqual(["README.md"]);
+			expect(result.matchedFiles).toEqual(["README.md"]);
+			expect(result.ignoredMentions).toEqual([]);
+		} finally {
+			await rm(cwd, { recursive: true, force: true });
+		}
+	});
+
 	it("strips trailing punctuation without backtracking", async () => {
 		const cwd = await createTempWorkspace();
 		try {
