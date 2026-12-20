@@ -39,7 +39,7 @@ describe("appendProjectMemoryPromptContext", () => {
 		mocks.resolveIdentity.mockReturnValue({ workspaceId: "workspace-a" })
 		mocks.isRetrievalEnabled.mockReturnValue(true)
 		mocks.list.mockReturnValue([record])
-		mocks.retrieve.mockReturnValue([record])
+		mocks.retrieve.mockReturnValue({ records: [record], totalCharacters: record.title.length + record.content.length })
 		mocks.format.mockReturnValue("<project_memory_context trust=\"untrusted\">notes</project_memory_context>")
 	})
 
