@@ -2,7 +2,7 @@
 
 ## Status
 
-Phase 5.4.1 implementation is present on bf2b-development. The store is not connected to an application host, automatic collection, or prompt retrieval; user-facing memory remains unavailable until trust and consent controls are implemented.
+Phase 5.4.1 storage is implemented and its CI passed. Phase 5.4.2 now provides a canonical, trust-checked workspace identity helper and symlink/path tests. The helper is not yet wired into a VS Code or CLI memory-access flow; user-facing memory remains unavailable until host integration and consent controls are implemented.
 
 ## Objective
 
@@ -64,12 +64,14 @@ The store must reject malformed records and enforce bounded title/content sizes.
 - [x] Implement workspace-scoped create, get, list, update, delete, export, and clear operations. Every data query includes `workspace_id`; record IDs alone grant no access.
 - [x] Add deterministic tests for CRUD, two-workspace isolation, export/clear, persistence, malformed inputs, unsupported schema versions, and secret-like values.
 - [x] Keep prompt retrieval, automatic collection, and VS Code UI out of this increment.
-- [ ] CI validation is pending; do not mark this increment complete until all required checks pass.
+- [x] CI run #82 passed: SDK build, CLI build, typecheck, lint, VS Code compile, and VS Code unit tests.
 
 ### 5.4.2 — Workspace identity and host boundary
-- Derive stable identity from canonical workspace paths.
-- Check workspace trust before access.
-- Test symlink, path normalization, and two-workspace isolation.
+- [x] Derive a stable SHA-256 workspace identifier from the canonical real path; the path itself is not embedded in the identifier.
+- [x] Resolve symlinks before identity generation and check trust against the canonical target, not the alias.
+- [x] Reject missing paths, non-directories, and untrusted workspaces.
+- [x] Add tests for untrusted roots, path normalization, symlink identity equivalence, and trusted-alias/untrusted-target rejection.
+- [ ] Wire the helper into each host entry point before any memory operation; this is still required before declaring the host boundary complete.
 
 ### 5.4.3 — User controls
 - Add explicit enable/disable and inspect/edit/export/delete controls.
@@ -84,7 +86,7 @@ The store must reject malformed records and enforce bounded title/content sizes.
 
 ## Implementation notes
 
-The store uses the shared SQLite adapter and defaults to `resolveDbDataDir()/project-memory.db`; tests can inject an explicit database path. Secret detection covers common assignment, bearer, private-key, and recognizable token formats. This is defense in depth only and cannot guarantee detection of every secret. Workspace identity is still caller-supplied in 5.4.1; canonical path derivation and workspace-trust enforcement are deliberately deferred to 5.4.2.
+The store uses the shared SQLite adapter and defaults to `resolveDbDataDir()/project-memory.db`; tests can inject an explicit database path. Hosts must call `resolveTrustedWorkspaceMemoryIdentity(workspaceRoot)` immediately before memory access and pass only its `workspaceId` to the store. The storage API still accepts strings and does not itself authenticate a caller, so a raw caller-supplied identifier must never be used at a host boundary. Secret detection covers common assignment, bearer, private-key, and recognizable token formats. This is defense in depth only and cannot guarantee detection of every secret. Workspace identity is still caller-supplied in 5.4.1; canonical path derivation and workspace-trust enforcement are deliberately deferred to 5.4.2.
 
 ## Exit criteria
 
