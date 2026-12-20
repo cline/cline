@@ -4,6 +4,7 @@
 // Controller but delegates session lifecycle (initTask, askResponse,
 // cancelTask, …) to the Cline SDK (@cline/core) and bridges SDK events to
 // the webview's gRPC streams.
+import { createHash } from "node:crypto"
 import * as fs from "node:fs/promises"
 import * as path from "node:path"
 import {
@@ -235,6 +236,7 @@ export class Controller {
 	private taskStart: SdkTaskStartCoordinator
 	private readonly developmentExecutionBridge = new DevelopmentExecutionSessionBridge()
 	private readonly controlledRepairValidationChecks = new Map<string, Map<string, RepairValidationCheck>>()
+	private readonly controlledRepairDiffReferences = new Map<string, string[]>()
 	private compaction: SdkCompactionCoordinator
 	private sessionEvents: SdkSessionEventCoordinator
 	private cloud!: SdkCloudSessionCoordinator
@@ -411,10 +413,13 @@ export class Controller {
 		this.diffEdits = new SdkDiffEditCoordinator({
 			getCwd: () => this.getWorkspaceRoot(),
 			isBackgroundEditEnabled: () => !!this.stateManager.getGlobalSettingsKey("backgroundEditEnabled"),
-			onAppliedEdit: (context, changedPaths) => {
+			onAppliedEdit: (context, changedPaths, diffReference) => {
 				const conversationId = context.conversationId
 				if (conversationId && this.developmentExecutionBridge.hasBinding(conversationId)) {
 					this.developmentExecutionBridge.recordAppliedPaths(conversationId, changedPaths)
+					const references = this.controlledRepairDiffReferences.get(conversationId) ?? []
+					references.push(diffReference)
+					this.controlledRepairDiffReferences.set(conversationId, references)
 				}
 			},
 		})
@@ -1093,6 +1098,7 @@ export class Controller {
 		this.providerConfigStoreSubscription.dispose()
 		this.developmentExecutionBridge.clearAll()
 		this.controlledRepairValidationChecks.clear()
+		this.controlledRepairDiffReferences.clear()
 		// Clear the remote config timer to prevent stale fetches
 		if (this.remoteConfigTimer) {
 			clearInterval(this.remoteConfigTimer)
@@ -1703,6 +1709,7 @@ export class Controller {
 	clearDevelopmentExecutionSession(conversationId: string): void {
 		this.developmentExecutionBridge.clear(conversationId)
 		this.controlledRepairValidationChecks.delete(conversationId)
+		this.controlledRepairDiffReferences.delete(conversationId)
 	}
 
 	/** Returns the immutable terminal ledger recorded from actual Cline events. */
@@ -1815,7 +1822,7 @@ export class Controller {
 	finishControlledRepairAttemptFromExecution(
 		conversationId: string,
 		loop: ControlledRepairLoop,
-		result: Omit<RepairAttemptResult, "changedPaths">,
+		result: Omit<RepairAttemptResult, "changedPaths" | "diffReference">,
 	): ControlledRepairLoop {
 		const terminalState = this.developmentExecutionBridge.getTerminalState(conversationId)
 		if (!terminalState) throw new Error("BF2B execution has no recorded terminal state")
@@ -1832,13 +1839,17 @@ export class Controller {
 		if (checks.some((check) => !check)) {
 			throw new Error("Every required validation must be executed and recorded in the VS Code terminal before reporting")
 		}
-		const completed = finishControlledRepairAttemptFromObservedPaths(loop, { ...result, checks: checks as RepairValidationCheck[] }, {
+		const diffReferences = this.controlledRepairDiffReferences.get(conversationId) ?? []
+		if (diffReferences.length === 0) throw new Error("A trusted before/after file-content diff must be observed before reporting")
+		const diffReference = `sha256:${createHash("sha256").update(diffReferences.join("\\n")).digest("hex")}`
+		const completed = finishControlledRepairAttemptFromObservedPaths(loop, { ...result, diffReference, checks: checks as RepairValidationCheck[] }, {
 			planFingerprint: terminalState.planFingerprint,
 			appliedPaths,
 		})
 		if (completed.attempts.length > loop.attempts.length) {
 			const recorded = this.controlledRepairValidationChecks.get(conversationId)
 			for (const id of loop.requiredCheckIds) recorded?.delete(attemptKeyPrefix + id)
+			this.controlledRepairDiffReferences.delete(conversationId)
 		}
 		return completed
 	}

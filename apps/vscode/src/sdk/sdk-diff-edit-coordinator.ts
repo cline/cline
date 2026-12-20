@@ -9,6 +9,7 @@ import {
 	PatchActionType,
 } from "@cline/core"
 import type { AgentToolContext } from "@cline/shared"
+import { createHash } from "node:crypto"
 import * as fs from "fs/promises"
 import * as path from "path"
 import { HostProvider } from "@/hosts/host-provider"
@@ -49,7 +50,7 @@ export interface SdkDiffEditCoordinatorOptions {
 	/** Injectable for tests. Defaults to opening the file via the host's showTextDocument. */
 	showEditedFile?: (absolutePath: string) => Promise<void>
 	/** Receives only paths whose on-disk contents changed after a successful write. */
-	onAppliedEdit?: (context: AgentToolContext, changedPaths: string[]) => Promise<void> | void
+	onAppliedEdit?: (context: AgentToolContext, changedPaths: string[], diffReference: string) => Promise<void> | void
 }
 
 interface DiffEditSession {
@@ -223,6 +224,7 @@ export class SdkDiffEditCoordinator {
 	private async reportAppliedEdit(context: AgentToolContext, cwd: string, before: Map<string, EditFileSnapshot> | undefined): Promise<void> {
 		if (!before || !this.options.onAppliedEdit || !context.conversationId) return
 		const changedPaths: string[] = []
+		const diffHash = createHash("sha256")
 		for (const [absolutePath, previous] of before) {
 			let current: EditFileSnapshot
 			try {
@@ -237,11 +239,20 @@ export class SdkDiffEditCoordinator {
 			if (unchanged) continue
 			const relativePath = path.relative(cwd, absolutePath)
 			if (!relativePath || relativePath === "." || relativePath.startsWith("..") || path.isAbsolute(relativePath)) continue
-			changedPaths.push(relativePath.split(path.sep).join("/"))
+			const normalizedPath = relativePath.split(path.sep).join("/")
+			changedPaths.push(normalizedPath)
+			// Hash the observed before/after bytes, not model-supplied patch text.
+			diffHash.update(normalizedPath).update("\\0")
+			diffHash.update(previous.kind === "file" ? "file\\0" : "missing\\0")
+			if (previous.kind === "file") diffHash.update(previous.bytes)
+			diffHash.update(current.kind === "file" ? "file\\0" : "missing\\0")
+			if (current.kind === "file") diffHash.update(current.bytes)
+			diffHash.update("\\0")
 		}
 		if (changedPaths.length === 0) return
+		const diffReference = `sha256:${diffHash.digest("hex")}`
 		try {
-			await this.options.onAppliedEdit(context, [...new Set(changedPaths)])
+			await this.options.onAppliedEdit(context, [...new Set(changedPaths)], diffReference)
 		} catch (error) {
 			Logger.warn(`[SdkDiffEditCoordinator] Failed to record applied-edit evidence: ${error}`)
 		}

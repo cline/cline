@@ -374,7 +374,7 @@ describe("SdkDiffEditCoordinator", () => {
 		coordinator = makeCoordinator({ onAppliedEdit })
 		const context = { ...makeContext("tc-proof"), conversationId: "conversation-proof" }
 		await coordinator.executeEditorTool({ path: "a.ts", old_text: "old", new_text: "new" }, tempDir, context)
-		expect(onAppliedEdit).toHaveBeenCalledExactlyOnceWith(context, ["a.ts"])
+		expect(onAppliedEdit).toHaveBeenCalledExactlyOnceWith(context, ["a.ts"], expect.stringMatching(/^sha256:[a-f0-9]{64}$/))
 	})
 
 	it("does not report editor evidence when the executor fails or leaves bytes unchanged", async () => {
