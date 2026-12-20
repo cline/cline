@@ -45,6 +45,7 @@ import { clearSdkRemoteConfig, refreshSdkRemoteConfig } from "@/core/storage/rem
 import { StateManager } from "@/core/storage/StateManager"
 import { WorkspaceRootManager } from "@/core/workspace/WorkspaceRootManager"
 import { HostProvider } from "@/hosts/host-provider"
+import { appendProjectMemoryPromptContext } from "@/hosts/vscode/project-memory-prompt-context"
 import { VscodeTerminalManager } from "@/hosts/vscode/terminal/VscodeTerminalManager"
 import { ExtensionRegistryInfo } from "@/registry"
 import { OcaAuthService } from "@/services/auth/oca/OcaAuthService"
@@ -1227,24 +1228,39 @@ export class Controller {
 	 */
 	private async resolveContextMentions(text: string): Promise<string> {
 		const withCommands = await this.resolveSlashCommands(text)
+		let resolved = withCommands
 
-		// Quick check: skip mention parsing if there are no @ mentions
-		if (!mentionRegexGlobal.test(withCommands)) {
-			return withCommands
-		}
-		// Reset lastIndex since RegExp.test() advances it for global regexes
+		// Reset lastIndex before and after testing this global expression.
 		mentionRegexGlobal.lastIndex = 0
+		const hasMentions = mentionRegexGlobal.test(withCommands)
+		mentionRegexGlobal.lastIndex = 0
+		if (hasMentions) {
+			try {
+				const cwd = await this.getWorkspaceRoot()
+				const urlContentFetcher = new UrlContentFetcher()
+				const workspaceManager = await this.ensureWorkspaceManager()
+				resolved = await parseMentions(withCommands, cwd, urlContentFetcher, undefined, workspaceManager)
+				Logger.log(`[SdkController] Resolved context mentions (${withCommands.length} → ${resolved.length} chars)`)
+			} catch (error) {
+				Logger.error("[SdkController] Failed to resolve context mentions, using raw text:", error)
+			}
+		}
 
+		// Memory is limited to an explicitly opened local workspace. Never use
+		// the no-workspace fallback or append local notes to a cloud task.
 		try {
-			const cwd = await this.getWorkspaceRoot()
-			const urlContentFetcher = new UrlContentFetcher()
-			const workspaceManager = await this.ensureWorkspaceManager()
-			const resolved = await parseMentions(withCommands, cwd, urlContentFetcher, undefined, workspaceManager)
-			Logger.log(`[SdkController] Resolved context mentions (${withCommands.length} → ${resolved.length} chars)`)
-			return resolved
+			const { paths } = await HostProvider.workspace.getWorkspacePaths({})
+			const workspaceRoot = paths?.find((workspacePath) => workspacePath.trim().length > 0)
+			if (!workspaceRoot || this.cloudTaskTarget.view().target !== "local") return resolved
+			return appendProjectMemoryPromptContext({
+				prompt: resolved,
+				query: withCommands,
+				workspaceRoot,
+				cloudTarget: "local",
+			})
 		} catch (error) {
-			Logger.error("[SdkController] Failed to resolve context mentions, using raw text:", error)
-			return withCommands
+			Logger.warn("[SdkController] Project memory context skipped:", error)
+			return resolved
 		}
 	}
 
