@@ -25,3 +25,6 @@ export type { DevelopmentPlanningInput, DevelopmentPlan, DevelopmentPlanStep, De
 
 export { analyzeProjectTests, formatTestIntelligenceReport } from "./TestIntelligence"
 export type { TestIntelligenceOptions, TestIntelligenceReport } from "./TestIntelligence"
+
+export { createTddScenarioPlan, formatTddScenarioPlan } from "./TddScenarioPlanner"
+export type { TddScenarioCategory, TddScenario, TddScenarioInput, TddScenarioPlan } from "./TddScenarioPlanner"
