@@ -76,7 +76,7 @@ describe("formatControlledRepairReport", () => {
 			lastFailureReviewed: false,
 		}
 		const output = formatControlledRepairReport(loop)
-		expect(output).toContain("plan-1 \\#\\# injected heading")
+		expect(output).toContain("plan\\-1 \\#\\# injected heading")
 		expect(output).toContain("src/\\[x\\]\\*\\.ts")
 		expect(output).toContain("\\<img")
 		expect(output).toContain("\\*\\*injected\\*\\*")
