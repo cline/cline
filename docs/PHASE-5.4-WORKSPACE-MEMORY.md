@@ -4,8 +4,8 @@
 
 - **5.4.1 — Storage contract and SQLite store:** implemented; CI #82 passed.
 - **5.4.2 — Workspace identity and trust:** canonical-path identity and trust checks implemented; VS Code command boundary now calls the helper before every memory operation. CI #91 passed for the identity/trust increment.
-- **5.4.3 — User controls:** VS Code command surface and an initial dedicated host-command test suite are implemented. CI #105 passed all 11 steps, including VS Code unit tests. This sub-phase remains open until broader CRUD/export/cancellation coverage and a final UX/security audit are complete.
-- **5.4.4 — Controlled retrieval:** not started. Do not implement until 5.4.3 is complete.
+- **5.4.3 — User controls:** implemented and verified. Dedicated host-command tests cover opt-in, trust rejection, disabled-by-default behavior, explicit user-authored creation, edit/delete/export, cancellation, multi-root selection, empty workspace handling, and disposal. CI #107 passed all 11 steps, including VS Code compilation and unit tests. Final source/metadata review completed; no manual interactive VS Code session was available, so that remains an environment-level validation item.
+- **5.4.4 — Controlled retrieval:** design and implementation not started. It is now unblocked by the automated validation of 5.4.3.
 
 ## Objective
 
@@ -77,11 +77,12 @@ The store validates records and bounds title/content sizes. It rejects common cr
 - [x] Keep memory disabled by default and require explicit per-workspace opt-in.
 - [x] Use shared storage abstraction for consent state.
 - [x] Register the command in the VS Code extension and command registry.
-- [x] Add initial dedicated host-command tests for explicit opt-in, untrusted-workspace rejection, disabled-by-default behavior, user-authored record creation, and store disposal.
-- [ ] Extend automated coverage to edit/delete/export and cancellation paths.
-- [ ] Complete a manual UX/security audit of multi-root workspace selection and export destination behavior.
-- [x] Align this phase document with the implementation and CI #105 status.
-- [ ] Recheck command metadata during final UX/security audit.
+- [x] Add dedicated host-command tests for explicit opt-in, untrusted-workspace rejection, disabled-by-default behavior, user-authored record creation, and store disposal.
+- [x] Cover edit/delete/export and cancellation paths with automated tests.
+- [x] Cover multi-root workspace selection and empty-workspace handling with automated tests.
+- [x] Review command registration, package metadata, host-layer placement, workspace trust boundary, scoped store calls, and export destination flow.
+- [x] Align this phase document with the implementation and CI #107 status.
+- [ ] Run an interactive VS Code UX check in a local desktop session.
 
 ### 5.4.4 — Controlled retrieval
 
@@ -95,7 +96,7 @@ The store validates records and bounds title/content sizes. It rejects common cr
 
 The store defaults to `resolveDbDataDir()/project-memory.db`; tests can inject an explicit database path. Its API accepts workspace identity strings and does not authenticate callers. Therefore, a raw caller-supplied identifier must never be used at a host boundary. The VS Code command adapter resolves trust and canonical identity immediately before the operations and uses the resulting `workspaceId`.
 
-The current UI writes only user-authored records with provenance `user`. It does not create agent-approved or tool-observed records. CI #105 confirms SDK/CLI build, typecheck, lint, VS Code compilation, and the VS Code unit-test job. The dedicated Vitest suite currently covers opt-in, trust rejection, disabled-by-default behavior, user-authored creation, and disposal; it does not yet cover the full edit/delete/export/cancellation matrix.
+The current UI writes only user-authored records with provenance `user`. It does not create agent-approved or tool-observed records. CI #107 confirms SDK/CLI build, typecheck, lint, VS Code compilation, and the VS Code unit-test job. The dedicated Vitest suite covers opt-in, trust rejection, disabled-by-default behavior, user-authored creation, edit/delete/export, cancellation, multi-root selection, empty workspace handling, and disposal. Interactive UX verification still requires a local VS Code desktop session.
 
 ## Exit criteria
 
