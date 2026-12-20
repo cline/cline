@@ -85,6 +85,27 @@ describe("DevelopmentExecutionSessionBridge", () => {
 		}
 	})
 
+	it("denies an in-workspace symlink that resolves outside the workspace", async () => {
+		const bridge = new DevelopmentExecutionSessionBridge()
+		const outsidePath = path.join(path.dirname(workspaceRoot), `bf2b-outside-${path.basename(workspaceRoot)}.ts`)
+		await fs.writeFile(outsidePath, "outside", "utf8")
+		await fs.mkdir(path.join(workspaceRoot, "src"), { recursive: true })
+		try {
+			await fs.symlink(outsidePath, path.join(workspaceRoot, "src", "escape.ts"))
+		} catch {
+			await fs.rm(outsidePath, { force: true })
+			return
+		}
+		bind(bridge, "conversation-a", runningState(), ["src/escape.ts"])
+		let calls = 0
+		const result = await bridge.authorizeToolCall("conversation-a", {
+			...request, input: { path: "src/escape.ts" },
+		}, { requestToolApproval: async () => { calls++; return { approved: true } } })
+		expect(result).toMatchObject({ managed: true, authorized: false })
+		expect(calls).toBe(0)
+		await fs.rm(outsidePath, { force: true })
+	})
+
 	it("checks every file in a multi-file apply_patch before native approval", async () => {
 		const bridge = new DevelopmentExecutionSessionBridge()
 		bind(bridge, "conversation-a", runningState(), ["src/a.ts"])

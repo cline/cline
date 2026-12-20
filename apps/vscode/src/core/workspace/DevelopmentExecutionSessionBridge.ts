@@ -1,3 +1,4 @@
+import * as fs from "node:fs/promises"
 import * as path from "node:path"
 import { computePatchChanges } from "@cline/core"
 import {
@@ -37,16 +38,49 @@ function normalizeApprovedRelativePath(value: string): string {
 	return normalized
 }
 
-function resolveWorkspaceRelativePath(workspaceRoot: string, candidate: string): string {
+async function resolveWorkspaceRelativePath(workspaceRoot: string, candidate: string): Promise<string> {
 	if (typeof candidate !== "string" || !candidate.trim()) throw new Error("Edit request contains an empty file path")
 	const absolute = path.isAbsolute(candidate)
 		? path.resolve(candidate)
 		: path.resolve(workspaceRoot, candidate)
-	const relative = path.relative(workspaceRoot, absolute)
-	if (!relative || relative === "." || relative.startsWith("..") || path.isAbsolute(relative)) {
+	const lexicalRelative = path.relative(workspaceRoot, absolute)
+	if (!lexicalRelative || lexicalRelative === "." || lexicalRelative.startsWith("..") || path.isAbsolute(lexicalRelative)) {
 		throw new Error(`Edit path is outside the approved workspace: ${candidate}`)
 	}
-	return normalizeApprovedRelativePath(relative.split(path.sep).join("/"))
+
+	// Lexical containment alone is insufficient: a workspace symlink can point outside
+	// the repository. Resolve the nearest existing ancestor and preserve missing suffixes.
+	const realWorkspaceRoot = await fs.realpath(workspaceRoot)
+	let probe = absolute
+	const missingSegments: string[] = []
+	while (true) {
+		try {
+			await fs.lstat(probe)
+			const realProbe = await fs.realpath(probe)
+			const realCandidate = path.resolve(realProbe, ...missingSegments)
+			const realRelative = path.relative(realWorkspaceRoot, realCandidate)
+			if (!realRelative || realRelative === "." || realRelative.startsWith("..") || path.isAbsolute(realRelative)) {
+				throw new Error(`Edit path resolves outside the approved workspace: ${candidate}`)
+			}
+			return normalizeApprovedRelativePath(realRelative.split(path.sep).join("/"))
+		} catch (error) {
+			const code = (error as NodeJS.ErrnoException).code
+			if (code !== "ENOENT" && code !== "ENOTDIR") throw error
+			// A dangling symlink exists according to lstat but cannot be realpathed.
+			try {
+				await fs.lstat(probe)
+				throw new Error(`Edit path contains an unresolved symlink: ${candidate}`)
+			} catch (statError) {
+				if ((statError as NodeJS.ErrnoException).code !== "ENOENT" && (statError as NodeJS.ErrnoException).code !== "ENOTDIR") {
+					throw statError
+				}
+			}
+			const parent = path.dirname(probe)
+			if (parent === probe) throw error
+			missingSegments.unshift(path.basename(probe))
+			probe = parent
+		}
+	}
 }
 
 async function getAffectedEditPaths(
@@ -56,7 +90,7 @@ async function getAffectedEditPaths(
 	if (request.toolName === "editor") {
 		const input = request.input as { path?: unknown } | undefined
 		if (!input || typeof input.path !== "string") throw new Error("editor request has no valid path")
-		return [resolveWorkspaceRelativePath(workspaceRoot, input.path)]
+		return [await resolveWorkspaceRelativePath(workspaceRoot, input.path)]
 	}
 	if (request.toolName === "apply_patch") {
 		const input = request.input as { input?: unknown } | undefined
@@ -68,8 +102,8 @@ async function getAffectedEditPaths(
 		if (entries.length === 0) throw new Error("apply_patch did not produce a verifiable file change")
 		const affected = new Set<string>()
 		for (const [sourcePath, change] of entries) {
-			affected.add(resolveWorkspaceRelativePath(workspaceRoot, sourcePath))
-			if (change.movePath) affected.add(resolveWorkspaceRelativePath(workspaceRoot, change.movePath))
+			affected.add(await resolveWorkspaceRelativePath(workspaceRoot, sourcePath))
+			if (change.movePath) affected.add(await resolveWorkspaceRelativePath(workspaceRoot, change.movePath))
 		}
 		return [...affected]
 	}
