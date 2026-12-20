@@ -15,6 +15,7 @@ Use this page for providers that follow the same setup pattern.
   - [Avian](#avian)
   - [Baseten](#baseten)
   - [Cerebras](#cerebras)
+  - [CLōD](#clōd)
   - [CoreWeave](#coreweave)
   - [Crusoe](#crusoe)
   - [Dify.ai](#difyai)
@@ -117,6 +118,19 @@ Cerebras offers very fast hosted inference for supported model families.
 1. Sign in to Cerebras Cloud.
 2. Create or retrieve your API key.
 3. In Cline, select **Cerebras** and enter the key.
+
+### CLōD
+CLōD is an OpenAI-compatible API gateway serving frontier coding and reasoning models (including DeepSeek V4.1 Flash, Kimi K3.1 Pro, Seed 2.0 Code Preview, GLM 5.4, and MiniMax M4) plus 3 free tool-calling models (`clod/gemma-4-31b-it`, `clod/qwen3p5-9b`, and `clod/trinity-mini` — 50 requests/day and 200K tokens/day, no card required).
+
+**Website:** [https://clod.io](https://clod.io)
+
+#### Basic Setup
+
+1. Create an account and generate an API key at [app.clod.io](https://app.clod.io).
+2. In Cline, choose **OpenAI Compatible** from the **API Provider** dropdown.
+3. Set the base URL to `https://api.clod.io/v1`, paste your API key, and enter a model ID (for example, `clod/deepseek-v4p1-flash` or `clod/gemma-4-31b-it` on the free tier).
+
+See the [CLōD documentation](https://clod.io/docs) and live model catalog at [app.clod.io/models.json](https://app.clod.io/models.json) for current model IDs, context windows, and pricing.
 
 ### CoreWeave
 CoreWeave provides serverless inference for open-weight models through an OpenAI-compatible API.
