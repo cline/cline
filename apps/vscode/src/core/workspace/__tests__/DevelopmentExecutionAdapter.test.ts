@@ -4,7 +4,7 @@ import {
 	createDevelopmentExecutionState,
 	startDevelopmentExecutionTask,
 } from "../DevelopmentExecution"
-import { authorizeDevelopmentTaskToolCall, type ExistingToolApprovalPort } from "../DevelopmentExecutionAdapter"
+import { authorizeDevelopmentTaskToolCall, type ExistingToolApprovalPort, type ExistingToolApprovalRequest } from "../DevelopmentExecutionAdapter"
 
 function runningState() {
 	const state = approveDevelopmentExecution(createDevelopmentExecutionState("plan-1", [{ id: "task-1" }]), "plan-1")
@@ -43,7 +43,7 @@ describe("BF2B execution tool approval adapter", () => {
 	})
 
 	it("delegates the exact tool request to Cline and respects denial", async () => {
-		let received: typeof request | undefined
+		let received: ExistingToolApprovalRequest | undefined
 		const result = await authorizeDevelopmentTaskToolCall(runningState(), {
 			taskId: "task-1", approvedPlanFingerprint: "plan-1", request,
 		}, { requestToolApproval: async (value) => { received = value; return { approved: false, reason: "User denied" } } })
