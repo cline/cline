@@ -40,7 +40,11 @@ describe("ControlledRepairLoop", () => {
 		const running = startControlledRepairAttempt(createControlledRepairLoop("plan-1", ["src/a.ts"]), approvedProposal(), "plan-1")
 		const done = finishControlledRepairAttempt(running, {
 			attempt: 1, changedPaths: ["src/a.ts"], diffReference: "diff://attempt-1",
-			checks: [{ id: "typecheck", status: "passed" }, { id: "tests", status: "passed" }], scopeDrift: false,
+			checks: [
+				{ id: "build", status: "passed" }, { id: "typecheck", status: "passed" },
+				{ id: "lint", status: "passed" }, { id: "vscode-compile", status: "passed" },
+				{ id: "tests", status: "passed" },
+			], scopeDrift: false,
 		})
 		expect(done.status).toBe("succeeded")
 	})
@@ -73,7 +77,48 @@ describe("ControlledRepairLoop", () => {
 		expect(startControlledRepairAttempt(failed, approvedProposal(), "plan-1", true).status).toBe("stopped")
 	})
 
-	it("cancellation prevents future attempts", () => {
+	it("does not succeed when required validation checks are missing", () => {
+\t\tconst running = startControlledRepairAttempt(createControlledRepairLoop("plan-1", ["src/a.ts"]), approvedProposal(), "plan-1")
+\t\tconst incomplete = finishControlledRepairAttempt(running, {
+\t\t\tattempt: 1, changedPaths: ["src/a.ts"], diffReference: "diff://attempt-1",
+\t\t\tchecks: [{ id: "tests", status: "passed" }], scopeDrift: false,
+\t\t})
+\t\texpect(incomplete.status).toBe("review_required")
+\t\texpect(incomplete.attempts[0].checks.filter((check) => check.status === "not_run").map((check) => check.id)).toEqual([
+\t\t\t"build", "typecheck", "lint", "vscode-compile",
+\t\t])
+\t})
+
+\tit("rejects empty diffs, duplicate checks and paths escaping the workspace", () => {
+\t\tconst running = startControlledRepairAttempt(createControlledRepairLoop("plan-1", ["src/a.ts"]), approvedProposal(), "plan-1")
+\t\texpect(() => finishControlledRepairAttempt(running, {
+\t\t\tattempt: 1, changedPaths: [], diffReference: "diff://attempt-1",
+\t\t\tchecks: [{ id: "tests", status: "passed" }], scopeDrift: false,
+\t\t})).toThrow("changed paths")
+\t\texpect(() => finishControlledRepairAttempt(running, {
+\t\t\tattempt: 1, changedPaths: ["src/a.ts"], diffReference: "diff://attempt-1",
+\t\t\tchecks: [{ id: "tests", status: "passed" }, { id: "tests", status: "passed" }], scopeDrift: false,
+\t\t})).toThrow("Duplicate")
+\t\texpect(() => finishControlledRepairAttempt(running, {
+\t\t\tattempt: 1, changedPaths: ["../outside.ts"], diffReference: "diff://attempt-1",
+\t\t\tchecks: [{ id: "tests", status: "passed" }], scopeDrift: false,
+\t\t})).toThrow("workspace")
+\t})
+
+\tit("normalizes Windows separators before checking approved paths", () => {
+\t\tconst running = startControlledRepairAttempt(createControlledRepairLoop("plan-1", ["src\\a.ts"]), approvedProposal(), "plan-1")
+\t\tconst result = finishControlledRepairAttempt(running, {
+\t\t\tattempt: 1, changedPaths: ["src/a.ts"], diffReference: "diff://attempt-1",
+\t\t\tchecks: [
+\t\t\t\t{ id: "build", status: "passed" }, { id: "typecheck", status: "passed" },
+\t\t\t\t{ id: "lint", status: "passed" }, { id: "vscode-compile", status: "passed" },
+\t\t\t\t{ id: "tests", status: "passed" },
+\t\t\t], scopeDrift: false,
+\t\t})
+\t\texpect(result.status).toBe("succeeded")
+\t})
+
+\tit("cancellation prevents future attempts", () => {
 		const running = startControlledRepairAttempt(createControlledRepairLoop("plan-1", ["src/a.ts"]), approvedProposal(), "plan-1")
 		const stopped = cancelControlledRepairLoop(running)
 		expect(stopped.status).toBe("stopped")
