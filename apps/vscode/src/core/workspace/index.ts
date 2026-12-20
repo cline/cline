@@ -7,3 +7,6 @@ export { getWorkspaceBasename, workspaceResolver } from "./WorkspaceResolver"
 export { WorkspaceRootManager } from "./WorkspaceRootManager"
 // Re-export convenience function at module level for easier imports
 // Usage: import { resolveWorkspacePath } from "@core/workspace"
+
+export { analyzeProject, formatProjectAnalysisReport } from "./ProjectIntelligence"
+export type { ProjectAnalysisOptions, ProjectAnalysisReport } from "./ProjectIntelligence"
