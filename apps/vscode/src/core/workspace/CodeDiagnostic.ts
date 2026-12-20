@@ -72,7 +72,7 @@ export async function diagnoseProjectCode(rootPath: string, options: CodeDiagnos
 				for (const rule of RULES) {
 					if (rule.pattern.test(line)) findings.push({
 						ruleId: rule.id, severity: rule.severity, file, line: index + 1,
-						evidence: line.trim().slice(0, 180), recommendation: rule.recommendation, confidence: rule.confidence,
+						evidence: line.replace(SECRET_PATTERN, (_match, key: string) => key + "=[VALEUR MASQUÉE]").trim().slice(0, 180), recommendation: rule.recommendation, confidence: rule.confidence,
 					})
 				}
 			}
