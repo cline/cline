@@ -1617,8 +1617,12 @@ export class Controller {
 	private async confirmDevelopmentExecutionScope(
 		planFingerprint: string,
 		taskId: string,
+		taskSummary: string,
 		approvedPaths: string[],
 	): Promise<string[] | undefined> {
+		if (typeof taskSummary !== "string" || !taskSummary.trim() || taskSummary.length > 2000) {
+			throw new Error("A non-empty task summary of at most 2,000 characters is required for scope approval")
+		}
 		if (!Array.isArray(approvedPaths) || approvedPaths.length === 0 || approvedPaths.length > 100) {
 			throw new Error("An explicit file scope containing 1 to 100 approved paths is required")
 		}
@@ -1629,9 +1633,9 @@ export class Controller {
 		const detail = [
 			`Plan: ${planFingerprint}`,
 			`Task: ${taskId}`,
-				`Exact editable files (${normalizedPaths.length}):`,
-				...normalizedPaths.map((filePath) => `• ${filePath}`),
-		].join("\\n")
+			`Exact editable files (${normalizedPaths.length}):`,
+			...normalizedPaths.map((filePath) => `• ${filePath}`),
+		].join("\n")
 		const response = await HostProvider.window.showMessage(
 			ShowMessageRequest.create({
 				type: ShowMessageType.WARNING,
