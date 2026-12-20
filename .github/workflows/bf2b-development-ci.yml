@@ -52,3 +52,7 @@ jobs:
       - name: Compile VS Code extension
         run: bun run compile
         working-directory: apps/vscode
+
+      - name: Run VS Code extension unit tests
+        run: bun run test:unit
+        working-directory: apps/vscode
