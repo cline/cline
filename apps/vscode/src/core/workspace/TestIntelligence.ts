@@ -120,6 +120,7 @@ export async function analyzeProjectTests(rootPath: string, options: TestIntelli
 			if (TEST_CONFIG_NAMES.has(entry.name) || /(?:^|\/)(?:vitest|jest|playwright|cypress)\.config\.[^/]+$/i.test(relative) || /(?:^|\/)pyproject\.toml$/i.test(relative)) {
 				testConfigurations.add(relative)
 			}
+			if (FIXTURE_DIRECTORY_PATTERN.test(relative)) continue
 			if (!SOURCE_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) continue
 			if (TEST_FILE_PATTERN.test(entry.name) || PYTHON_TEST_FILE_PATTERN.test(entry.name) || (TEST_DIRECTORY_PATTERN.test(relative) && !FIXTURE_DIRECTORY_PATTERN.test(relative))) testFiles.push(relative)
 			else if (!/^\.env(?:\.|$)/i.test(entry.name) && !/\.d\.ts$/i.test(entry.name)) sourceFiles.push(relative)
