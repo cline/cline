@@ -2,7 +2,7 @@
 
 ## Status
 
-Design and storage audit. No memory records are persisted by this phase yet. Persistence must remain disabled until the store, isolation tests, and user controls are complete.
+Phase 5.4.1 implementation is present on bf2b-development. The store is not connected to an application host, automatic collection, or prompt retrieval; user-facing memory remains unavailable until trust and consent controls are implemented.
 
 ## Objective
 
@@ -59,11 +59,12 @@ The store must reject malformed records and enforce bounded title/content sizes.
 ## Incremental delivery
 
 ### 5.4.1 — Storage contract and SQLite store
-- Define typed records and storage interface.
-- Add isolated SQLite database and versioned schema.
-- Implement workspace-scoped CRUD, export and clear.
-- Add deterministic unit and migration tests.
-- Do not integrate with prompts or VS Code UI yet.
+- [x] Define typed records and storage interface in `sdk/packages/core/src/types/project-memory.ts`.
+- [x] Add isolated `project-memory.db` SQLite database with `PRAGMA user_version` schema versioning.
+- [x] Implement workspace-scoped create, get, list, update, delete, export, and clear operations. Every data query includes `workspace_id`; record IDs alone grant no access.
+- [x] Add deterministic tests for CRUD, two-workspace isolation, export/clear, persistence, malformed inputs, unsupported schema versions, and secret-like values.
+- [x] Keep prompt retrieval, automatic collection, and VS Code UI out of this increment.
+- [ ] CI validation is pending; do not mark this increment complete until all required checks pass.
 
 ### 5.4.2 — Workspace identity and host boundary
 - Derive stable identity from canonical workspace paths.
@@ -80,6 +81,10 @@ The store must reject malformed records and enforce bounded title/content sizes.
 - Include provenance and timestamps.
 - Treat all retrieved content as untrusted.
 - Require tests proving memory cannot change policy or bypass approvals.
+
+## Implementation notes
+
+The store uses the shared SQLite adapter and defaults to `resolveDbDataDir()/project-memory.db`; tests can inject an explicit database path. Secret detection covers common assignment, bearer, private-key, and recognizable token formats. This is defense in depth only and cannot guarantee detection of every secret. Workspace identity is still caller-supplied in 5.4.1; canonical path derivation and workspace-trust enforcement are deliberately deferred to 5.4.2.
 
 ## Exit criteria
 
