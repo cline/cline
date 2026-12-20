@@ -45,7 +45,7 @@ describe("controlled repair reporting from execution evidence", () => {
 			getTerminalState: vi.fn(() => terminalState),
 			getAppliedPaths: vi.fn(() => ["src/observed.ts"]),
 		}
-		const controller = { developmentExecutionBridge: bridge, controlledRepairValidationChecks: new Map([["conversation-1", new Map([["plan-1:1:tests", { id: "tests", status: "passed", command: "bun test", exitCode: 0, durationMs: 120 }]])]]) }
+		const controller = { developmentExecutionBridge: bridge, controlledRepairValidationChecks: new Map([["conversation-1", new Map([["plan-1:1:tests", { id: "tests", status: "passed", command: "bun test", exitCode: 0, durationMs: 120 }]])]]), controlledRepairDiffReferences: new Map([["conversation-1", ["sha256:" + "a".repeat(64)]]]) }
 		const loop = {
 			planFingerprint: "plan-1",
 			approvedPaths: ["src/observed.ts"],
@@ -62,7 +62,6 @@ describe("controlled repair reporting from execution evidence", () => {
 			loop,
 			{
 				attempt: 1,
-				diffReference: "diff://observed",
 				checks: [{ id: "tests", status: "passed", command: "bun test", exitCode: 0, durationMs: 120 }],
 				scopeDrift: false,
 			},
@@ -93,7 +92,7 @@ describe("controlled repair reporting from execution evidence", () => {
 		}
 		expect(() => SdkController.prototype.finishControlledRepairAttemptFromExecution.call(
 			controller as never, "conversation-1", loop,
-			{ attempt: 1, diffReference: "diff://observed", checks: [], scopeDrift: false },
+			{ attempt: 1, checks: [], scopeDrift: false },
 		)).toThrow("BF2B implementation task must complete successfully before reporting")
 	})
 
@@ -110,13 +109,15 @@ describe("controlled repair reporting from execution evidence", () => {
 
 	it("clears validation evidence when an execution session is cleared", () => {
 		const bridge = { clear: vi.fn() }
+		const diffReferences = new Map([["conversation-1", ["sha256:" + "b".repeat(64)]]])
 		const checks = new Map([["conversation-1", new Map([["plan-1:1:tests", { id: "tests", status: "passed" }]])]])
 		SdkController.prototype.clearDevelopmentExecutionSession.call(
-			{ developmentExecutionBridge: bridge, controlledRepairValidationChecks: checks } as never,
+			{ developmentExecutionBridge: bridge, controlledRepairValidationChecks: checks, controlledRepairDiffReferences: diffReferences } as never,
 			"conversation-1",
 		)
 		expect(bridge.clear).toHaveBeenCalledWith("conversation-1")
 		expect(checks.has("conversation-1")).toBe(false)
+		expect(diffReferences.has("conversation-1")).toBe(false)
 	})
 
 	it("rejects caller-supplied validation checks without terminal-ledger evidence", () => {
@@ -137,7 +138,7 @@ describe("controlled repair reporting from execution evidence", () => {
 		}
 		expect(() => SdkController.prototype.finishControlledRepairAttemptFromExecution.call(
 			controller as never, "conversation-1", loop,
-			{ attempt: 1, diffReference: "diff://observed", checks: [{ id: "tests", status: "passed", command: "bun test", exitCode: 0 }], scopeDrift: false },
+			{ attempt: 1, checks: [{ id: "tests", status: "passed", command: "bun test", exitCode: 0 }], scopeDrift: false },
 		)).toThrow("Every required validation must be executed and recorded in the VS Code terminal before reporting")
 	})
 
@@ -162,7 +163,7 @@ describe("controlled repair reporting from execution evidence", () => {
 			controller as never,
 			"conversation-1",
 			loop,
-			{ attempt: 1, diffReference: "diff://observed", checks: [{ id: "tests", status: "passed" }], scopeDrift: false },
+			{ attempt: 1, checks: [{ id: "tests", status: "passed" }], scopeDrift: false },
 		)).toThrow("BF2B execution has no recorded terminal state")
 		expect(controller.developmentExecutionBridge.getAppliedPaths).not.toHaveBeenCalled()
 	})

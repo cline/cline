@@ -1817,7 +1817,7 @@ export class Controller {
 
 	/**
 	 * Completes a repair attempt from the terminal BF2B execution ledger and its observed edits.
-	 * Diff and validation evidence must still be supplied by their independent trusted producers.
+	 * Diff evidence is derived from observed file contents; validation evidence comes from the VS Code terminal.
 	 */
 	finishControlledRepairAttemptFromExecution(
 		conversationId: string,
@@ -1862,7 +1862,7 @@ export class Controller {
 	finishControlledRepairAttemptReportFromExecution(
 		conversationId: string,
 		loop: ControlledRepairLoop,
-		result: Omit<RepairAttemptResult, "changedPaths">,
+		result: Omit<RepairAttemptResult, "changedPaths" | "diffReference">,
 	): { loop: ControlledRepairLoop; report: string } {
 		const completedLoop = this.finishControlledRepairAttemptFromExecution(conversationId, loop, result)
 		return { loop: completedLoop, report: formatControlledRepairReport(completedLoop) }
