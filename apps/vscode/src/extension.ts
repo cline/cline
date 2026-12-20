@@ -38,7 +38,7 @@ import {
 	migrateWelcomeViewCompleted,
 	migrateWorkspaceToGlobalStorage,
 } from "./core/storage/state-migrations"
-import { analyzeProject, formatProjectAnalysisReport, workspaceResolver } from "./core/workspace"
+import { analyzeProject, analyzeProjectArchitecture, formatProjectAnalysisReport, formatProjectArchitectureReport, workspaceResolver } from "./core/workspace"
 import { findMatchingNotebookCell, getContextForCommand, showWebview } from "./hosts/vscode/commandUtils"
 import { abortCommitGeneration, generateCommitMsg } from "./hosts/vscode/commit-message-generator"
 import { registerClineOutputChannel } from "./hosts/vscode/hostbridge/env/debugLog"
@@ -146,12 +146,20 @@ export async function activate(context: vscode.ExtensionContext) {
 			try {
 				const report = await vscode.window.withProgress(
 					{ location: vscode.ProgressLocation.Notification, title: "BF2B : analyse du projet en lecture seule…", cancellable: false },
-					() => analyzeProject(workspaceFolder.uri.fsPath),
+					async () => {
+						const [projectReport, architectureReport] = await Promise.all([
+							analyzeProject(workspaceFolder.uri.fsPath),
+							analyzeProjectArchitecture(workspaceFolder.uri.fsPath),
+						])
+						return { projectReport, architectureReport }
+					},
 				)
 				bf2bProjectIntelligenceOutput.clear()
-				bf2bProjectIntelligenceOutput.appendLine(formatProjectAnalysisReport(report))
+				bf2bProjectIntelligenceOutput.appendLine(formatProjectAnalysisReport(report.projectReport))
+				bf2bProjectIntelligenceOutput.appendLine("")
+				bf2bProjectIntelligenceOutput.appendLine(formatProjectArchitectureReport(report.architectureReport))
 				bf2bProjectIntelligenceOutput.show(true)
-				void vscode.window.showInformationMessage(`BF2B : analyse terminée — ${report.filesScanned} fichiers, ${report.languages.length} langages détectés.`)
+				void vscode.window.showInformationMessage(`BF2B : analyse terminée — ${report.projectReport.filesScanned} fichiers, ${report.projectReport.languages.length} langages détectés et ${report.architectureReport.localImports} relations internes cartographiées.`)
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error)
 				void vscode.window.showErrorMessage(`BF2B : échec de l’analyse du projet — ${message}`)
