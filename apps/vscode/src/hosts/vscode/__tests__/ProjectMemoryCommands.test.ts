@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
 	registerCommand: vi.fn(),
+	workspaceFolders: [{ uri: { fsPath: "/trusted/project" } }] as Array<{ uri: { fsPath: string } }>,
 	showQuickPick: vi.fn(),
 	showWarningMessage: vi.fn(),
 	showInformationMessage: vi.fn(),
@@ -29,7 +30,7 @@ vi.mock("vscode", () => ({
 		}),
 	},
 	workspace: {
-		workspaceFolders: [{ uri: { fsPath: "/trusted/project" } }],
+		get workspaceFolders() { return mocks.workspaceFolders },
 		fs: { writeFile: mocks.writeFile },
 	},
 	window: {
@@ -72,6 +73,7 @@ describe("ProjectMemoryCommands", () => {
 		vi.clearAllMocks()
 		mocks.commandHandler = undefined
 		mocks.storeInstance = undefined
+		mocks.workspaceFolders = [{ uri: { fsPath: "/trusted/project" } }]
 		mocks.resolveIdentity.mockReturnValue({ workspaceId: "workspace-sha256-v1:test" })
 		mocks.showQuickPick.mockResolvedValue(undefined)
 		mocks.showWarningMessage.mockResolvedValue(undefined)
@@ -207,6 +209,28 @@ describe("ProjectMemoryCommands", () => {
 		await mocks.commandHandler?.()
 		expect(mocks.exportMemory).not.toHaveBeenCalled()
 		expect(mocks.writeFile).not.toHaveBeenCalled()
+	})
+
+	it("requires explicit workspace selection in a multi-root window and scopes trust to that folder", async () => {
+		const selectedFolder = { uri: { fsPath: "/trusted/second-project" } }
+		mocks.workspaceFolders = [{ uri: { fsPath: "/trusted/first-project" } }, selectedFolder]
+		mocks.showWorkspaceFolderPick.mockResolvedValueOnce(selectedFolder)
+		mocks.showQuickPick.mockResolvedValueOnce(undefined)
+		mocks.resolveIdentity.mockReturnValueOnce({ workspaceId: "workspace-sha256-v1:second" })
+
+		await mocks.commandHandler?.()
+
+		expect(mocks.showWorkspaceFolderPick).toHaveBeenCalledWith({ placeHolder: "Sélectionnez le workspace concerné." })
+		expect(mocks.resolveIdentity).toHaveBeenCalledWith("/trusted/second-project")
+		expect(globalState.get).toHaveBeenCalledWith("bf2b.projectMemory.enabled:workspace-sha256-v1:second", false)
+	})
+
+	it("does not attempt memory access when no workspace folder is open", async () => {
+		mocks.workspaceFolders = []
+		await mocks.commandHandler?.()
+		expect(mocks.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining("ouvrez un dossier"))
+		expect(mocks.resolveIdentity).not.toHaveBeenCalled()
+		expect(mocks.list).not.toHaveBeenCalled()
 	})
 
 })
