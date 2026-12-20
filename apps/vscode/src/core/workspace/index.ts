@@ -27,4 +27,7 @@ export { analyzeProjectTests, formatTestIntelligenceReport } from "./TestIntelli
 export type { TestIntelligenceOptions, TestIntelligenceReport } from "./TestIntelligence"
 
 export { createTddScenarioPlan, formatTddScenarioPlan } from "./TddScenarioPlanner"
+
+export { analyzeProjectCoverage, formatProjectCoverageReport } from "./CoverageIntelligence"
+export type { CoverageMetric, CoverageFileSummary, ProjectCoverageReport, ProjectCoverageOptions } from "./CoverageIntelligence"
 export type { TddScenarioCategory, TddScenario, TddScenarioInput, TddScenarioPlan } from "./TddScenarioPlanner"
