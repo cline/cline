@@ -12,17 +12,17 @@ function approvedProposal() {
 	const pending = createDebuggingProposal("plan-1", evidence, [{
 		description: "Investigate the failing regression.",
 		evidenceIds: [evidence.records[0].id],
-	}])
+	}], ["src/a.ts"])
 	return approveDebuggingProposal(pending, "plan-1")
 }
 
 describe("ControlledRepairLoop", () => {
 	it("requires a current approved proposal and binds attempts to approved scope", () => {
-		const loop = createControlledRepairLoop("plan-1", ["src/a.ts"])
+		const loop = createControlledRepairLoop("plan-1", approvedProposal())
 		const evidence = normalizeDebugEvidence([{ source: "test", message: "failed" }])
 		const pending = createDebuggingProposal("plan-1", evidence, [{
 			description: "Fix the failing test", evidenceIds: [evidence.records[0].id],
-		}])
+		}], ["src/a.ts"])
 		expect(() => startControlledRepairAttempt(loop, pending, "plan-1")).toThrow("Explicit approval")
 		expect(() => startControlledRepairAttempt(loop, approvedProposal(), "plan-2")).toThrow("stale")
 	})
@@ -50,7 +50,7 @@ describe("ControlledRepairLoop", () => {
 	})
 
 	it("requires user review after failed, skipped or not-run validation", () => {
-		const running = startControlledRepairAttempt(createControlledRepairLoop("plan-1", ["src/a.ts"], { maxAttempts: 2 }), approvedProposal(), "plan-1")
+		const running = startControlledRepairAttempt(createControlledRepairLoop("plan-1", approvedProposal(), { maxAttempts: 2 }), approvedProposal(), "plan-1")
 		const review = finishControlledRepairAttempt(running, {
 			attempt: 1, changedPaths: ["src/a.ts"], diffReference: "diff://attempt-1",
 			checks: [{ id: "tests", status: "failed" }, { id: "lint", status: "skipped" }], scopeDrift: false,

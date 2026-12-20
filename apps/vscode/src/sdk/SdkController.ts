@@ -45,6 +45,7 @@ import { clearSdkRemoteConfig, refreshSdkRemoteConfig } from "@/core/storage/rem
 import { StateManager } from "@/core/storage/StateManager"
 import { WorkspaceRootManager } from "@/core/workspace/WorkspaceRootManager"
 import { startDevelopmentExecutionTask, type DevelopmentExecutionState } from "@/core/workspace/DevelopmentExecution"
+import { approveDebuggingProposal, assertDebuggingProposalApproved, type DebuggingProposal } from "@/core/workspace/DebuggingEvidence"
 import { DevelopmentExecutionSessionBridge, normalizeApprovedRelativePath } from "@/core/workspace/DevelopmentExecutionSessionBridge"
 import { routeDevelopmentExecutionToolApproval } from "@/core/workspace/DevelopmentExecutionApproval"
 import { HostProvider } from "@/hosts/host-provider"
@@ -1624,18 +1625,16 @@ export class Controller {
 		taskId: string,
 		taskSummary: string,
 		workspaceRoot: string,
-		approvedPaths: string[],
-	): Promise<string[] | undefined> {
+		proposal: DebuggingProposal,
+	): Promise<DebuggingProposal | undefined> {
 		if (typeof workspaceRoot !== "string" || !path.isAbsolute(workspaceRoot)) {
 			throw new Error("A valid absolute workspace root is required for scope approval")
 		}
 		if (typeof taskSummary !== "string" || !taskSummary.trim() || taskSummary.length > 2000) {
 			throw new Error("A non-empty task summary of at most 2,000 characters is required for scope approval")
 		}
-		if (!Array.isArray(approvedPaths) || approvedPaths.length === 0 || approvedPaths.length > 100) {
-			throw new Error("An explicit file scope containing 1 to 100 approved paths is required")
-		}
-		const normalizedPaths = approvedPaths.map(normalizeApprovedRelativePath)
+		if (proposal.planFingerprint !== planFingerprint || proposal.approval !== "pending") throw new Error("A current pending debugging proposal is required for scope approval")
+		const normalizedPaths = proposal.proposedPaths.map(normalizeApprovedRelativePath)
 		if (new Set(normalizedPaths).size !== normalizedPaths.length) {
 			throw new Error("The approved file scope contains duplicate paths")
 		}
@@ -1644,6 +1643,9 @@ export class Controller {
 			`Task: ${taskId}`,
 			`Task summary: ${taskSummary.trim()}`,
 			`Workspace: ${path.resolve(workspaceRoot)}`,
+			`Evidence: ${proposal.evidenceIds.join(", ")}`,
+			`Hypotheses:`,
+			...proposal.hypotheses.map((hypothesis) => `• ${hypothesis.description} [${hypothesis.evidenceIds.join(", ")}]`),
 			`Exact editable files (${normalizedPaths.length}):`,
 			...normalizedPaths.map((filePath) => `• ${filePath}`),
 		].join("\n")
@@ -1658,7 +1660,8 @@ export class Controller {
 				},
 			}),
 		)
-		return response.selectedOption === "Approve exact file scope" ? normalizedPaths : undefined
+		if (response.selectedOption !== "Approve exact file scope") return undefined
+		return approveDebuggingProposal({ ...proposal, proposedPaths: normalizedPaths }, planFingerprint)
 	}
 
 	/** Bind BF2B work only after a distinct modal confirmation of the exact file scope. */
@@ -1668,12 +1671,13 @@ export class Controller {
 		taskId: string,
 		workspaceRoot: string,
 		taskSummary: string,
-		approvedPaths: string[],
+		proposal: DebuggingProposal,
 	): Promise<boolean> {
 		if (this.isDisposed) throw new Error("SdkController is disposed")
-		const confirmedPaths = await this.confirmDevelopmentExecutionScope(state.planFingerprint, taskId, taskSummary, workspaceRoot, approvedPaths)
-		if (!confirmedPaths) return false
-		this.developmentExecutionBridge.register(conversationId, state, taskId, workspaceRoot, confirmedPaths)
+		const approvedProposal = await this.confirmDevelopmentExecutionScope(state.planFingerprint, taskId, taskSummary, workspaceRoot, proposal)
+		if (!approvedProposal) return false
+		assertDebuggingProposalApproved(approvedProposal, state.planFingerprint)
+		this.developmentExecutionBridge.register(conversationId, state, taskId, workspaceRoot, approvedProposal.proposedPaths)
 		return true
 	}
 
@@ -1711,7 +1715,7 @@ export class Controller {
 		state: DevelopmentExecutionState,
 		taskId: string,
 		approvedPlanFingerprint: string,
-		approvedPaths: string[],
+		proposal: DebuggingProposal,
 		images?: string[],
 		files?: string[],
 		taskSettings?: Partial<Settings>,
@@ -1719,8 +1723,9 @@ export class Controller {
 		if (this.isDisposed) throw new Error("SdkController is disposed")
 		const workspaceRoot = await this.getWorkspaceRoot()
 		const runningState = startDevelopmentExecutionTask(state, taskId, approvedPlanFingerprint)
-		const confirmedPaths = await this.confirmDevelopmentExecutionScope(approvedPlanFingerprint, taskId, prompt, workspaceRoot, approvedPaths)
-		if (!confirmedPaths) return undefined
+		const approvedProposal = await this.confirmDevelopmentExecutionScope(approvedPlanFingerprint, taskId, prompt, workspaceRoot, proposal)
+		if (!approvedProposal) return undefined
+		assertDebuggingProposalApproved(approvedProposal, approvedPlanFingerprint)
 		return this.initTaskInternal(
 			prompt,
 			images,
@@ -1728,7 +1733,7 @@ export class Controller {
 			undefined,
 			taskSettings,
 			undefined,
-			(conversationId) => this.developmentExecutionBridge.register(conversationId, runningState, taskId, workspaceRoot, confirmedPaths),
+			(conversationId) => this.developmentExecutionBridge.register(conversationId, runningState, taskId, workspaceRoot, approvedProposal.proposedPaths),
 			(conversationId) => this.developmentExecutionBridge.clear(conversationId),
 		)
 	}

@@ -77,13 +77,14 @@ describe("DebuggingEvidence", () => {
 		const proposal = createDebuggingProposal("plan-1", evidence, [{
 			description: "A value has an incompatible type.",
 			evidenceIds: [evidence.records[0].id],
-		}])
+		}], ["src/a.ts"])
 		expect(proposal.approval).toBe("pending")
 		expect(proposal.evidenceIds).toEqual([evidence.records[0].id])
+		expect(proposal.proposedPaths).toEqual(["src/a.ts"])
 		expect(() => createDebuggingProposal("plan-1", evidence, [{
 			description: "Unsubstantiated",
 			evidenceIds: ["missing"],
-		}])).toThrow("known evidence")
+		}], ["src/a.ts"])).toThrow("known evidence")
 	})
 
 	it("requires explicit, current-plan approval before a proposal can be applied", () => {
@@ -91,7 +92,7 @@ describe("DebuggingEvidence", () => {
 		const proposal = createDebuggingProposal("plan-1", evidence, [{
 			description: "Investigate the failing assertion.",
 			evidenceIds: [evidence.records[0].id],
-		}])
+		}], ["src/a.ts"])
 		expect(() => assertDebuggingProposalApproved(proposal, "plan-1")).toThrow("Explicit approval")
 		expect(() => approveDebuggingProposal(proposal, "plan-2")).toThrow("stale")
 		const approved = approveDebuggingProposal(proposal, "plan-1")

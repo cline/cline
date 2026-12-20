@@ -73,7 +73,7 @@ The live tool-approval route checks edit paths before calling Cline's existing a
 
 The controller now requests a separate modal confirmation through the VS Code host before starting a BF2B execution. The modal displays the plan fingerprint, task identifier, task summary, and complete normalized file list; only the exact `Approve exact file scope` response allows registration. Closing the modal or choosing Reject stops the start. The same confirmation is required by the direct session-registration entry point.
 
-**Still pending:** ensure every approved file list is derived from the current approved debugging proposal and plan revision, rather than supplied by an unrelated caller. Command execution and opaque skill execution are intentionally disabled within file-scoped BF2B repair sessions; a separately reviewed command-authorization design is required before enabling them. Phase 6.4 remains in progress.
+**Still pending:** validate the end-to-end proposal creation and VS Code modal path with automated tests and CI. File scope is now carried by the proposal and approved through the explicit modal. Command execution and opaque skill execution are intentionally disabled within file-scoped BF2B repair sessions; a separately reviewed command-authorization design is required before enabling them. Phase 6.4 remains in progress.
 - Require user review before continuing after a failed or risky repair.
 
 ### 6.5 — Reporting and regression validation

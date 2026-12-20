@@ -51,9 +51,11 @@ function normalizeWorkspaceRelativePath(value: unknown, label: string): string {
 /** Creates a bounded repair ledger; it does not edit files or execute commands. */
 export function createControlledRepairLoop(
 	planFingerprint: string,
-	approvedPaths: string[],
+	proposal: DebuggingProposal,
 	options: ControlledRepairOptions = {},
 ): ControlledRepairLoop {
+	assertDebuggingProposalApproved(proposal, planFingerprint)
+	const approvedPaths = proposal.proposedPaths
 	const fingerprint = planFingerprint.trim()
 	if (!fingerprint || fingerprint.length > 256) throw new Error("Invalid repair plan fingerprint")
 	if (!Array.isArray(approvedPaths) || approvedPaths.length === 0) throw new Error("Repair scope must contain approved paths")
@@ -83,6 +85,7 @@ export function startControlledRepairAttempt(
 ): ControlledRepairLoop {
 	assertDebuggingProposalApproved(proposal, currentPlanFingerprint)
 	if (loop.planFingerprint !== currentPlanFingerprint) throw new Error("Repair loop is stale; review the current plan again")
+	if (loop.approvedPaths.length !== proposal.proposedPaths.length || loop.approvedPaths.some((filePath, index) => filePath !== proposal.proposedPaths[index])) throw new Error("Repair loop scope does not match the approved debugging proposal")
 	if (loop.cancelRequested || loop.status === "stopped" || loop.status === "succeeded") throw new Error("Repair loop is not active")
 	if (loop.status === "running") throw new Error("A repair attempt is already running")
 	if (loop.attempts.length >= loop.maxAttempts) return { ...loop, status: "stopped" }

@@ -42,6 +42,7 @@ export interface DebuggingProposal {
 	planFingerprint: string
 	evidenceIds: string[]
 	hypotheses: DebuggingHypothesis[]
+	proposedPaths: string[]
 	approval: "pending" | "approved" | "rejected"
 }
 
@@ -164,10 +165,19 @@ export function createDebuggingProposal(
 	planFingerprint: string,
 	evidence: DebugEvidenceReport,
 	hypotheses: DebuggingHypothesis[],
+	proposedPaths: string[],
 ): DebuggingProposal {
 	const fingerprint = planFingerprint.trim()
 	if (!fingerprint || fingerprint.length > 256) throw new Error("Invalid plan fingerprint")
 	if (evidence.records.length === 0) throw new Error("A debugging proposal requires observed evidence")
+	if (!Array.isArray(proposedPaths) || proposedPaths.length === 0 || proposedPaths.length > 100) throw new Error("A debugging proposal requires between 1 and 100 proposed file paths")
+	const normalizedPaths = proposedPaths.map((value) => {
+		if (typeof value !== "string" || !value.trim() || value.length > 512) throw new Error("Invalid proposed debugging path")
+		const normalized = value.trim().replace(/\\\\/g, "/")
+		if (normalized.startsWith("/") || /^[A-Za-z]:/.test(normalized) || /[\\u0000-\\u001f\\u007f]/.test(normalized) || normalized.split("/").some((part) => part === ".." || part === "")) throw new Error("Proposed debugging paths must stay inside the workspace")
+		return normalized.split("/").filter((part) => part !== ".").join("/")
+	})
+	if (normalizedPaths.some((value) => !value) || new Set(normalizedPaths).size !== normalizedPaths.length) throw new Error("Proposed debugging paths must be non-empty and unique")
 	if (!Array.isArray(hypotheses) || hypotheses.length === 0 || hypotheses.length > 10) throw new Error("A debugging proposal must contain between 1 and 10 hypotheses")
 	const available = new Set(evidence.records.map((record) => record.id))
 	const normalized = hypotheses.map((hypothesis) => {
@@ -178,14 +188,15 @@ export function createDebuggingProposal(
 		if (evidenceIds.length === 0 || evidenceIds.some((id) => !available.has(id))) throw new Error("Every hypothesis must reference known evidence")
 		return { description, evidenceIds }
 	})
-	return { planFingerprint: fingerprint, evidenceIds: evidence.records.map((record) => record.id), hypotheses: normalized, approval: "pending" }
+	return { planFingerprint: fingerprint, evidenceIds: evidence.records.map((record) => record.id), hypotheses: normalized, proposedPaths: normalizedPaths, approval: "pending" }
 }
 
 /** This transition must be invoked only by the explicit user-approval action. */
 export function approveDebuggingProposal(proposal: DebuggingProposal, currentPlanFingerprint: string): DebuggingProposal {
 	if (proposal.planFingerprint !== currentPlanFingerprint) throw new Error("Debugging proposal is stale; review the current plan again")
 	if (proposal.approval !== "pending") throw new Error("Debugging proposal is no longer awaiting approval")
-	return { ...proposal, approval: "approved" }
+	if (!Array.isArray(proposal.proposedPaths) || proposal.proposedPaths.length === 0 || proposal.proposedPaths.length > 100 || new Set(proposal.proposedPaths).size !== proposal.proposedPaths.length) throw new Error("Debugging proposal has an invalid file scope")
+	return { ...proposal, proposedPaths: [...proposal.proposedPaths], approval: "approved" }
 }
 
 export function rejectDebuggingProposal(proposal: DebuggingProposal, currentPlanFingerprint: string): DebuggingProposal {
