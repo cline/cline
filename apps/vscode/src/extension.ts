@@ -360,11 +360,13 @@ export async function activate(context: vscode.ExtensionContext) {
 					async () => {
 						await session.launchBrowser()
 						const navigation = await session.navigateToUrl(url.toString())
-						const navigationFailed = navigation.logs.split("\n").some((line) => line.startsWith("[Error]"))
-							|| navigation.currentUrl === "about:blank"
-							|| navigation.currentUrl.startsWith("chrome-error:")
+						const navigationLogs = navigation.logs ?? ""
+						const navigationUrl = navigation.currentUrl ?? ""
+						const navigationFailed = navigationLogs.split("\n").some((line) => line.startsWith("[Error]"))
+							|| navigationUrl === "about:blank"
+							|| navigationUrl.startsWith("chrome-error:")
 						if (navigationFailed) {
-							const details = navigation.logs.trim() || "Browser ended at " + (navigation.currentUrl || "an unknown URL")
+							const details = navigationLogs.trim() || "Browser ended at " + (navigationUrl || "an unknown URL")
 							throw new Error("Navigation failed; responsive measurements were not started. " + details)
 						}
 						const report = await session.inspectResponsivePage([
