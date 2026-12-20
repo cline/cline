@@ -38,7 +38,7 @@ import {
 	migrateWelcomeViewCompleted,
 	migrateWorkspaceToGlobalStorage,
 } from "./core/storage/state-migrations"
-import { analyzeProject, analyzeProjectArchitecture, analyzeProjectTests, createDevelopmentPlan, createTddScenarioPlan, diagnoseProjectCode, formatCodeDiagnosticReport, formatDevelopmentPlan, formatIntelligentDiagnosticReport, formatProjectAnalysisReport, formatProjectArchitectureReport, formatTddScenarioPlan, formatTestIntelligenceReport, prioritizeCodeDiagnostic, workspaceResolver } from "./core/workspace"
+import { analyzeProject, analyzeProjectArchitecture, analyzeProjectTests, createDevelopmentPlan, createTddScenarioPlan, diagnoseProjectCode, formatCodeDiagnosticReport, formatDevelopmentPlan, formatIntelligentDiagnosticReport, formatProjectAnalysisReport, formatProjectArchitectureReport, formatTddScenarioPlan, formatTestIntelligenceReport, formatProjectCoverageReport, analyzeProjectCoverage, prioritizeCodeDiagnostic, workspaceResolver } from "./core/workspace"
 import { findMatchingNotebookCell, getContextForCommand, showWebview } from "./hosts/vscode/commandUtils"
 import { abortCommitGeneration, generateCommitMsg } from "./hosts/vscode/commit-message-generator"
 import { registerClineOutputChannel } from "./hosts/vscode/hostbridge/env/debugLog"
@@ -262,6 +262,34 @@ export async function activate(context: vscode.ExtensionContext) {
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error)
 				void vscode.window.showErrorMessage(`BF2B : impossible de préparer les scénarios TDD — ${message}`)
+			}
+		}),
+	)
+
+	context.subscriptions.push(
+		vscode.commands.registerCommand(commands.Bf2bAnalyzeTestCoverage, async () => {
+			const workspaceFolder = vscode.workspace.workspaceFolders?.[0]
+			if (!workspaceFolder) {
+				void vscode.window.showWarningMessage("BF2B Project Intelligence : ouvrez un dossier avant d’analyser la couverture des tests.")
+				return
+			}
+
+			try {
+				const report = await vscode.window.withProgress(
+					{ location: vscode.ProgressLocation.Notification, title: "BF2B : analyse de la couverture existante en lecture seule…", cancellable: false },
+					async () => analyzeProjectCoverage(workspaceFolder.uri.fsPath),
+				)
+				bf2bProjectIntelligenceOutput.clear()
+				bf2bProjectIntelligenceOutput.appendLine(formatProjectCoverageReport(report))
+				bf2bProjectIntelligenceOutput.show(true)
+				if (report.format === "none") {
+					void vscode.window.showInformationMessage("BF2B : aucun rapport de couverture compatible détecté. Aucun test n’a été exécuté.")
+				} else {
+					void vscode.window.showInformationMessage(`BF2B : couverture analysée — lignes ${report.lines.percentage ?? "N/D"} %, ${report.files.length} fichiers. Aucun test exécuté.`)
+				}
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				void vscode.window.showErrorMessage(`BF2B : échec de l’analyse de couverture — ${message}`)
 			}
 		}),
 	)
