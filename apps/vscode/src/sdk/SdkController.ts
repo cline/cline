@@ -1747,6 +1747,7 @@ export class Controller {
 		if (!session || !loop) throw new Error("No active BF2B controlled repair is available")
 		const result = this.finishControlledRepairAttemptReportFromExecution(session.sessionId, loop, {
 			attempt: loop.attempts.length + 1,
+			checks: [],
 			scopeDrift: false,
 		})
 		this.controlledRepairLoops.set(session.sessionId, result.loop)
