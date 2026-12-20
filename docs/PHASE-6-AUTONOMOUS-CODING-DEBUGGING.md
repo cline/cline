@@ -52,11 +52,26 @@ Deliver incremental, traceable implementation and debugging workflows by orchest
 
 ### 6.4 — Controlled repair loop
 
-- Support one bounded repair attempt at a time, with a fresh diff and validation result after each attempt.\n- Require a current approved debugging proposal and bind the repair ledger to the same plan fingerprint.\n- Enforce approved-path scope, a maximum of three attempts, explicit review after failed validation, and cancellation/stop boundaries.\n- Require explicit results for configured mandatory check IDs (build, typecheck, lint, VS Code compilation, and tests by default); missing results are recorded as not-run and cannot produce success.
+- Support one bounded repair attempt at a time, with a fresh diff and validation result after each attempt.
+- Require a current approved debugging proposal and bind the repair ledger to the same plan fingerprint.
+- Enforce approved-path scope, a maximum of three attempts, explicit review after failed validation, and cancellation/stop boundaries.
+- Require explicit results for configured mandatory check IDs (build, typecheck, lint, VS Code compilation, and tests by default); missing results are recorded as not-run and cannot produce success.
+- Bind a non-empty, workspace-relative approved file list to the exact Cline conversation, running task, and workspace root.
+- Before native Cline approval, resolve every `editor` path and every `apply_patch` change, including all files in multi-file patches and both source and destination paths for moves.
+- Reject malformed, out-of-workspace, out-of-scope, and symlink-escaping edit paths before invoking native Cline approval. Native Cline approval remains mandatory after the BF2B scope check.
+- The scope gate covers the SDK `editor` and `apply_patch` executors only. Arbitrary side effects from command/shell tools are not constrained by this file list and require a separate command-authorization policy.
 - Reject empty diffs, duplicate check IDs, malformed paths, and paths that escape the workspace.
 - Treat skipped, not-run, failed, or cancelled checks as non-success; never infer a successful repair from model text.
 - Never auto-accept a patch or silently expand scope.
 - Stop on cancellation, repeated failure, scope drift, or configured retry limit.
+
+### Phase 6.4 integration checkpoint
+
+The Cline session bridge now requires `workspaceRoot` and an explicit `approvedPaths` list when a BF2B execution is registered. The list is immutable for that binding and survives state updates. The controller's approved-task entry point passes the current workspace root and the caller-supplied approved file list.
+
+The live tool-approval route checks edit paths before calling Cline's existing approval callback. `apply_patch` is parsed with the SDK's `computePatchChanges`; all affected entries and move destinations are checked. Paths are checked lexically and against resolved filesystem ancestors to reject symlink escapes.
+
+**Still pending:** connect a real webview action that presents the debugging proposal and exact file list and records the user's explicit approval. Until that UI event is connected to the controller entry point, callers must not treat a supplied path array as proof of human approval. The current gate also does not constrain shell/command side effects. Phase 6.4 is therefore not operationally complete.
 - Require user review before continuing after a failed or risky repair.
 
 ### 6.5 — Reporting and regression validation
