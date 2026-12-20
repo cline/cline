@@ -139,4 +139,74 @@ describe("ProjectMemoryCommands", () => {
 		disposable.dispose()
 		expect(mocks.close).toHaveBeenCalled()
 	})
+	const record = {
+		id: "record-1",
+		workspaceId: "workspace-sha256-v1:test",
+		category: "architecture",
+		title: "Architecture actuelle",
+		content: "Application organisée en modules.",
+		provenance: "user",
+		createdAt: "2026-12-20T10:00:00.000Z",
+		updatedAt: "2026-12-20T10:00:00.000Z",
+	}
+
+	it("updates a selected record only after both edited fields are provided", async () => {
+		globalState.get.mockReturnValue(true)
+		mocks.list.mockReturnValue([record])
+		mocks.showQuickPick.mockResolvedValueOnce("Modifier").mockResolvedValueOnce({ label: record.title, record })
+		mocks.showInputBox.mockResolvedValueOnce("Architecture révisée").mockResolvedValueOnce("Architecture modulaire documentée.")
+		await mocks.commandHandler?.()
+		expect(mocks.update).toHaveBeenCalledWith("workspace-sha256-v1:test", "record-1", { title: "Architecture révisée", content: "Architecture modulaire documentée." })
+	})
+
+	it("does not update a record when the edit dialog is cancelled", async () => {
+		globalState.get.mockReturnValue(true)
+		mocks.list.mockReturnValue([record])
+		mocks.showQuickPick.mockResolvedValueOnce("Modifier").mockResolvedValueOnce({ label: record.title, record })
+		mocks.showInputBox.mockResolvedValueOnce(undefined)
+		await mocks.commandHandler?.()
+		expect(mocks.update).not.toHaveBeenCalled()
+	})
+
+	it("deletes a selected record only after explicit modal confirmation", async () => {
+		globalState.get.mockReturnValue(true)
+		mocks.list.mockReturnValue([record])
+		mocks.showQuickPick.mockResolvedValueOnce("Supprimer").mockResolvedValueOnce({ label: record.title, record })
+		mocks.showWarningMessage.mockResolvedValueOnce("Supprimer")
+		mocks.deleteMemory.mockReturnValue(true)
+		await mocks.commandHandler?.()
+		expect(mocks.deleteMemory).toHaveBeenCalledWith("workspace-sha256-v1:test", "record-1")
+	})
+
+	it("does not delete a record when confirmation is cancelled", async () => {
+		globalState.get.mockReturnValue(true)
+		mocks.list.mockReturnValue([record])
+		mocks.showQuickPick.mockResolvedValueOnce("Supprimer").mockResolvedValueOnce({ label: record.title, record })
+		mocks.showWarningMessage.mockResolvedValueOnce(undefined)
+		await mocks.commandHandler?.()
+		expect(mocks.deleteMemory).not.toHaveBeenCalled()
+	})
+
+	it("exports only the selected workspace after the user chooses a destination", async () => {
+		globalState.get.mockReturnValue(true)
+		const destination = { fsPath: "/exports/project-memory.json" }
+		const exportPayload = { schemaVersion: 1, workspaceId: "workspace-sha256-v1:test", exportedAt: "2026-12-20T10:00:00.000Z", records: [record] }
+		mocks.showQuickPick.mockResolvedValueOnce("Exporter")
+		mocks.showSaveDialog.mockResolvedValueOnce(destination)
+		mocks.exportMemory.mockReturnValue(exportPayload)
+		await mocks.commandHandler?.()
+		expect(mocks.exportMemory).toHaveBeenCalledWith("workspace-sha256-v1:test")
+		expect(mocks.writeFile).toHaveBeenCalledWith(destination, expect.any(Uint8Array))
+		expect(new TextDecoder().decode(mocks.writeFile.mock.calls[0][1])).toContain('"workspaceId": "workspace-sha256-v1:test"')
+	})
+
+	it("does not export or write a file when the save dialog is cancelled", async () => {
+		globalState.get.mockReturnValue(true)
+		mocks.showQuickPick.mockResolvedValueOnce("Exporter")
+		mocks.showSaveDialog.mockResolvedValueOnce(undefined)
+		await mocks.commandHandler?.()
+		expect(mocks.exportMemory).not.toHaveBeenCalled()
+		expect(mocks.writeFile).not.toHaveBeenCalled()
+	})
+
 })
