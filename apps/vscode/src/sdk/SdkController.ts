@@ -44,6 +44,9 @@ import { ensureMcpServersDirectoryExists, getWindowWorkspaceRoots } from "@/core
 import { clearSdkRemoteConfig, refreshSdkRemoteConfig } from "@/core/storage/remote-config/sdk-refresh"
 import { StateManager } from "@/core/storage/StateManager"
 import { WorkspaceRootManager } from "@/core/workspace/WorkspaceRootManager"
+import type { DevelopmentExecutionState } from "@/core/workspace/DevelopmentExecution"
+import { DevelopmentExecutionSessionBridge } from "@/core/workspace/DevelopmentExecutionSessionBridge"
+import { routeDevelopmentExecutionToolApproval } from "@/core/workspace/DevelopmentExecutionApproval"
 import { HostProvider } from "@/hosts/host-provider"
 import { appendProjectMemoryPromptContext } from "@/hosts/vscode/project-memory-prompt-context"
 import { VscodeTerminalManager } from "@/hosts/vscode/terminal/VscodeTerminalManager"
@@ -224,6 +227,7 @@ export class Controller {
 	private followups: SdkFollowupCoordinator
 	private taskControl: SdkTaskControlCoordinator
 	private taskStart: SdkTaskStartCoordinator
+	private readonly developmentExecutionBridge = new DevelopmentExecutionSessionBridge()
 	private compaction: SdkCompactionCoordinator
 	private sessionEvents: SdkSessionEventCoordinator
 	private cloud!: SdkCloudSessionCoordinator
@@ -428,7 +432,11 @@ export class Controller {
 		this.sessions = new SdkSessionLifecycle({
 			mcpHub: this.mcpHub,
 			telemetry: this.sdkTelemetry.telemetry,
-			requestToolApproval: (request) => this.interactions.handleRequestToolApproval(request),
+			requestToolApproval: (request) => routeDevelopmentExecutionToolApproval(
+				this.developmentExecutionBridge,
+				request,
+				() => this.interactions.handleRequestToolApproval(request),
+			),
 			askQuestion: (question, options, context) => this.interactions.handleAskQuestion(question, options, context),
 			editorExecutor: (input, cwd, context) => this.diffEdits.executeEditorTool(input, cwd, context),
 			applyPatchExecutor: (input, cwd, context) => this.diffEdits.executeApplyPatchTool(input, cwd, context),
@@ -668,6 +676,7 @@ export class Controller {
 			buildStartSessionInput,
 			createHistoryItemFromSession,
 			clearTask: async () => {
+				this.developmentExecutionBridge.clearAll()
 				this.pendingStartRetry = undefined
 				await this.taskControl.clearTask()
 			},
@@ -1060,6 +1069,7 @@ export class Controller {
 
 	async dispose(): Promise<void> {
 		this.providerConfigStoreSubscription.dispose()
+		this.developmentExecutionBridge.clearAll()
 		// Clear the remote config timer to prevent stale fetches
 		if (this.remoteConfigTimer) {
 			clearInterval(this.remoteConfigTimer)
@@ -1599,6 +1609,22 @@ export class Controller {
 		await this.postStateToWebview()
 	}
 
+	/** Bind an explicitly approved BF2B execution to its exact Cline conversation. */
+	registerDevelopmentExecutionSession(conversationId: string, state: DevelopmentExecutionState, taskId: string): void {
+		if (this.isDisposed) throw new Error("SdkController is disposed")
+		this.developmentExecutionBridge.register(conversationId, state, taskId)
+	}
+
+	/** Refresh a bound execution after a task state transition; invalid states revoke the binding. */
+	updateDevelopmentExecutionSession(conversationId: string, state: DevelopmentExecutionState, taskId: string): void {
+		if (this.isDisposed) throw new Error("SdkController is disposed")
+		this.developmentExecutionBridge.update(conversationId, state, taskId)
+	}
+
+	clearDevelopmentExecutionSession(conversationId: string): void {
+		this.developmentExecutionBridge.clear(conversationId)
+	}
+
 	// ---- Task lifecycle ----
 
 	async initTask(
@@ -1721,6 +1747,7 @@ export class Controller {
 	}
 
 	async clearTask(): Promise<void> {
+		this.developmentExecutionBridge.clearAll()
 		this.pendingStartRetry = undefined
 		// No active task — UI returns to idle (input enabled, no buttons/thinking).
 		this.turnStateTracker.set("idle")
