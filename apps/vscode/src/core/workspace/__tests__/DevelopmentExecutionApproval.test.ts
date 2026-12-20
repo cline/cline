@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test"
-import * as path from "node:path"
 import type { ExistingToolApprovalRequest } from "../DevelopmentExecutionAdapter"
 import { approveDevelopmentExecution, createDevelopmentExecutionState, startDevelopmentExecutionTask } from "../DevelopmentExecution"
 import { DevelopmentExecutionSessionBridge } from "../DevelopmentExecutionSessionBridge"
