@@ -25,6 +25,15 @@ Ajouter un premier moteur déterministe de planification qui réutilise les rapp
 
 Les tests unitaires couvrent la génération du plan, la priorisation des fichiers, les risques liés aux analyses tronquées, la limitation de la demande, le formatage et les rapports vides.
 
+## Intégration VS Code
+
+La commande `BF2B: Plan Development` est enregistrée dans le registre interne et dans `package.json`. Elle demande une description, relance les trois analyses en lecture seule, génère le plan et l’affiche dans le canal `BF2B Project Intelligence`.
+
+- L’utilisateur peut annuler la saisie sans lancer d’analyse.
+- Une demande vide est refusée.
+- La génération ne modifie aucun fichier et n’exécute aucune commande du projet.
+- Le plan rappelle qu’une validation humaine est nécessaire avant toute implémentation.
+
 ## Étape suivante
 
-Après validation de la CI, étudier une intégration VS Code distincte qui permet de saisir une demande et d'afficher le plan dans le canal BF2B, sans déclencher automatiquement de modifications.
+Après validation de la CI, ajouter des tests d’intégration ciblés pour le flux de commande et poursuivre vers la Phase 5 — Test Intelligence & TDD.
