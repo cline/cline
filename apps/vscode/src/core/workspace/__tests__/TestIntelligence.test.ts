@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { analyzeProjectTests, formatTestIntelligenceReport } from "../TestIntelligence"
@@ -55,14 +55,15 @@ describe("BF2B Test Intelligence", () => {
 		expect(report.unmatchedSourceFiles).toEqual([])
 	})
 
-	it("ignores generated folders and symbolic links are not traversed", async () => {
+	it("ignores generated folders and does not follow symbolic links", async () => {
 		await mkdir(path.join(root, "node_modules", "hidden"), { recursive: true })
 		await mkdir(path.join(root, "src"), { recursive: true })
 		await writeFile(path.join(root, "node_modules", "hidden", "ignored.test.ts"), "")
 		await writeFile(path.join(root, "src", "visible.test.ts"), "")
+		await symlink(path.join(root, "node_modules", "hidden"), path.join(root, "linked"))
 		const report = await analyzeProjectTests(root)
 		expect(report.testFileCount).toBe(1)
-		expect(report.filesScanned).toBe(2)
+		expect(report.filesScanned).toBe(1)
 	})
 
 	it("respects scan limits and reports incomplete inventory", async () => {
