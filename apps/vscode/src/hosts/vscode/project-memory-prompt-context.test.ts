@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
 	close: vi.fn(),
 	retrieve: vi.fn(),
 	format: vi.fn(),
+	create: vi.fn(),
 }))
 
 vi.mock("@cline/core", () => ({
@@ -15,6 +16,7 @@ vi.mock("@cline/core", () => ({
 		isRetrievalEnabled = mocks.isRetrievalEnabled
 		list = mocks.list
 		close = mocks.close
+		create = mocks.create
 	},
 	retrieveRelevantProjectMemory: mocks.retrieve,
 }))
@@ -72,10 +74,9 @@ describe("appendProjectMemoryPromptContext", () => {
 	})
 
 	it("performs no writes while retrieving context", () => {
-		const storePrototype = Object.getPrototypeOf({})
-		void storePrototype
 		appendProjectMemoryPromptContext({ prompt: "Prompt", query: "architecture", workspaceRoot: "/trusted/project", cloudTarget: "local" })
 		expect(mocks.close).toHaveBeenCalledTimes(1)
 		expect(mocks.list).toHaveBeenCalledTimes(1)
+		expect(mocks.create).not.toHaveBeenCalled()
 	})
 })

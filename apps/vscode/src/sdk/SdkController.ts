@@ -1251,7 +1251,7 @@ export class Controller {
 		try {
 			const { paths } = await HostProvider.workspace.getWorkspacePaths({})
 			const workspaceRoot = paths?.find((workspacePath) => workspacePath.trim().length > 0)
-			if (!workspaceRoot || this.cloudTaskTarget.view().target !== "local") return resolved
+			if (!workspaceRoot || (this.task && this.cloud.isCloudSessionId(this.task.taskId)) || this.cloudTaskTarget.view().target !== "local") return resolved
 			return appendProjectMemoryPromptContext({
 				prompt: resolved,
 				query: withCommands,
