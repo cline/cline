@@ -97,6 +97,17 @@ describe("controlled repair reporting from execution evidence", () => {
 		)).toThrow("BF2B implementation task must complete successfully before reporting")
 	})
 
+	it("rejects validation when the execution session is revoked after confirmation", () => {
+		const controller = {
+			developmentExecutionBridge: { getTerminalState: vi.fn(() => undefined) },
+		}
+		const loop = { planFingerprint: "plan-1", status: "running", cancelRequested: false }
+		expect(() => SdkController.prototype["assertControlledRepairValidationSession"].call(
+			controller as never, "conversation-1", loop as never,
+		)).toThrow("BF2B execution session was revoked during validation")
+		expect(controller.developmentExecutionBridge.getTerminalState).toHaveBeenCalledWith("conversation-1")
+	})
+
 	it("clears validation evidence when an execution session is cleared", () => {
 		const bridge = { clear: vi.fn() }
 		const checks = new Map([["conversation-1", new Map([["plan-1:1:tests", { id: "tests", status: "passed" }]])]])

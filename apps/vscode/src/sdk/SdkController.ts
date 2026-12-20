@@ -1715,6 +1715,20 @@ export class Controller {
 		return this.developmentExecutionBridge.getAppliedPaths(conversationId)
 	}
 
+	/** Revalidates the session after every asynchronous boundary in validation execution. */
+	private assertControlledRepairValidationSession(conversationId: string, loop: ControlledRepairLoop) {
+		const terminalState = this.developmentExecutionBridge.getTerminalState(conversationId)
+		if (!terminalState) throw new Error("BF2B execution session was revoked during validation")
+		if (terminalState.planFingerprint !== loop.planFingerprint) {
+			throw new Error("BF2B execution evidence belongs to a different repair plan")
+		}
+		if (terminalState.status !== "completed" || terminalState.cancelRequested || terminalState.tasks.some((task) => task.status !== "succeeded")) {
+			throw new Error("BF2B implementation session is no longer valid for validation")
+		}
+		if (loop.status !== "running" || loop.cancelRequested) throw new Error("No active repair attempt can accept validation")
+		return terminalState
+	}
+
 	/**
 	 * Runs one explicitly confirmed validation in the visible VS Code terminal.
 	 * The resulting check is retained internally and cannot be replaced by caller metadata.
@@ -1725,15 +1739,7 @@ export class Controller {
 		checkId: string,
 		command: string,
 	): Promise<RepairValidationCheck> {
-		const terminalState = this.developmentExecutionBridge.getTerminalState(conversationId)
-		if (!terminalState) throw new Error("BF2B execution has no recorded terminal state")
-		if (terminalState.planFingerprint !== loop.planFingerprint) {
-			throw new Error("BF2B execution evidence belongs to a different repair plan")
-		}
-		if (terminalState.status !== "completed" || terminalState.tasks.some((task) => task.status !== "succeeded")) {
-			throw new Error("BF2B implementation task must complete successfully before validation")
-		}
-		if (loop.status !== "running" || loop.cancelRequested) throw new Error("No active repair attempt can accept validation")
+		this.assertControlledRepairValidationSession(conversationId, loop)
 		const normalizedId = checkId.trim()
 		if (!normalizedId || !loop.requiredCheckIds.includes(normalizedId)) {
 			throw new Error("Validation check is not required by this repair plan")
@@ -1755,6 +1761,7 @@ export class Controller {
 				},
 			}),
 		)
+		this.assertControlledRepairValidationSession(conversationId, loop)
 		if (approval.selectedOption !== "Run exact command") {
 			const check = createControlledRepairValidationCheck(normalizedId, {
 				command: normalizedCommand,
@@ -1769,9 +1776,11 @@ export class Controller {
 		let completion: TerminalCompletionDetails | undefined
 		try {
 			const workspaceRoot = await this.getWorkspaceRoot()
+			this.assertControlledRepairValidationSession(conversationId, loop)
 			const manager = this._terminalManager ?? (this._terminalManager = new VscodeTerminalManager())
 			this.applyTerminalSettings(manager)
 			const terminal = await manager.getOrCreateTerminal(workspaceRoot)
+			this.assertControlledRepairValidationSession(conversationId, loop)
 			process = manager.runCommand(terminal, normalizedCommand)
 			await process
 			completion = process.getCompletionDetails?.()
@@ -1784,6 +1793,7 @@ export class Controller {
 			durationMs: Math.max(0, Date.now() - startedAt),
 			completion,
 		})
+		this.assertControlledRepairValidationSession(conversationId, loop)
 		this.storeControlledRepairValidationCheck(conversationId, attemptKey, check)
 		return check
 	}
