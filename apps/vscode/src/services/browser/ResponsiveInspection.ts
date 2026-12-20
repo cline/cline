@@ -1,3 +1,5 @@
+import { mkdir } from "node:fs/promises"
+import path from "node:path"
 import type { Page } from "puppeteer-core"
 
 export interface ResponsiveViewport {
@@ -41,7 +43,7 @@ export function getNavigationFailureDetails(navigation: { logs?: string; current
 	return undefined
 }
 
-function normalizeViewports(viewports: ResponsiveViewport[]): ResponsiveViewport[] {
+export function normalizeResponsiveViewports(viewports: ResponsiveViewport[]): ResponsiveViewport[] {
 	if (!Array.isArray(viewports) || viewports.length === 0 || viewports.length > MAX_VIEWPORTS) {
 		throw new Error(`Responsive inspection requires between 1 and ${MAX_VIEWPORTS} viewports`)
 	}
@@ -69,7 +71,7 @@ export async function inspectResponsivePage(
 	page: Page,
 	requestedViewports: ResponsiveViewport[],
 ): Promise<ResponsiveInspectionReport> {
-	const viewports = normalizeViewports(requestedViewports)
+	const viewports = normalizeResponsiveViewports(requestedViewports)
 	const originalViewport = page.viewport()
 	const results: ResponsiveViewportResult[] = []
 
@@ -122,5 +124,77 @@ export function formatResponsiveInspectionReport(report: ResponsiveInspectionRep
 			`- Horizontal overflow: ${viewport.horizontalOverflow ? "YES" : "NO"}`,
 		)
 	}
+	return lines.join("\n")
+}
+
+
+export interface VisualDesignReference { label: string; source: string }
+export interface VisualCaptureResult {
+	name: string; width: number; height: number; status: "captured" | "failed"; capturedAt: string
+	screenshotPath?: string; error?: string
+}
+export interface VisualInspectionReport {
+	inspectedAt: string; outputDirectory: string; captures: VisualCaptureResult[]
+	successfulCaptureCount: number; failedCaptureCount: number; designReferences: VisualDesignReference[]
+}
+function normalizeDesignReferences(references: VisualDesignReference[]): VisualDesignReference[] {
+	if (!Array.isArray(references) || references.length > 10) throw new Error("Visual inspection accepts at most 10 design references")
+	return references.map((reference) => {
+		const label = reference?.label?.trim(), source = reference?.source?.trim()
+		if (!label || label.length > 120 || !source || source.length > 2048) throw new Error("Each design reference requires a label (max 120) and source (max 2048)")
+		const scheme = source.match(/^([a-z][a-z0-9+.-]*):/i)?.[1]?.toLowerCase()
+		if (scheme && !["https", "http", "file"].includes(scheme)) throw new Error("Unsupported design reference scheme: " + scheme)
+		return { label, source }
+	})
+}
+function safeViewportFilename(name: string): string {
+	return name.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "viewport"
+}
+/** Captures viewport screenshots; design references are metadata and are never fetched. */
+export async function captureVisualInspection(
+	page: Page, requestedViewports: ResponsiveViewport[], outputDirectory: string, requestedReferences: VisualDesignReference[] = [],
+): Promise<VisualInspectionReport> {
+	const viewports = normalizeResponsiveViewports(requestedViewports)
+	const designReferences = normalizeDesignReferences(requestedReferences)
+	if (!path.isAbsolute(outputDirectory)) throw new Error("Visual inspection output directory must be an absolute path")
+	const resolvedOutputDirectory = path.resolve(outputDirectory)
+	await mkdir(resolvedOutputDirectory, { recursive: true })
+	const originalViewport = page.viewport()
+	const captures: VisualCaptureResult[] = []
+	const inspectedAt = new Date().toISOString()
+	try {
+		for (const viewport of viewports) {
+			const capturedAt = new Date().toISOString()
+			const filename = safeViewportFilename(viewport.name) + "-" + Date.now() + "-" + (captures.length + 1) + ".png"
+			const screenshotPath = path.join(resolvedOutputDirectory, filename)
+			try {
+				await page.setViewport({ width: viewport.width, height: viewport.height })
+				await page.screenshot({ path: screenshotPath, type: "png", fullPage: true })
+				captures.push({ ...viewport, status: "captured", capturedAt, screenshotPath })
+			} catch (error) {
+				captures.push({ ...viewport, status: "failed", capturedAt, error: error instanceof Error ? error.message : String(error) })
+			}
+		}
+	} finally {
+		await page.setViewport(originalViewport)
+	}
+	const successfulCaptureCount = captures.filter((capture) => capture.status === "captured").length
+	return { inspectedAt, outputDirectory: resolvedOutputDirectory, captures, successfulCaptureCount, failedCaptureCount: captures.length - successfulCaptureCount, designReferences }
+}
+/** Formats captured evidence without asserting visual equivalence. */
+export function formatVisualInspectionReport(report: VisualInspectionReport): string {
+	const lines = ["# Visual browser inspection", "", "- Inspected at: " + report.inspectedAt,
+		"- Captures successful: " + report.successfulCaptureCount, "- Captures failed: " + report.failedCaptureCount,
+		"- Artifact directory: " + report.outputDirectory, "", "## Screenshot evidence"]
+	for (const capture of report.captures) {
+		lines.push("", "### " + capture.name + " (" + capture.width + " × " + capture.height + ")",
+			"- Status: " + capture.status, "- Captured at: " + capture.capturedAt)
+		if (capture.screenshotPath) lines.push("- Screenshot: " + capture.screenshotPath)
+		if (capture.error) lines.push("- Error: " + capture.error)
+	}
+	lines.push("", "## Design references", "")
+	if (!report.designReferences.length) lines.push("- No design reference supplied.")
+	else for (const reference of report.designReferences) lines.push("- " + reference.label + ": " + reference.source)
+	lines.push("", "References are provenance metadata only; no remote source was fetched and no visual equivalence was assessed.")
 	return lines.join("\n")
 }

@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest"
 import type { Page } from "puppeteer-core"
-import { formatResponsiveInspectionReport, getNavigationFailureDetails, inspectResponsivePage } from "./ResponsiveInspection"
+import { captureVisualInspection, formatResponsiveInspectionReport, formatVisualInspectionReport, getNavigationFailureDetails, inspectResponsivePage } from "./ResponsiveInspection"
+import { mkdtemp, rm } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
 
 function mockPage(initialViewport = { width: 1280, height: 800 }) {
 	let currentViewport: { width: number; height: number } | null = initialViewport
@@ -84,5 +87,47 @@ describe("getNavigationFailureDetails", () => {
 
 	it.each(["", "about:blank", "chrome-error://chromewebdata/"])("rejects an invalid or missing destination URL: %s", (currentUrl) => {
 		expect(getNavigationFailureDetails({ currentUrl })).toContain("did not reach")
+	})
+})
+
+
+describe("captureVisualInspection", () => {
+	it("captures each viewport in order and restores the original viewport", async () => {
+		const { page, setViewport } = mockPage()
+		const directory = await mkdtemp(path.join(os.tmpdir(), "bf2b-visual-"))
+		try {
+			const screenshot = vi.fn(async () => Buffer.from("png"))
+			;(page as unknown as { screenshot: typeof screenshot }).screenshot = screenshot
+			const report = await captureVisualInspection(page, [
+				{ name: "mobile", width: 375, height: 812 }, { name: "desktop", width: 1440, height: 900 },
+			], directory, [{ label: "Figma home", source: "https://www.figma.com/file/example" }])
+			expect(report.successfulCaptureCount).toBe(2)
+			expect(report.failedCaptureCount).toBe(0)
+			expect(report.captures.map((capture) => capture.name)).toEqual(["mobile", "desktop"])
+			expect(screenshot).toHaveBeenCalledTimes(2)
+			expect(setViewport).toHaveBeenLastCalledWith({ width: 1280, height: 800 })
+			expect(formatVisualInspectionReport(report)).toContain("no visual equivalence was assessed")
+		} finally { await rm(directory, { recursive: true, force: true }) }
+	})
+	it("records failed captures and restores the original viewport", async () => {
+		const { page, setViewport } = mockPage()
+		const directory = await mkdtemp(path.join(os.tmpdir(), "bf2b-visual-"))
+		try {
+			const screenshot = vi.fn().mockRejectedValue(new Error("capture denied"))
+			;(page as unknown as { screenshot: typeof screenshot }).screenshot = screenshot
+			const report = await captureVisualInspection(page, [{ name: "mobile", width: 375, height: 812 }], directory)
+			expect(report.failedCaptureCount).toBe(1)
+			expect(report.captures[0]).toMatchObject({ status: "failed", error: "capture denied" })
+			expect(report.captures[0].screenshotPath).toBeUndefined()
+			expect(setViewport).toHaveBeenLastCalledWith({ width: 1280, height: 800 })
+		} finally { await rm(directory, { recursive: true, force: true }) }
+	})
+	it("rejects relative output paths and unsafe reference schemes", async () => {
+		const { page } = mockPage()
+		await expect(captureVisualInspection(page, [{ name: "mobile", width: 375, height: 812 }], "relative/path")).rejects.toThrow("absolute")
+		const directory = await mkdtemp(path.join(os.tmpdir(), "bf2b-visual-"))
+		try {
+			await expect(captureVisualInspection(page, [{ name: "mobile", width: 375, height: 812 }], directory, [{ label: "unsafe", source: "javascript:alert(1)" }])).rejects.toThrow("Unsupported")
+		} finally { await rm(directory, { recursive: true, force: true }) }
 	})
 })

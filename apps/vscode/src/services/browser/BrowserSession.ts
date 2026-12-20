@@ -15,7 +15,7 @@ import { StateManager } from "@/core/storage/StateManager"
 import { telemetryService } from "@/services/telemetry"
 import { Logger } from "@/shared/services/Logger"
 import { discoverChromeInstances, isPortOpen, testBrowserConnection } from "./BrowserDiscovery"
-import { inspectResponsivePage, type ResponsiveInspectionReport, type ResponsiveViewport } from "./ResponsiveInspection"
+import { captureVisualInspection, inspectResponsivePage, type ResponsiveInspectionReport, type ResponsiveViewport, type VisualDesignReference, type VisualInspectionReport } from "./ResponsiveInspection"
 import { ensureChromiumExists } from "./utils"
 
 // Define browser connection info interface
@@ -492,6 +492,12 @@ export class BrowserSession {
 			throw new Error("Browser is not launched. Launch a browser and navigate to a page before responsive inspection.")
 		}
 		return inspectResponsivePage(this.page, viewports)
+	}
+
+	/** Capture visual evidence at explicit viewports; the caller owns browser lifecycle. */
+	async captureVisualInspection(viewports: ResponsiveViewport[], outputDirectory: string, references: VisualDesignReference[] = []): Promise<VisualInspectionReport> {
+		if (!this.page) throw new Error("Browser is not launched. Launch a browser and navigate to a page before visual inspection.")
+		return captureVisualInspection(this.page, viewports, outputDirectory, references)
 	}
 
 	async navigateToUrl(url: string): Promise<BrowserActionResult> {

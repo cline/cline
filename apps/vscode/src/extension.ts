@@ -14,7 +14,7 @@ import { sendSettingsButtonClickedEvent } from "./core/controller/ui/subscribeTo
 import { sendWorktreesButtonClickedEvent } from "./core/controller/ui/subscribeToWorktreesButtonClicked"
 import { WebviewProvider } from "./core/webview"
 import { BrowserSession } from "./services/browser/BrowserSession"
-import { formatResponsiveInspectionReport, getNavigationFailureDetails } from "./services/browser/ResponsiveInspection"
+import { formatResponsiveInspectionReport, formatVisualInspectionReport, getNavigationFailureDetails } from "./services/browser/ResponsiveInspection"
 import { createClineAPI } from "./exports"
 import "./utils/path" // necessary to have access to String.prototype.toPosix
 import path from "node:path"
@@ -336,6 +336,64 @@ export async function activate(context: vscode.ExtensionContext) {
 	)
 
 
+	context.subscriptions.push(
+		vscode.commands.registerCommand(commands.Bf2bInspectVisual, async () => {
+			const urlInput = await vscode.window.showInputBox({
+				prompt: "URL HTTP(S) à capturer dans un navigateur dédié.",
+				placeHolder: "http://localhost:3000",
+				ignoreFocusOut: true,
+				validateInput: (value) => {
+					try {
+						const url = new URL(value.trim())
+						return url.protocol === "http:" || url.protocol === "https:" ? undefined : "Seules les URL HTTP et HTTPS sont acceptées."
+					} catch { return "Saisissez une URL HTTP ou HTTPS valide." }
+				},
+			})
+			if (urlInput === undefined) return
+			const referenceSource = await vscode.window.showInputBox({
+				prompt: "Référence facultative (URL Figma ou chemin). Elle sera enregistrée sans téléchargement.",
+				placeHolder: "https://www.figma.com/file/…",
+				ignoreFocusOut: true,
+			})
+			if (referenceSource === undefined) return
+			const references = referenceSource.trim() ? [{ label: "Design reference", source: referenceSource.trim() }] : []
+			const url = new URL(urlInput.trim())
+			const session = new BrowserSession(WebviewProvider.getInstance().controller.stateManager)
+			const outputDirectory = path.join(context.globalStorageUri.fsPath, "visual-inspections", new Date().toISOString().replace(/[:.]/g, "-"))
+			try {
+				await vscode.window.withProgress(
+					{ location: vscode.ProgressLocation.Notification, title: "BF2B : capture des preuves visuelles…", cancellable: false },
+					async () => {
+						await session.launchBrowser()
+						const navigation = await session.navigateToUrl(url.toString())
+						const navigationFailure = getNavigationFailureDetails(navigation)
+						if (navigationFailure) throw new Error("Navigation failed; visual captures were not started. " + navigationFailure)
+						const report = await session.captureVisualInspection([
+							{ name: "mobile", width: 375, height: 812 },
+							{ name: "mobile-large", width: 430, height: 932 },
+							{ name: "tablet", width: 768, height: 1024 },
+							{ name: "desktop", width: 1366, height: 768 },
+							{ name: "desktop-wide", width: 1920, height: 1080 },
+						], outputDirectory, references)
+						bf2bProjectIntelligenceOutput.clear()
+						bf2bProjectIntelligenceOutput.appendLine("URL capturée : " + url.toString())
+						bf2bProjectIntelligenceOutput.appendLine(formatVisualInspectionReport(report))
+						bf2bProjectIntelligenceOutput.show(true)
+						if (report.failedCaptureCount > 0) {
+							void vscode.window.showWarningMessage("BF2B : " + report.successfulCaptureCount + " capture(s) réussie(s), " + report.failedCaptureCount + " échec(s). Consultez le rapport.")
+						} else {
+							void vscode.window.showInformationMessage("BF2B : 5 captures visuelles enregistrées dans " + outputDirectory + ".")
+						}
+					},
+				)
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				void vscode.window.showErrorMessage("BF2B : capture visuelle impossible — " + message)
+			} finally {
+				await session.closeBrowser().catch((error) => Logger.warn("BF2B visual browser cleanup failed:", error))
+			}
+		}),
+	)
 	context.subscriptions.push(
 		vscode.commands.registerCommand(commands.Bf2bInspectResponsive, async () => {
 			const urlInput = await vscode.window.showInputBox({
