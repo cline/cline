@@ -704,4 +704,25 @@ describe("SdkDiffEditCoordinator", () => {
 		expect(previews).toHaveLength(0)
 		expect(showEditedFile).not.toHaveBeenCalled()
 	})
+
+	it("records apply_patch paths only after the executor changes on-disk content", async () => {
+		const callback = vi.fn(async (_context: AgentToolContext, _changedPaths: string[]) => {})
+		coordinator = makeCoordinator({ onAppliedEdit: callback })
+		await writeFile("patched.ts", "before\\n")
+		const patch = ["*** Begin Patch", "*** Update File: patched.ts", "@@", "-before", "+after", "*** End Patch"].join("\\n")
+		fallbackApplyPatch.mockImplementation(async () => {
+			await fs.writeFile(path.join(tempDir, "patched.ts"), "after\\n")
+			return "patched"
+		})
+
+		const result = await coordinator.executeApplyPatchTool(
+			{ input: patch },
+			tempDir,
+			{ ...makeContext("tc-patch"), conversationId: "conversation-patch" },
+		)
+
+		expect(result).toBe("patched")
+		expect(callback).toHaveBeenCalledTimes(1)
+		expect(callback.mock.calls[0][1]).toEqual(["patched.ts"])
+	})
 })
