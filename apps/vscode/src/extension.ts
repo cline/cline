@@ -38,7 +38,7 @@ import {
 	migrateWelcomeViewCompleted,
 	migrateWorkspaceToGlobalStorage,
 } from "./core/storage/state-migrations"
-import { analyzeProject, analyzeProjectArchitecture, analyzeProjectTests, createDevelopmentPlan, diagnoseProjectCode, formatCodeDiagnosticReport, formatDevelopmentPlan, formatIntelligentDiagnosticReport, formatProjectAnalysisReport, formatProjectArchitectureReport, formatTestIntelligenceReport, prioritizeCodeDiagnostic, workspaceResolver } from "./core/workspace"
+import { analyzeProject, analyzeProjectArchitecture, analyzeProjectTests, createDevelopmentPlan, createTddScenarioPlan, diagnoseProjectCode, formatCodeDiagnosticReport, formatDevelopmentPlan, formatIntelligentDiagnosticReport, formatProjectAnalysisReport, formatProjectArchitectureReport, formatTddScenarioPlan, formatTestIntelligenceReport, prioritizeCodeDiagnostic, workspaceResolver } from "./core/workspace"
 import { findMatchingNotebookCell, getContextForCommand, showWebview } from "./hosts/vscode/commandUtils"
 import { abortCommitGeneration, generateCommitMsg } from "./hosts/vscode/commit-message-generator"
 import { registerClineOutputChannel } from "./hosts/vscode/hostbridge/env/debugLog"
@@ -218,6 +218,50 @@ export async function activate(context: vscode.ExtensionContext) {
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error)
 				void vscode.window.showErrorMessage(`BF2B : impossible de préparer le plan — ${message}`)
+			}
+		}),
+	)
+
+
+	context.subscriptions.push(
+		vscode.commands.registerCommand(commands.Bf2bPlanTddScenarios, async () => {
+			const workspaceFolder = vscode.workspace.workspaceFolders?.[0]
+			if (!workspaceFolder) {
+				void vscode.window.showWarningMessage("BF2B Project Intelligence : ouvrez un dossier avant de préparer des scénarios TDD.")
+				return
+			}
+
+			const request = await vscode.window.showInputBox({
+				prompt: "Décrivez la fonctionnalité à couvrir par des scénarios de test.",
+				placeHolder: "Ex. : Sécuriser la connexion et vérifier les permissions par rôle",
+				ignoreFocusOut: true,
+				validateInput: (value) => value.trim().length === 0 ? "La demande ne peut pas être vide." : undefined,
+			})
+			if (request === undefined) {
+				return
+			}
+
+			try {
+				const plan = await vscode.window.withProgress(
+					{ location: vscode.ProgressLocation.Notification, title: "BF2B : préparation des scénarios TDD en lecture seule…", cancellable: false },
+					async () => {
+						const testReport = await analyzeProjectTests(workspaceFolder.uri.fsPath)
+						return createTddScenarioPlan({
+							request,
+							projectName: testReport.projectName,
+							testFrameworks: testReport.testFrameworks,
+							unmatchedSourceFiles: testReport.unmatchedSourceFiles,
+						})
+					},
+				)
+
+				bf2bProjectIntelligenceOutput.clear()
+				bf2bProjectIntelligenceOutput.appendLine(formatTddScenarioPlan(plan))
+				bf2bProjectIntelligenceOutput.show(true)
+				void vscode.window.showInformationMessage(`BF2B : ${plan.scenarios.length} scénarios TDD proposés. Aucun test exécuté et aucun fichier modifié.`)
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				void vscode.window.showErrorMessage(`BF2B : impossible de préparer les scénarios TDD — ${message}`)
 			}
 		}),
 	)
