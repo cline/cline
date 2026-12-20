@@ -4,7 +4,7 @@
 
 - Phase 5.4 automated validation: complete; CI #142 and the documentation-head CI #143 passed.
 - Manual interactive VS Code desktop UX check: deferred at the project owner's request; not claimed as passed.
-- Phase 6 starts with a controlled orchestration contract. This phase does not authorize unrestricted autonomy.
+- Phase 6 starts with a controlled orchestration contract. This phase does not authorize unrestricted autonomy.\n- Phase 6.1 and 6.2 validated by CI; Phase 6.3 core evidence normalization/proposal guards validated by CI run `50651590767`.
 
 ## Objective
 

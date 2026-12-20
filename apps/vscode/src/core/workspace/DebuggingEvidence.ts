@@ -110,6 +110,7 @@ export function normalizeDebugEvidence(
 	const maxTotalCharacters = Math.max(1000, Math.min(100000, Math.floor(options.maxTotalCharacters ?? DEFAULT_MAX_TOTAL_CHARACTERS)))
 	const records: DebugEvidenceRecord[] = []
 	const seen = new Set<string>()
+	const usedIds = new Map<string, string>()
 	let rejectedCount = 0
 	let duplicateCount = 0
 	let totalCharacters = 0
@@ -137,8 +138,8 @@ export function normalizeDebugEvidence(
 		const exitCode = safeExitCode(input.exitCode)
 		const candidate = { source, message, ...(file ? { file } : {}), ...(line ? { line } : {}), ...(column ? { column } : {}), ...(code ? { code } : {}), severity, ...(details ? { details } : {}), ...(exitCode !== undefined ? { exitCode } : {}) }
 		const serialized = JSON.stringify(candidate)
-		const id = stableId(serialized)
-		if (seen.has(id)) {
+		const idBase = stableId(serialized)
+		if (seen.has(serialized)) {
 			duplicateCount++
 			continue
 		}
@@ -146,7 +147,11 @@ export function normalizeDebugEvidence(
 			truncated = true
 			break
 		}
-		seen.add(id)
+		seen.add(serialized)
+		let id = idBase
+		let collision = 2
+		while (usedIds.has(id) && usedIds.get(id) !== serialized) id = idBase + "-" + collision++
+		usedIds.set(id, serialized)
 		totalCharacters += serialized.length
 		records.push({ id, ...candidate })
 	}
@@ -166,6 +171,7 @@ export function createDebuggingProposal(
 	if (!Array.isArray(hypotheses) || hypotheses.length === 0 || hypotheses.length > 10) throw new Error("A debugging proposal must contain between 1 and 10 hypotheses")
 	const available = new Set(evidence.records.map((record) => record.id))
 	const normalized = hypotheses.map((hypothesis) => {
+		if (!isRecord(hypothesis) || !Array.isArray(hypothesis.evidenceIds) || hypothesis.evidenceIds.some((id) => typeof id !== "string")) throw new Error("Invalid debugging hypothesis")
 		const description = boundedText(hypothesis.description, 1000)
 		if (!description) throw new Error("Hypothesis description is required")
 		const evidenceIds = [...new Set(hypothesis.evidenceIds)]
