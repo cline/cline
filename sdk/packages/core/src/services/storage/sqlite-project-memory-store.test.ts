@@ -66,6 +66,7 @@ describe("SqliteProjectMemoryStore", () => {
 		expect(() => store.create("workspace-a", { ...input, content: "api_key=abcdef1234567890" })).toThrow(/secret/);
 		expect(() => store.create("workspace-a", { ...input, content: "Bearer abcdefghijklmnop123456" })).toThrow(/secret/);
 		expect(() => store.create("workspace-a", { ...input, content: "-----BEGIN PRIVATE KEY-----" })).toThrow(/secret/);
+		expect(() => store.create("workspace-a", { ...input, content: "ghp_abcdefghijklmnopqrstuvwxyz1234567890" })).toThrow(/secret/);
 		expect(() => store.list("workspace-a", 501)).toThrow(/limit/);
 	});
 
@@ -78,6 +79,16 @@ describe("SqliteProjectMemoryStore", () => {
 		const futureStore = new SqliteProjectMemoryStore({ dbPath: path });
 		expect(() => futureStore.init()).toThrow(/Unsupported project memory schema version/);
 		futureStore.close();
+	});
+
+	it("fails closed when a stored row is malformed or contains a secret", () => {
+		const created = store.create("workspace-a", input);
+		const db = loadSqliteDb(join(dir, "project-memory.db"));
+		db.prepare("UPDATE project_memory SET content = ? WHERE workspace_id = ? AND record_id = ?").run(
+			"password=supersecretvalue", "workspace-a", created.id,
+		);
+		db.close?.();
+		expect(() => store.list("workspace-a")).toThrow(/secret/);
 	});
 
 	it("persists records after reopening the database", () => {
