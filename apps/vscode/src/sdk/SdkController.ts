@@ -1652,10 +1652,11 @@ export class Controller {
 		state: DevelopmentExecutionState,
 		taskId: string,
 		workspaceRoot: string,
+		taskSummary: string,
 		approvedPaths: string[],
 	): Promise<boolean> {
 		if (this.isDisposed) throw new Error("SdkController is disposed")
-		const confirmedPaths = await this.confirmDevelopmentExecutionScope(state.planFingerprint, taskId, approvedPaths)
+		const confirmedPaths = await this.confirmDevelopmentExecutionScope(state.planFingerprint, taskId, taskSummary, approvedPaths)
 		if (!confirmedPaths) return false
 		this.developmentExecutionBridge.register(conversationId, state, taskId, workspaceRoot, confirmedPaths)
 		return true
@@ -1701,7 +1702,7 @@ export class Controller {
 		taskSettings?: Partial<Settings>,
 	): Promise<string | undefined> {
 		if (this.isDisposed) throw new Error("SdkController is disposed")
-		const confirmedPaths = await this.confirmDevelopmentExecutionScope(approvedPlanFingerprint, taskId, approvedPaths)
+		const confirmedPaths = await this.confirmDevelopmentExecutionScope(approvedPlanFingerprint, taskId, prompt, approvedPaths)
 		if (!confirmedPaths) return undefined
 		const workspaceRoot = await this.getWorkspaceRoot()
 		const runningState = startDevelopmentExecutionTask(state, taskId, approvedPlanFingerprint)
