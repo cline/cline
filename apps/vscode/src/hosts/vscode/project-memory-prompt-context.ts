@@ -26,7 +26,7 @@ export function appendProjectMemoryPromptContext(input: AppendProjectMemoryPromp
 		if (!store.isRetrievalEnabled(identity.workspaceId)) return input.prompt
 		const candidates = store.list(identity.workspaceId, 500)
 		const selected = retrieveRelevantProjectMemory(identity.workspaceId, input.query, candidates)
-		const context = formatUntrustedProjectMemoryContext(selected)
+		const context = formatUntrustedProjectMemoryContext(selected.records)
 		return context ? input.prompt + "\n\n" + context : input.prompt
 	} finally {
 		store.close()

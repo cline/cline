@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
 	showWorkspaceFolderPick: vi.fn(),
 	writeFile: vi.fn(),
 	resolveIdentity: vi.fn(),
+	isRetrievalEnabled: vi.fn(),
+	setRetrievalEnabled: vi.fn(),
 	create: vi.fn(),
 	list: vi.fn(),
 	exportMemory: vi.fn(),
