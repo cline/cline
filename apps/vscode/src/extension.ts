@@ -38,7 +38,7 @@ import {
 	migrateWelcomeViewCompleted,
 	migrateWorkspaceToGlobalStorage,
 } from "./core/storage/state-migrations"
-import { analyzeProject, analyzeProjectArchitecture, createDevelopmentPlan, diagnoseProjectCode, formatCodeDiagnosticReport, formatDevelopmentPlan, formatIntelligentDiagnosticReport, formatProjectAnalysisReport, formatProjectArchitectureReport, prioritizeCodeDiagnostic, workspaceResolver } from "./core/workspace"
+import { analyzeProject, analyzeProjectArchitecture, analyzeProjectTests, createDevelopmentPlan, diagnoseProjectCode, formatCodeDiagnosticReport, formatDevelopmentPlan, formatIntelligentDiagnosticReport, formatProjectAnalysisReport, formatProjectArchitectureReport, formatTestIntelligenceReport, prioritizeCodeDiagnostic, workspaceResolver } from "./core/workspace"
 import { findMatchingNotebookCell, getContextForCommand, showWebview } from "./hosts/vscode/commandUtils"
 import { abortCommitGeneration, generateCommitMsg } from "./hosts/vscode/commit-message-generator"
 import { registerClineOutputChannel } from "./hosts/vscode/hostbridge/env/debugLog"
@@ -147,12 +147,13 @@ export async function activate(context: vscode.ExtensionContext) {
 				const report = await vscode.window.withProgress(
 					{ location: vscode.ProgressLocation.Notification, title: "BF2B : analyse du projet en lecture seule…", cancellable: false },
 					async () => {
-						const [projectReport, architectureReport, diagnosticReport] = await Promise.all([
+						const [projectReport, architectureReport, diagnosticReport, testReport] = await Promise.all([
 							analyzeProject(workspaceFolder.uri.fsPath),
 							analyzeProjectArchitecture(workspaceFolder.uri.fsPath),
 							diagnoseProjectCode(workspaceFolder.uri.fsPath),
+							analyzeProjectTests(workspaceFolder.uri.fsPath),
 						])
-						return { projectReport, architectureReport, diagnosticReport, prioritizedDiagnosticReport: prioritizeCodeDiagnostic(diagnosticReport) }
+						return { projectReport, architectureReport, diagnosticReport, testReport, prioritizedDiagnosticReport: prioritizeCodeDiagnostic(diagnosticReport) }
 					},
 				)
 				bf2bProjectIntelligenceOutput.clear()
@@ -163,8 +164,10 @@ export async function activate(context: vscode.ExtensionContext) {
 				bf2bProjectIntelligenceOutput.appendLine(formatCodeDiagnosticReport(report.diagnosticReport))
 				bf2bProjectIntelligenceOutput.appendLine("")
 				bf2bProjectIntelligenceOutput.appendLine(formatIntelligentDiagnosticReport(report.prioritizedDiagnosticReport))
+				bf2bProjectIntelligenceOutput.appendLine("")
+				bf2bProjectIntelligenceOutput.appendLine(formatTestIntelligenceReport(report.testReport))
 				bf2bProjectIntelligenceOutput.show(true)
-				void vscode.window.showInformationMessage(`BF2B : analyse terminée — ${report.projectReport.filesScanned} fichiers, ${report.projectReport.languages.length} langages détectés et ${report.architectureReport.localImports} relations internes cartographiées et ${report.diagnosticReport.findings.length} constats à examiner (indice qualité indicatif : ${report.prioritizedDiagnosticReport.qualityScore}/100, risque ${report.prioritizedDiagnosticReport.riskLevel}).`)
+				void vscode.window.showInformationMessage(`BF2B : analyse terminée — ${report.projectReport.filesScanned} fichiers, ${report.projectReport.languages.length} langages, ${report.architectureReport.localImports} relations internes, ${report.diagnosticReport.findings.length} constats et ${report.testReport.testFileCount} fichiers de test détectés.`)
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error)
 				void vscode.window.showErrorMessage(`BF2B : échec de l’analyse du projet — ${message}`)
