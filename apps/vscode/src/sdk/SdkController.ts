@@ -44,7 +44,7 @@ import { ensureMcpServersDirectoryExists, getWindowWorkspaceRoots } from "@/core
 import { clearSdkRemoteConfig, refreshSdkRemoteConfig } from "@/core/storage/remote-config/sdk-refresh"
 import { StateManager } from "@/core/storage/StateManager"
 import { WorkspaceRootManager } from "@/core/workspace/WorkspaceRootManager"
-import type { DevelopmentExecutionState } from "@/core/workspace/DevelopmentExecution"
+import { startDevelopmentExecutionTask, type DevelopmentExecutionState } from "@/core/workspace/DevelopmentExecution"
 import { DevelopmentExecutionSessionBridge } from "@/core/workspace/DevelopmentExecutionSessionBridge"
 import { routeDevelopmentExecutionToolApproval } from "@/core/workspace/DevelopmentExecutionApproval"
 import { HostProvider } from "@/hosts/host-provider"
@@ -1635,11 +1635,43 @@ export class Controller {
 		taskSettings?: Partial<Settings>,
 		cloudTarget?: CloudTarget,
 	): Promise<string | undefined> {
+		return this.initTaskInternal(prompt, images, files, historyItem, taskSettings, cloudTarget)
+	}
+
+	/** Start one task from an already-approved BF2B execution. */
+	async initApprovedDevelopmentExecutionTask(
+		prompt: string,
+		state: DevelopmentExecutionState,
+		taskId: string,
+		approvedPlanFingerprint: string,
+		images?: string[],
+		files?: string[],
+		taskSettings?: Partial<Settings>,
+	): Promise<string | undefined> {
+		if (this.isDisposed) throw new Error("SdkController is disposed")
+		const runningState = startDevelopmentExecutionTask(state, taskId, approvedPlanFingerprint)
+		return this.initTaskInternal(
+			prompt,
+			images,
+			files,
+			undefined,
+			taskSettings,
+			undefined,
+			(conversationId) => this.developmentExecutionBridge.register(conversationId, runningState, taskId),
+		)
+	}
+
+	private async initTaskInternal(
+		prompt?: string,
+		images?: string[],
+		files?: string[],
+		historyItem?: HistoryItem,
+		taskSettings?: Partial<Settings>,
+		cloudTarget?: CloudTarget,
+		onSessionStarted?: (sessionId: string) => void,
+	): Promise<string | undefined> {
 		if (cloudTarget) {
-			// Register the cloud start before the first await so a Cancel that
-			// arrives while remote config is still loading finds it and stops it.
-			// The coordinator moves the turn phase to streaming only once the
-			// start is still current and its task view is installed.
+			if (onSessionStarted) throw new Error("BF2B development executions cannot start on a cloud session")
 			const startCloudTask = this.cloud.beginCloudTask({
 				prompt: prompt ?? "",
 				images,
@@ -1650,17 +1682,11 @@ export class Controller {
 			this.pendingStartRetry = undefined
 			return startCloudTask()
 		}
-		// The webview asks for trust in place of the chat; this covers the entry
-		// points that skip it, such as editor commands.
-		if (await this.getUntrustedWorkspacePath()) {
-			return undefined
-		}
+		if (await this.getUntrustedWorkspacePath()) return undefined
 		await this.waitForInitialRemoteConfig()
-		// A new task is starting — the agent is about to stream.
 		this.turnStateTracker.set("streaming")
-		// Clear the previous turn's completion signal so this turn's phase is computed fresh.
 		this.messageTranslatorState.clearTurnOutcome()
-		return this.taskStart.initTask(prompt, images, files, historyItem, taskSettings)
+		return this.taskStart.initTask(prompt, images, files, historyItem, taskSettings, onSessionStarted)
 	}
 
 	/**

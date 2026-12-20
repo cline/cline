@@ -70,6 +70,7 @@ export class SdkTaskStartCoordinator {
 		files?: string[],
 		historyItem?: HistoryItem,
 		taskSettings?: Partial<Settings>,
+		onSessionStarted?: (sessionId: string) => void,
 	): Promise<string | undefined> {
 		Logger.log(`[SdkController] initTask called: "${prompt?.substring(0, 50)}"`)
 		let taskSessionId: string | undefined
@@ -159,6 +160,17 @@ export class SdkTaskStartCoordinator {
 					)
 					task.taskId = startResult.sessionId
 					taskSessionId = startResult.sessionId
+				}
+
+				// Bind approved BF2B work before the first prompt can reach Cline.
+				// If binding fails, stop the new session and do not send the prompt.
+				if (onSessionStarted) {
+					try {
+						onSessionStarted(taskSessionId)
+					} catch (error) {
+						await this.options.sessions.endActiveSession("developmentExecutionBindingFailed", { awaitStop: true })
+						throw error
+					}
 				}
 
 				const newHistoryItem = this.options.createHistoryItemFromSession(

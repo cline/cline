@@ -64,6 +64,33 @@ describe("SdkTaskStartCoordinator", () => {
 		expect(trackedCalls).toEqual(["build:true", "start:true", "send:true"])
 	})
 
+	it("binds an approved execution after session start and before sending the first prompt", async () => {
+		const { coordinator, options } = makeCoordinator()
+		const order: string[] = []
+		options.sessions.startNewSession.mockImplementation((startInput?: { config?: { sessionId?: string } }) => {
+			order.push("start")
+			return { startResult: { sessionId: startInput?.config?.sessionId ?? "session-123" }, sdkHost: { send: vi.fn() } }
+		})
+		options.sessions.fireAndForgetSend.mockImplementation(() => { order.push("send") })
+		const onSessionStarted = vi.fn((sessionId: string) => order.push(`bind:${sessionId}`))
+
+		await coordinator.initTask("approved work", undefined, undefined, undefined, undefined, onSessionStarted)
+
+		expect(onSessionStarted).toHaveBeenCalledWith("session-123")
+		expect(order).toEqual(["start", "bind:session-123", "send"])
+	})
+
+	it("stops the session and does not send the prompt when execution binding fails", async () => {
+		const { coordinator, options } = makeCoordinator()
+		const onSessionStarted = vi.fn(() => { throw new Error("binding rejected") })
+
+		const result = await coordinator.initTask("must not run", undefined, undefined, undefined, undefined, onSessionStarted)
+
+		expect(result).toBeUndefined()
+		expect(options.sessions.endActiveSession).toHaveBeenCalledWith("developmentExecutionBindingFailed", { awaitStop: true })
+		expect(options.sessions.fireAndForgetSend).not.toHaveBeenCalled()
+	})
+
 	it("initializes a new task, emits the task message, and sends the resolved prompt", async () => {
 		const { coordinator, options, state } = makeCoordinator()
 
@@ -363,6 +390,7 @@ function makeCoordinator(input: Partial<MakeCoordinatorInput> = {}) {
 				startResult: { sessionId: startInput?.config?.sessionId ?? "session-123" },
 				sdkHost,
 			})),
+			endActiveSession: vi.fn().mockResolvedValue(undefined),
 			fireAndForgetSend: vi.fn(),
 			trackSessionStart: vi.fn((operation: () => Promise<unknown>) => operation()),
 		},
@@ -411,6 +439,7 @@ function makeCoordinator(input: Partial<MakeCoordinatorInput> = {}) {
 	} as unknown as SdkTaskStartCoordinatorOptions & {
 		sessions: SdkTaskStartCoordinatorOptions["sessions"] & {
 			startNewSession: ReturnType<typeof vi.fn>
+			endActiveSession: ReturnType<typeof vi.fn>
 			fireAndForgetSend: ReturnType<typeof vi.fn>
 			trackSessionStart: ReturnType<typeof vi.fn>
 		}
