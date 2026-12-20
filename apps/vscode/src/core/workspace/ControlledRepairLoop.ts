@@ -141,6 +141,30 @@ export function finishControlledRepairAttempt(
 	return { ...loop, attempts, status: "review_required", lastFailureReviewed: false }
 }
 
+/**
+ * Completes an attempt using only paths observed by the approved execution session bridge.
+ * The plan fingerprint binds that evidence to the same approved repair plan; diff and
+ * validation evidence remain independently required and are never synthesized here.
+ */
+export interface ObservedRepairEditEvidence {
+	planFingerprint: string
+	appliedPaths: readonly string[]
+}
+
+export function finishControlledRepairAttemptFromObservedPaths(
+	loop: ControlledRepairLoop,
+	result: Omit<RepairAttemptResult, "changedPaths">,
+	evidence: ObservedRepairEditEvidence,
+): ControlledRepairLoop {
+	if (typeof evidence?.planFingerprint !== "string" || evidence.planFingerprint !== loop.planFingerprint) {
+		throw new Error("Observed edit evidence belongs to a different repair plan")
+	}
+	if (!Array.isArray(evidence.appliedPaths) || evidence.appliedPaths.length === 0) {
+		throw new Error("Observed applied paths are required to complete a repair attempt")
+	}
+	return finishControlledRepairAttempt(loop, { ...result, changedPaths: [...evidence.appliedPaths] })
+}
+
 /** Cancellation prevents any subsequent attempt; it does not imply an in-flight patch was reverted. */
 export function cancelControlledRepairLoop(loop: ControlledRepairLoop): ControlledRepairLoop {
 	if (loop.status === "succeeded" || loop.status === "stopped") throw new Error("Repair loop is already terminal")

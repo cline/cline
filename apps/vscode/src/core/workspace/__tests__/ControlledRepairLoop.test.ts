@@ -4,6 +4,7 @@ import {
 	cancelControlledRepairLoop,
 	createControlledRepairLoop,
 	finishControlledRepairAttempt,
+	finishControlledRepairAttemptFromObservedPaths,
 	startControlledRepairAttempt,
 } from "../ControlledRepairLoop"
 
@@ -116,6 +117,42 @@ describe("ControlledRepairLoop", () => {
 			], scopeDrift: false,
 		})
 		expect(result.status).toBe("succeeded")
+	})
+
+	it("finishes from bridge-observed paths bound to the same plan fingerprint", () => {
+		const running = startControlledRepairAttempt(
+			createControlledRepairLoop("plan-1", approvedProposal()),
+			approvedProposal(),
+			"plan-1",
+		)
+		const result = finishControlledRepairAttemptFromObservedPaths(running, {
+			attempt: 1,
+			diffReference: "diff://attempt-1",
+			checks: [{ id: "tests", status: "passed" }],
+			scopeDrift: false,
+		}, { planFingerprint: "plan-1", appliedPaths: ["src/a.ts"] })
+		expect(result.attempts[0].changedPaths).toEqual(["src/a.ts"])
+		expect(result.status).toBe("review_required")
+	})
+
+	it("rejects observed edit evidence from another plan or with no applied paths", () => {
+		const running = startControlledRepairAttempt(
+			createControlledRepairLoop("plan-1", approvedProposal()),
+			approvedProposal(),
+			"plan-1",
+		)
+		const result = {
+			attempt: 1,
+			diffReference: "diff://attempt-1",
+			checks: [{ id: "tests", status: "passed" as const }],
+			scopeDrift: false,
+		}
+		expect(() => finishControlledRepairAttemptFromObservedPaths(running, result, {
+			planFingerprint: "plan-2", appliedPaths: ["src/a.ts"],
+		})).toThrow("different repair plan")
+		expect(() => finishControlledRepairAttemptFromObservedPaths(running, result, {
+			planFingerprint: "plan-1", appliedPaths: [],
+		})).toThrow("Observed applied paths")
 	})
 
 	it("cancellation prevents future attempts", () => {
