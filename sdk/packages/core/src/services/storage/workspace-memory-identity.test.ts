@@ -49,14 +49,11 @@ describe("resolveTrustedWorkspaceMemoryIdentity", () => {
 		const normalized = resolveTrustedWorkspaceMemoryIdentity(join(workspace, ".", "sub", ".."));
 		expect(normalized.workspaceId).toBe(direct.workspaceId);
 		expect(normalized.canonicalRoot).toBe(direct.canonicalRoot);
+		expect(direct.workspaceId).toMatch(/^workspace-sha256-v1:[a-f0-9]{64}$/);
+		expect(direct.workspaceId).not.toContain(direct.canonicalRoot);
 
 		const alias = join(root, "project-alias");
-		try {
-			symlinkSync(workspace, alias, "dir");
-		} catch {
-			// Some Windows environments do not grant symlink creation privileges.
-			return;
-		}
+		symlinkSync(workspace, alias, "dir");
 		const throughAlias = resolveTrustedWorkspaceMemoryIdentity(alias);
 		expect(throughAlias.workspaceId).toBe(direct.workspaceId);
 		expect(throughAlias.canonicalRoot).toBe(direct.canonicalRoot);
@@ -68,11 +65,7 @@ describe("resolveTrustedWorkspaceMemoryIdentity", () => {
 		const target = join(root, "untrusted-target");
 		mkdirSync(target);
 		const alias = join(root, "trusted-alias");
-		try {
-			symlinkSync(target, alias, "dir");
-		} catch {
-			return;
-		}
+		symlinkSync(target, alias, "dir");
 		trustWorkspace(alias);
 		expect(() => resolveTrustedWorkspaceMemoryIdentity(alias)).toThrow(/not trusted/);
 	});
