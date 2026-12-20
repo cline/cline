@@ -4,6 +4,7 @@ const DEFAULT_MAX_RECORDS = 5;
 const DEFAULT_MAX_CHARACTERS = 6000;
 const HARD_MAX_RECORDS = 20;
 const HARD_MAX_CHARACTERS = 12000;
+const MAX_CANDIDATE_RECORDS = 500;
 const MIN_TOKEN_LENGTH = 3;
 const STOP_WORDS = new Set([
 	"about", "after", "also", "and", "are", "because", "been", "before", "but", "can",
@@ -55,6 +56,10 @@ export function retrieveRelevantProjectMemory(
 		return { records: [], totalCharacters: 0 };
 	}
 
+	if (records.length > MAX_CANDIDATE_RECORDS) {
+		throw new Error("records must contain no more than " + MAX_CANDIDATE_RECORDS + " candidates");
+	}
+
 	const maxRecords = options.maxRecords ?? DEFAULT_MAX_RECORDS;
 	const maxCharacters = options.maxCharacters ?? DEFAULT_MAX_CHARACTERS;
 	validateLimit(maxRecords, "maxRecords", HARD_MAX_RECORDS);
@@ -86,7 +91,7 @@ export function retrieveRelevantProjectMemory(
 	for (const { record } of ranked) {
 		const remaining = maxCharacters - totalCharacters;
 		const fixedCharacters = record.title.length;
-		if (remaining <= fixedCharacters) break;
+		if (remaining <= fixedCharacters) continue;
 		const content = record.content.slice(0, remaining - fixedCharacters);
 		if (!content) break;
 		const copy = { ...record, content };
