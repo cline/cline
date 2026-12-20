@@ -228,6 +228,11 @@
 				"command": "cline.openWalkthrough",
 				"title": "Open Walkthrough",
 				"category": "Cline"
+			},
+			{
+				"command": "cline.bf2b.analyzeCurrentProject",
+				"title": "BF2B: Analyze Current Project",
+				"category": "BF2B DEV AI"
 			}
 		],
 		"keybindings": [
