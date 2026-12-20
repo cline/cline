@@ -792,6 +792,10 @@ export {
 export { ProviderSettingsManager } from "./services/storage/provider-settings-manager";
 export { SqliteSessionStore } from "./services/storage/sqlite-session-store";
 export {
+	resolveTrustedWorkspaceMemoryIdentity,
+	type TrustedWorkspaceMemoryIdentity,
+} from "./services/storage/workspace-memory-identity";
+export {
 	SqliteProjectMemoryStore,
 	type SqliteProjectMemoryStoreOptions,
 } from "./services/storage/sqlite-project-memory-store";
