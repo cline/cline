@@ -180,6 +180,13 @@ export function createWebFetchExecutor(
 		}
 
 		try {
+			// Avoid invoking fetch with an already-aborted signal. Some fetch
+			// implementations reject immediately, while test doubles or alternate
+			// runtimes may return no Response; fail consistently before transport.
+			if (controller.signal.aborted) {
+				throw new Error("Request was aborted");
+			}
+
 			let currentUrl = parsedUrl;
 			let response: Response;
 			let redirectCount = 0;
