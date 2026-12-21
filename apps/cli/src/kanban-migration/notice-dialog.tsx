@@ -28,6 +28,17 @@ export function resolveMigrationNoticeKeyAction(
 	return key.name === "return" || key.name === "enter" ? "open" : "dismiss";
 }
 
+/**
+ * Provider stage notices resolve true for "Choose another provider" (Enter)
+ * and false for any other closing key.
+ */
+export function resolveProviderNoticeKeyAction(
+	key: DialogDismissKey,
+): "configure" | "dismiss" | "ignore" {
+	const action = resolveMigrationNoticeKeyAction(key);
+	return action === "open" ? "configure" : action;
+}
+
 export function MigrationNoticeContent(
 	props: ChoiceContext<boolean> & {
 		notice: CliMigrationNotice;
@@ -36,8 +47,12 @@ export function MigrationNoticeContent(
 	const { dialogId, notice, resolve } = props;
 	const palette = useDialogPalette();
 	const [status, setStatus] = useState<string | undefined>();
+	const stage = notice.providerStage;
+	// Amber for the warning, neutral once removed (no blue accent).
+	const stageColor = stage === "warning" ? palette.plan : palette.muted;
 
 	const openNoticePage = useCallback(() => {
+		if (!notice.url) return;
 		setStatus("Opening in your browser...");
 		void open(notice.url, { wait: false })
 			.then(() => {
@@ -51,14 +66,71 @@ export function MigrationNoticeContent(
 	}, [notice.url]);
 
 	useDialogKeyboard((key) => {
+		if (stage) {
+			const action = resolveProviderNoticeKeyAction(key);
+			if (action !== "ignore") resolve(action === "configure");
+			return;
+		}
 		const action = resolveMigrationNoticeKeyAction(key);
 		if (action === "ignore") return;
-		if (action === "open") {
+		if (action === "open" && notice.url) {
 			openNoticePage();
 			return;
 		}
-		resolve(true);
+		resolve(false);
 	}, dialogId);
+
+	if (stage) {
+		const url = notice.url;
+		// The built-in warning names the announcement URL in its text.
+		const inline = !!url && notice.body.includes(url);
+		const links = [
+			[notice.openLabel, inline ? undefined : url],
+			["Refunds and billing", notice.refundsUrl],
+		] as const;
+		return (
+			<box flexDirection="column" paddingX={1} gap={1}>
+				<text fg={stage === "warning" ? stageColor : undefined}>
+					<strong>
+						{stage === "warning" ? "! " : ""}
+						{notice.title}
+					</strong>
+				</text>
+				<box flexDirection="column">
+					{notice.body.split("\n").map((line, i) => {
+						const at = url ? line.indexOf(url) : -1;
+						return (
+							// biome-ignore lint/suspicious/noArrayIndexKey: lines are static and may repeat (blank lines)
+							<text key={i} selectable>
+								{at < 0 ? line : line.slice(0, at)}
+								{at >= 0 && url && <a href={url}>{url}</a>}
+								{at >= 0 && url ? line.slice(at + url.length) : ""}
+							</text>
+						);
+					})}
+				</box>
+				<box flexDirection="column">
+					{links.map(
+						([label, url]) =>
+							url && (
+								<text key={label} selectable>
+									<span fg={palette.muted}>{label}: </span>
+									<a href={url}>{url}</a>
+								</text>
+							),
+					)}
+				</box>
+				<box flexDirection="row">
+					<box paddingX={1} backgroundColor={stageColor}>
+						<text fg="#000000">Choose another provider</text>
+					</box>
+				</box>
+				<text fg={palette.muted}>
+					Press Enter to choose another provider, any other key to close
+				</text>
+			</box>
+		);
+	}
 
 	return (
 		<box flexDirection="column" paddingX={1} gap={1}>
@@ -70,19 +142,25 @@ export function MigrationNoticeContent(
 					</text>
 				))}
 			</box>
-			<box flexDirection="row">
-				<text fg={palette.act} selectable>
-					<a href={notice.url}>{notice.url}</a>
-				</text>
-			</box>
-			<box flexDirection="row">
-				<box paddingX={1} backgroundColor={palette.act}>
-					<text fg={palette.textOnSelection}>{notice.openLabel}</text>
-				</box>
-			</box>
+			{notice.url && (
+				<>
+					<box flexDirection="row">
+						<text fg={palette.act} selectable>
+							<a href={notice.url}>{notice.url}</a>
+						</text>
+					</box>
+					<box flexDirection="row">
+						<box paddingX={1} backgroundColor={palette.act}>
+							<text fg={palette.textOnSelection}>{notice.openLabel}</text>
+						</box>
+					</box>
+				</>
+			)}
 			{status && <text fg={palette.muted}>{status}</text>}
 			<text fg={palette.muted}>
-				Press Enter to open, any other key to close
+				{notice.url
+					? "Press Enter to open, any other key to close"
+					: "Press any key to close"}
 			</text>
 		</box>
 	);

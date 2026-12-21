@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it, mock } from "bun:test"
 import "should"
+import * as actualStorage from "@cline/shared/storage"
 import * as actualFsUtils from "@utils/fs"
 import fs from "fs/promises"
 import os from "os"
@@ -19,6 +20,10 @@ const fsUtilsMock = () => ({ ...actualFsUtils, isDirectory: isDirectoryStub })
 mock.module("@utils/fs", fsUtilsMock)
 mock.module("@/utils/fs", fsUtilsMock)
 
+// The temp workspace roots are not on the real allow list.
+const isWorkspaceTrustedStub: sinon.SinonStub = sinon.stub()
+mock.module("@cline/shared/storage", () => ({ ...actualStorage, isWorkspaceTrusted: isWorkspaceTrustedStub }))
+
 import { getAllHooksDirs, getWindowWorkspaceRoots, getWorkspaceHooksDirs, setRuntimeHooksDir } from "../disk"
 
 describe("disk - hooks functionality", () => {
@@ -31,6 +36,8 @@ describe("disk - hooks functionality", () => {
 		// individual tests override it as needed.
 		isDirectoryStub.reset()
 		isDirectoryStub.callsFake((...args: unknown[]) => (realIsDirectory as (...a: unknown[]) => Promise<boolean>)(...args))
+		isWorkspaceTrustedStub.reset()
+		isWorkspaceTrustedStub.returns(true)
 		tempDir = path.join(os.tmpdir(), `disk-test-${Date.now()}-${Math.random().toString(36).slice(2)}`)
 		await fs.mkdir(tempDir, { recursive: true })
 	})
@@ -111,6 +118,20 @@ describe("disk - hooks functionality", () => {
 			result.length.should.equal(2)
 			result.should.containEql(hooksDir1)
 			result.should.containEql(hooksDir2)
+		})
+
+		it("should skip a workspace root that is not trusted", async () => {
+			const trustedRoot = path.join(tempDir, "workspace1")
+			const untrustedRoot = path.join(tempDir, "workspace2")
+			const trustedHooksDir = path.join(trustedRoot, ".clinerules", "hooks")
+			await fs.mkdir(trustedHooksDir, { recursive: true })
+			await fs.mkdir(path.join(untrustedRoot, ".clinerules", "hooks"), { recursive: true })
+
+			stubWorkspacePaths(sandbox, [trustedRoot, untrustedRoot])
+			isWorkspaceTrustedStub.withArgs(untrustedRoot).returns(false)
+
+			const result = await getWorkspaceHooksDirs()
+			result.should.deepEqual([trustedHooksDir])
 		})
 
 		it("should return only existing hooks directories in multi-root workspace", async () => {

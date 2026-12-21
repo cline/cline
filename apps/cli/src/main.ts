@@ -3,7 +3,11 @@ import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { ToolPolicy } from "@cline/core";
 
-import { CLINE_DEFAULT_MODEL_ID, registerDisposable } from "@cline/shared";
+import {
+	CLINE_DEFAULT_MODEL_ID,
+	isClineProvider,
+	registerDisposable,
+} from "@cline/shared";
 import type { Command } from "commander";
 import { createDashboardCommand } from "./commands/dashboard-command";
 import { registerHistoryCommand } from "./commands/history-command";
@@ -16,6 +20,7 @@ import {
 	autoUpdateOnStartup,
 	getPreferredKanbanInstaller,
 } from "./commands/update";
+import type { CliMigrationNotice } from "./kanban-migration/notice";
 import {
 	CLI_DEFAULT_CHECKPOINT_CONFIG,
 	CLI_DEFAULT_MAX_CONSECUTIVE_MISTAKES,
@@ -41,6 +46,7 @@ import {
 	c,
 	installStreamErrorGuards,
 	setCurrentOutputMode,
+	writeDiagnostic,
 	writeErr,
 	writeln,
 } from "./utils/output";
@@ -155,6 +161,14 @@ export async function runCli(): Promise<void> {
 	const cliArgs = process.argv.slice(2);
 	const isFullTTY =
 		process.stdin.isTTY === true && process.stdout.isTTY === true;
+	// Checked before loading anything from the folder Cline starts in.
+	const confirmWorkspaceTrust = async (cwd?: string): Promise<boolean> => {
+		const { ensureWorkspaceTrusted } = await import("./utils/workspace-trust");
+		return ensureWorkspaceTrusted(
+			resolveWorkspaceRoot(cwd ?? process.cwd()),
+			isFullTTY,
+		);
+	};
 	const configDir = resolveConfigDirArg(cliArgs);
 	const { setClineDir, setHomeDir } = await import("@cline/shared/storage");
 	if (configDir) {
@@ -285,6 +299,20 @@ export async function runCli(): Promise<void> {
 		.allowExcessArguments()
 		.passThroughOptions()
 		.action(async (_opts: unknown, cmd: Command) => {
+			// A refusal below should be JSON too; `--json` after the subcommand
+			// is passed through to it, so it is still in the args here.
+			if (
+				program.opts().json ||
+				cmd.opts().json ||
+				cmd.args.includes("--json")
+			) {
+				setCurrentOutputMode("json");
+			}
+			// `config tools` imports the workspace's plugins to list their tools.
+			if (!(await confirmWorkspaceTrust(program.opts().cwd))) {
+				ctx.exitCode = 1;
+				return;
+			}
 			const realCmd = await createConfigRuntimeCommand();
 			realCmd.setOptionValue("json", cmd.opts().json);
 			await realCmd.parseAsync(cmd.args, { from: "user" });
@@ -570,6 +598,24 @@ export async function runCli(): Promise<void> {
 		isInteractiveTTY: () => isFullTTY,
 	});
 
+	const localCmd = program
+		.command("local")
+		.description("Run models on this machine with Ollama or LM Studio")
+		.option("--runtime <runtime>", "Runtime to show: ollama or lmstudio")
+		.option("--json", "Output as JSON")
+		.option("--config <dir>", "configuration directory")
+		.action(async () => {
+			const opts = localCmd.opts<{ runtime?: string; json?: boolean }>();
+			const { runLocalCommand } = await import("./commands/local");
+			ctx.exitCode = await runLocalCommand({
+				providerSettingsManager: await createProviderSettingsManager(),
+				runtime: opts.runtime,
+				outputMode: program.opts().json || opts.json ? "json" : "text",
+				interactive: isFullTTY,
+				io,
+			});
+		});
+
 	program
 		.command("hook")
 		.description("Handle a hook payload from stdin")
@@ -819,6 +865,11 @@ export async function runCli(): Promise<void> {
 		return;
 	}
 
+	if (!(await confirmWorkspaceTrust(args.cwd))) {
+		process.exitCode = 1;
+		return;
+	}
+
 	if (args.worktree) {
 		if (
 			!args.prompt &&
@@ -991,6 +1042,44 @@ export async function runCli(): Promise<void> {
 			args.outputMode === "json" ||
 			(!process.stdin.isTTY && !args.interactive);
 		const isInteractive = (args.interactive || !args.prompt) && !isHeadless;
+
+		let clineProviderStageNotice: CliMigrationNotice | undefined;
+		if (isClineProvider(provider)) {
+			const {
+				CHOOSE_ANOTHER_PROVIDER,
+				clineProviderCapabilities,
+				clineProviderRemovedMessage,
+				getClineProviderStage,
+				getClineProviderStageNotice,
+			} = await import("./utils/cline-provider-stage");
+			const stage = getClineProviderStage();
+			if (
+				!isInteractive &&
+				!clineProviderCapabilities(stage).canUseClineProvider
+			) {
+				writeErr(clineProviderRemovedMessage(stage));
+				process.exitCode = 1;
+				return;
+			}
+			const notice = getClineProviderStageNotice(provider, stage);
+			if (notice && !isInteractive && args.outputMode !== "json") {
+				// Once per stage, so scripted runs are not nagged on every call.
+				const { isClineCliNoticeShown, markClineCliMigrationNoticeShown } =
+					await import("./kanban-migration/notice");
+				const headlessId = `${notice.id}-headless`;
+				if (!isClineCliNoticeShown(headlessId)) {
+					writeDiagnostic(
+						`${notice.title}. ${CHOOSE_ANOTHER_PROVIDER}. Read the announcement: ${notice.url}`,
+					);
+					try {
+						markClineCliMigrationNoticeShown(undefined, headlessId);
+					} catch {
+						// A read-only data dir must not fail the run.
+					}
+				}
+			}
+			if (isInteractive) clineProviderStageNotice = notice;
+		}
 
 		if (!apiKey && isOAuthProvider(provider) && !isHeadless && !isInteractive) {
 			const oauthResult = await ensureOAuthProviderApiKey({
@@ -1205,20 +1294,33 @@ export async function runCli(): Promise<void> {
 						notice: import("./kanban-migration/notice").CliMigrationNotice,
 				  ) => void)
 				| undefined;
-			if (
+			const {
+				getClineCliMigrationNotice,
+				isClineCliNoticeShown,
+				markClineCliMigrationNoticeShown,
+			} = await import("./kanban-migration/notice");
+			if (clineProviderStageNotice) {
+				// The dialog once per stage; after that only the banner.
+				initialNotice = {
+					...clineProviderStageNotice,
+					dismissed: isClineCliNoticeShown(clineProviderStageNotice.id),
+				};
+			} else if (
 				!startupTargetTakesPrecedenceOverMigrationNotice(startupTarget) &&
 				isFullTTY
 			) {
-				const { getClineCliMigrationNotice, markClineCliMigrationNoticeShown } =
-					await import("./kanban-migration/notice");
+				const { getClineProviderCapabilities } = await import(
+					"./utils/cline-provider-stage"
+				);
 				initialNotice = getClineCliMigrationNotice(undefined, process.env, {
 					activeProviderId: provider,
+					hideClinePass: !getClineProviderCapabilities().canSignUp,
 				});
-				if (initialNotice) {
-					markInitialNoticeShown = (notice) => {
-						markClineCliMigrationNoticeShown(undefined, notice.id);
-					};
-				}
+			}
+			if (initialNotice) {
+				markInitialNoticeShown = (notice) => {
+					markClineCliMigrationNoticeShown(undefined, notice.id);
+				};
 			}
 			await runInteractive(config, userInstructionService, resumeSessionId, {
 				initialPrompt: args.prompt,

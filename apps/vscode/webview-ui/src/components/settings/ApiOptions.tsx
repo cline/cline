@@ -1,4 +1,6 @@
+import { clineProviderStageTitle } from "@shared/cline-provider-stage"
 import type { Mode } from "@shared/storage/types"
+import { isClineManagedProvider } from "@shared/utils/cline"
 import { VSCodeTextField } from "@vscode/webview-ui-toolkit/react"
 import Fuse from "fuse.js"
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
@@ -7,6 +9,7 @@ import styled from "styled-components"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { PLATFORM_CONFIG, PlatformType } from "@/config/platform.config"
 import { useExtensionState } from "@/context/ExtensionStateContext"
+import { useClineProviderCapabilities } from "@/hooks/useClineProviderCapabilities"
 import { useProviderListings } from "@/hooks/useProviderListings"
 import { ClinePassHint } from "./ClinePassHint"
 import { OPENROUTER_MODEL_PICKER_Z_INDEX } from "./OpenRouterModelPicker"
@@ -53,6 +56,7 @@ interface ApiOptionsProps {
 	apiErrorMessage?: string
 	modelIdErrorMessage?: string
 	isPopup?: boolean
+	isOnboarding?: boolean
 	currentMode: Mode
 	initialModelTab?: "recommended" | "free"
 }
@@ -86,14 +90,20 @@ const ApiOptions = ({
 	apiErrorMessage,
 	modelIdErrorMessage,
 	isPopup,
+	isOnboarding = false,
 	currentMode,
 	initialModelTab,
 }: ApiOptionsProps) => {
 	// Use full context state for immediate save payload
-	const { apiConfiguration, remoteConfigSettings } = useExtensionState()
+	const { apiConfiguration, remoteConfigSettings, clineProviderStage } = useExtensionState()
+	const clineProviderRemoved = !useClineProviderCapabilities().canUseClineProvider
 
+	const configuredProvider =
+		currentMode === "plan" ? apiConfiguration?.planModeApiProvider : apiConfiguration?.actModeApiProvider
 	const selectedProvider =
-		(currentMode === "plan" ? apiConfiguration?.planModeApiProvider : apiConfiguration?.actModeApiProvider) || "anthropic"
+		isOnboarding && (!configuredProvider || isClineManagedProvider(configuredProvider))
+			? ""
+			: configuredProvider || "anthropic"
 	const { providers: catalogProviderListings } = useProviderListings()
 	const catalogProviderListing = useMemo(
 		() => catalogProviderListings.find((provider) => provider.id === selectedProvider),
@@ -104,7 +114,8 @@ const ApiOptions = ({
 	// OpenAI-compatible form so they always get Base URL, Custom Headers, Model
 	// Configuration and Reasoning Effort sections — regardless of whether the id
 	// happens to appear in providers.json.
-	const isCustomProvider = !hasCustomProviderSettings(selectedProvider) && !isKnownGenericProvider(selectedProvider)
+	const isCustomProvider =
+		!!selectedProvider && !hasCustomProviderSettings(selectedProvider) && !isKnownGenericProvider(selectedProvider)
 	const genericProviderSettings = isCustomProvider
 		? undefined
 		: (getGenericProviderSettings(selectedProvider, catalogProviderListing) ??
@@ -124,10 +135,13 @@ const ApiOptions = ({
 		// Source the list from the live SDK provider catalog (same data the
 		// hub client uses) so user-configured/custom providers appear too,
 		// instead of a static hand-maintained list.
-		let providers = catalogProviderListings.map((provider) => ({
-			value: provider.id,
-			label: provider.name,
-		}))
+		let providers = catalogProviderListings
+			// Selectable in Settings until removal; never offered in onboarding once the flag is on.
+			.filter((provider) => !isClineManagedProvider(provider.id) || (!isOnboarding && !clineProviderRemoved))
+			.map((provider) => ({
+				value: provider.id,
+				label: provider.name,
+			}))
 		// Filter by platform
 		if (PLATFORM_CONFIG.type !== PlatformType.VSCODE) {
 			// Don't include VS Code LM API for non-VSCode platforms
@@ -141,11 +155,15 @@ const ApiOptions = ({
 		}
 
 		return providers
-	}, [catalogProviderListings, remoteConfigSettings])
+	}, [catalogProviderListings, clineProviderRemoved, isOnboarding, remoteConfigSettings])
 
 	const currentProviderLabel = useMemo(() => {
-		return providerOptions.find((option) => option.value === selectedProvider)?.label || selectedProvider
-	}, [providerOptions, selectedProvider])
+		return (
+			providerOptions.find((option) => option.value === selectedProvider)?.label ||
+			catalogProviderListing?.name ||
+			selectedProvider
+		)
+	}, [catalogProviderListing, providerOptions, selectedProvider])
 
 	// Sync search term with current provider when not searching
 	useEffect(() => {
@@ -348,13 +366,15 @@ const ApiOptions = ({
 				</ProviderDropdownWrapper>
 			</DropdownContainer>
 
-			{!isPopup && <ClinePassHint currentMode={currentMode} selectedProvider={selectedProvider} />}
+			{!isPopup && !isOnboarding && !clineProviderRemoved && (
+				<ClinePassHint currentMode={currentMode} selectedProvider={selectedProvider} />
+			)}
 
 			{apiConfiguration && selectedProvider === "hicap" && (
 				<HicapProvider currentMode={currentMode} isPopup={isPopup} showModelOptions={showModelOptions} />
 			)}
 
-			{apiConfiguration && selectedProvider === "cline" && (
+			{apiConfiguration && selectedProvider === "cline" && !clineProviderRemoved && (
 				<ClineProvider
 					currentMode={currentMode}
 					initialModelTab={initialModelTab}
@@ -363,8 +383,14 @@ const ApiOptions = ({
 				/>
 			)}
 
-			{apiConfiguration && selectedProvider === "cline-pass" && (
+			{apiConfiguration && selectedProvider === "cline-pass" && !clineProviderRemoved && (
 				<ClinePassProvider currentMode={currentMode} isPopup={isPopup} showModelOptions={showModelOptions} />
+			)}
+
+			{clineProviderRemoved && isClineManagedProvider(selectedProvider) && (
+				<p className="text-sm text-description" role="note">
+					{clineProviderStageTitle("removed", clineProviderStage)}. Choose another provider to continue.
+				</p>
 			)}
 
 			{apiConfiguration && selectedProvider === "asksage" && (

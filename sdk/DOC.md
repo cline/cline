@@ -323,6 +323,22 @@ ElevenLabs credentials. Its shared response includes `transport` and `sampleRate
 browser clients must capture PCM at that rate (Google live routes require 16 kHz).
 ElevenLabs exposes batch `scribe_v2` and live `scribe_v2_realtime` separately.
 
+## Local model runtimes
+
+`getLocalModelsStatus(runtime?)` from `@cline/core` reports this machine's
+hardware, whether Ollama and LM Studio are installed and running, and the
+chosen runtime's downloaded and loaded models. Without a runtime it picks
+whichever is running, then whichever is installed. `LOCAL_RUNTIME_BACKENDS`
+starts a runtime and loads, unloads, deletes, and describes its models.
+`startLocalModelPull` downloads a model and reports progress through a
+callback; `cancelLocalModelPull` stops it. Base URLs and API keys come from
+the `ollama` and `lmstudio` provider settings.
+
+`@cline/shared` (also exported for browsers) holds the pieces a UI needs:
+`LOCAL_MODEL_CATALOG`, the curated models with the context window Cline runs
+each at, and `evaluateLocalModelFit` / `getRecommendedLocalModel`, which
+check a model's memory needs against the hardware.
+
 ## SSH remote environments
 
 `RemoteEnvironmentService` (exported by `@cline/core` and `@cline/sdk`) owns SSH

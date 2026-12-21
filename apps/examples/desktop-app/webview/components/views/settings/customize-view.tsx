@@ -4,6 +4,7 @@ import { Store } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useFeatureFlags } from "@/hooks/use-feature-flags";
 import { fetchComposioStatus } from "@/lib/composio";
 import { desktopClient } from "@/lib/desktop-client";
 import { cn } from "@/lib/utils";
@@ -64,9 +65,15 @@ export function CustomizeView({
 	onOpenMarketplace?: (filter?: "connector") => void;
 	onOpenModelProviders?: () => void;
 }) {
-	// Connectors is always the first tab; when the account cannot use them
-	// the tab itself explains why and offers sign-in.
-	const [tab, setTab] = useState<CustomizeTab>("integrations");
+	// Connectors is the first tab; when the account cannot use them the tab
+	// explains why and offers sign-in. The removed Cline provider stage drops it.
+	const connectorsRemoved = !useFeatureFlags().capabilities.canUseConnectors;
+	const [chosenTab, setTab] = useState<CustomizeTab>("integrations");
+	const tab =
+		connectorsRemoved && chosenTab === "integrations" ? "tools" : chosenTab;
+	const tabs = connectorsRemoved
+		? CUSTOMIZE_TABS.filter(({ id }) => id !== "integrations")
+		: CUSTOMIZE_TABS;
 	const [counts, setCounts] = useState<TabCounts>({});
 
 	const refreshCounts = useCallback(async () => {
@@ -142,7 +149,7 @@ export function CustomizeView({
 			/>
 
 			<div className="mb-6 flex items-center gap-0 border-b border-border">
-				{CUSTOMIZE_TABS.map((customizeTab) => {
+				{tabs.map((customizeTab) => {
 					const count = counts[customizeTab.id];
 					const active = tab === customizeTab.id;
 					return (

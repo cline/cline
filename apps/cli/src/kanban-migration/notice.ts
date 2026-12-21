@@ -14,12 +14,24 @@ export interface CliMigrationNotice {
 	id: string;
 	title: string;
 	body: string;
-	url: string;
+	url?: string;
 	openLabel: string;
+	/** Show over chat too, not only on the home view. */
+	anyView?: boolean;
+	/**
+	 * A Cline provider stage notice: "Choose another provider" and "Got it"
+	 * buttons, the links listed under the body, amber for warning.
+	 */
+	providerStage?: "warning" | "removed";
+	/** Second link on a provider stage notice. */
+	refundsUrl?: string;
+	/** Already closed once: show only the banner, not the dialog. */
+	dismissed?: boolean;
 }
 
 export interface CliMigrationNoticeOptions {
 	activeProviderId?: string;
+	hideClinePass?: boolean;
 }
 
 function getClinePassNotice(): CliMigrationNotice {
@@ -121,6 +133,7 @@ export function getClineCliMigrationNotice(
 	// At most one notice per launch, oldest first, so a user who has already
 	// dismissed the ClinePass intro sees the desktop launch on their next start.
 	if (
+		!options.hideClinePass &&
 		!shouldSuppressClineCliMigrationNoticeForActiveProvider(
 			options.activeProviderId,
 			env,
@@ -133,6 +146,15 @@ export function getClineCliMigrationNotice(
 		return getDesktopNotice();
 	}
 	return undefined;
+}
+
+export function isClineCliNoticeShown(
+	noticeId: string,
+	dataDir = resolveClineDataDir(),
+): boolean {
+	return (
+		readNoticeState(resolveCliNoticeStatePath(dataDir)).shown[noticeId] === true
+	);
 }
 
 export function markClineCliMigrationNoticeShown(

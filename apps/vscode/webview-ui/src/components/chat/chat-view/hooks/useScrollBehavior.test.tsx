@@ -88,6 +88,25 @@ describe("useScrollBehavior", () => {
 		expect(scrollTo).not.toHaveBeenCalled()
 	})
 
+	it("turns auto-scroll off on a scroll-up key in the list and back on with End", () => {
+		const { result } = renderHook(() => useScrollBehavior([], [], [], {}, vi.fn()))
+		const container = document.createElement("div")
+		document.body.appendChild(container)
+		;(result.current.scrollContainerRef as MutableRefObject<HTMLDivElement | null>).current = container
+
+		document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }))
+		container.dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown", bubbles: true }))
+		expect(result.current.disableAutoScrollRef.current).toBe(false)
+
+		container.dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp", bubbles: true }))
+		expect(result.current.disableAutoScrollRef.current).toBe(true)
+
+		container.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }))
+		expect(result.current.disableAutoScrollRef.current).toBe(false)
+
+		container.remove()
+	})
+
 	it("disables auto-scroll when a user expands a row", () => {
 		const { result } = renderHook(() => useScrollBehavior([], [], [commandMessage as any], {}, vi.fn()))
 

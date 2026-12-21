@@ -311,6 +311,8 @@ export async function loginAndSaveProviderOAuthCredentials(
 	input: {
 		callbacks: OAuthLoginCallbacks;
 		telemetry?: ITelemetryService;
+		/** Make this the last-used provider (default true). */
+		setLastUsed?: boolean;
 	},
 ): Promise<ProviderSettings> {
 	const handler = getProviderAuthHandler(providerId);
@@ -323,7 +325,12 @@ export async function loginAndSaveProviderOAuthCredentials(
 		callbacks: input.callbacks,
 		telemetry: input.telemetry,
 	});
-	return handler.saveCredentials({ manager, settings: existing, credentials });
+	return handler.saveCredentials({
+		manager,
+		settings: existing,
+		credentials,
+		setLastUsed: input.setLastUsed,
+	});
 }
 
 export function getProviderOAuthCredentialsFromSettings(
