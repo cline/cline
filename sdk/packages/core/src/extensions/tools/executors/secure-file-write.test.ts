@@ -51,6 +51,16 @@ describe("writeFileWithPathProtection", () => {
 		await expect(readFileWithPathProtection(root, filePath, "utf8")).resolves.toBe("workspace content");
 	});
 
+	it("enforces the size limit against the opened file descriptor", async () => {
+		const root = await fs.mkdtemp(path.join(os.tmpdir(), "secure-read-size-"));
+		roots.push(root);
+		const filePath = path.join(root, "large.txt");
+		await fs.writeFile(filePath, "123456", "utf8");
+		await expect(readFileWithPathProtection(root, filePath, "utf8", 5)).rejects.toThrow(
+			/File too large: 6 bytes \(max: 5 bytes\)/,
+		);
+	});
+
 	it("refuses to read a final-component symbolic link", async () => {
 		const root = await fs.mkdtemp(path.join(os.tmpdir(), "secure-read-root-"));
 		const outside = await fs.mkdtemp(path.join(os.tmpdir(), "secure-read-outside-"));
