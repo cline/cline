@@ -14,12 +14,11 @@ import {
 } from "@/lib/keybindings";
 
 const TICK_MS = 40;
-// macOS does not deliver keyup for a key released while Cmd is still down, so
-// the hold is tracked by auto-repeat keydowns instead. Once repeating has
-// started a gap this long means the key was let go.
+// macOS omits keyup for a key released while Cmd is held. If auto-repeat
+// events arrive for a Cmd chord, a gap this long means the key was let go;
+// when no repeats arrive (WKWebView suppresses them for Cmd chords), the hold
+// completes on the timer instead.
 const REPEAT_GAP_MS = 350;
-// Longest wait for the first auto-repeat (the OS "delay until repeat").
-const FIRST_REPEAT_TIMEOUT_MS = 1_500;
 
 function quitApp() {
 	void desktopClient.invoke("quit_app").catch(() => {});
@@ -84,6 +83,8 @@ export function QuitHoldHandler({
 			setProgress(null);
 			return;
 		}
+		const parsed = parseAccelerator(accelerator);
+		const tracksRepeat = isMacPlatform() && parsed !== null && parsed.mod;
 		let timer: number | undefined;
 		const stop = () => {
 			holdRef.current = null;
@@ -93,21 +94,31 @@ export function QuitHoldHandler({
 				timer = undefined;
 			}
 		};
-		// Only drives the progress bar and the release timeout; quitting itself
-		// happens on a keydown so time after the key was let go never counts.
+		// Drives the progress bar and completes the hold once holdMs elapses.
+		// Only a macOS Cmd chord that has already begun repeating defers to
+		// repeat events so releasing the main key cancels the hold.
 		const tick = () => {
 			const hold = holdRef.current;
 			if (!hold) return stop();
 			const now = performance.now();
-			const idle = now - (hold.lastRepeat ?? hold.start);
-			if (idle > (hold.lastRepeat ? REPEAT_GAP_MS : FIRST_REPEAT_TIMEOUT_MS)) {
-				return stop();
+			const elapsed = now - hold.start;
+			if (hold.lastRepeat !== null && tracksRepeat) {
+				if (now - hold.lastRepeat > REPEAT_GAP_MS) {
+					return stop();
+				}
+			} else if (elapsed >= holdMs) {
+				stop();
+				quitApp();
+				return;
 			}
-			setProgress(Math.min(1, (now - hold.start) / holdMs));
+			setProgress(Math.min(1, elapsed / holdMs));
 		};
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (areShortcutsSuspended()) return stop();
-			if (!matchesAccelerator(event, accelerator)) return;
+			if (!matchesAccelerator(event, accelerator)) {
+				if (holdRef.current) stop();
+				return;
+			}
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			if (holdMs === 0) {
@@ -116,6 +127,7 @@ export function QuitHoldHandler({
 			}
 			const now = performance.now();
 			const hold = holdRef.current;
+			if (event.repeat && !hold) return;
 			if (!hold || !event.repeat) {
 				// A fresh press starts over even if macOS omitted the previous keyup.
 				stop();
@@ -124,8 +136,7 @@ export function QuitHoldHandler({
 				timer = window.setInterval(tick, TICK_MS);
 				return;
 			}
-			// A bare tap never auto-repeats, so the quit needs a repeat event that
-			// arrives at or after the threshold: proof the key is still down.
+			// Once repeats are flowing, record the latest repeat and quit at threshold.
 			hold.lastRepeat = now;
 			if (now - hold.start >= holdMs) {
 				stop();
