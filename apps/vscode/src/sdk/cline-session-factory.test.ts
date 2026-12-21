@@ -23,6 +23,9 @@ import {
 import { parseProviderId } from "./model-catalog/provider-id"
 import { createProviderConfigStore } from "./model-catalog/store"
 import { normalizeProviderReasoningSettings } from "./provider-reasoning"
+import { buildSdkProviderConfig } from "./sdk-api-handler"
+import { SdkFollowupCoordinator, type SdkFollowupCoordinatorOptions } from "./sdk-followup-coordinator"
+import { SdkTaskHistory } from "./sdk-task-history"
 
 const mocks = vi.hoisted(() => {
 	const providerSettingsManager = {
@@ -402,6 +405,182 @@ describe("normalizeProviderReasoningSettings", () => {
 // ---------------------------------------------------------------------------
 
 describe("buildSessionConfig", () => {
+	it.each([
+		{ selection: "saved", override: undefined },
+		{ selection: "explicitly changed", override: "openai/gpt-4o" },
+	])("uses the $selection OpenRouter model on the first follow-up after a process exit", async ({ override }) => {
+		const { ClineCore, CoreSessionService, ProviderSettingsManager, SqliteSessionStore } = await import(
+			"../../node_modules/@cline/core/dist/index.js"
+		)
+		const sessionId = "resumed-task"
+		const model = "deepseek/deepseek-v4.1-flash-1214"
+		const expected = override ?? model
+		const filePath = path.join(tempDir, "settings", "providers.json")
+		new ProviderSettingsManager({ filePath }).saveProviderSettings(
+			{ provider: "openrouter", model, apiKey: "test-key" },
+			{ setLastUsed: false },
+		)
+		// After reload the selection is in providers.json unless the user made a new choice.
+		mocks.getProviderSettingsManager.mockReturnValue(new ProviderSettingsManager({ filePath }) as never)
+		const apiConfig = {
+			actModeApiProvider: "openrouter",
+			actModeOpenRouterModelId: override,
+			actModeApiModelId: "stale-model",
+			apiKey: "",
+		}
+		mocks.stateManager.getApiConfiguration.mockReturnValue(apiConfig)
+		expect(createProviderConfigStore().readSelection(parseProviderId("openrouter"), "act")?.modelId).toBe(expected)
+
+		const db = new SqliteSessionStore({ sessionsDir: tempDir })
+		const sessionService = new CoreSessionService(db, { sessionArtifactsDir: path.join(tempDir, "sessions") })
+		const core = await ClineCore.create({ backendMode: "local", sessionService, distinctId: "test" })
+		try {
+			const { manifestPath } = await sessionService.createRootSessionWithArtifacts({
+				sessionId,
+				source: "vscode",
+				pid: 999_999_999,
+				interactive: true,
+				provider: "openrouter",
+				model,
+				cwd: tempDir,
+				workspaceRoot: tempDir,
+				enableTools: false,
+				enableSpawn: false,
+				enableTeams: false,
+				prompt: "hello",
+				metadata: { modelId: model, size: 1 },
+			})
+			await sessionService.persistSessionMessages(sessionId, [
+				{ role: "user", content: "hello" },
+				{ role: "assistant", content: "hi", modelInfo: { id: model, provider: "openrouter" } },
+			])
+			expect(await sessionService.reconcileDeadSessions()).toBe(1)
+			const manifest = () => JSON.parse(fs.readFileSync(manifestPath, "utf8"))
+			expect(manifest()).toMatchObject({
+				status: "failed",
+				metadata: {
+					terminal_marker: "failed_external_process_exit",
+					terminal_marker_source: "stale_session_reconciler",
+					modelId: model,
+				},
+			})
+
+			const requests: string[] = []
+			const fetchStub = async (_url: unknown, init?: RequestInit) => {
+				const requested = JSON.parse(String(init?.body)).model
+				requests.push(requested)
+				const chunk = {
+					id: "reply",
+					model: requested,
+					created: 1,
+					choices: [{ index: 0, delta: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+				}
+				return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {
+					headers: { "content-type": "text/event-stream" },
+				})
+			}
+			const taskHistory = new SdkTaskHistory({
+				sessions: { getActiveSession: () => ({ sdkHost: core }) } as never,
+				mcpHub: {} as never,
+			})
+			let sent: Promise<unknown> | undefined
+			let handlerModel: string | undefined
+			const followup = new SdkFollowupCoordinator({
+				stateManager: mocks.stateManager,
+				taskHistory,
+				sessionConfigBuilder: { build: buildSessionConfig },
+				getTask: () => ({ taskId: sessionId }),
+				interactions: { resolvePendingToolApproval: vi.fn(), resolvePendingAskQuestion: vi.fn() },
+				createTempSessionHost: async () => ({ dispose: vi.fn() }),
+				loadInitialMessages: () => core.readMessages(sessionId),
+				sessions: {
+					getActiveSession: () => undefined,
+					startNewSession: async (input: Parameters<typeof core.start>[0]) => {
+						const { providerConfig } = input.config
+						if (!providerConfig) throw new Error("Missing provider config")
+						handlerModel = providerConfig.modelId
+						providerConfig.fetch = fetchStub as typeof fetch
+						const startResult = await core.start({
+							...input,
+							config: { ...input.config, hooks: undefined, enableTools: false, checkpoint: { enabled: false } },
+							localRuntime: { configExtensions: [] },
+						})
+						return { startResult, sdkHost: core }
+					},
+					fireAndForgetSend: (_host: unknown, id: string, prompt: string) => {
+						sent = core.send({ sessionId: id, prompt })
+					},
+				},
+				runExclusive: (run: () => Promise<void>) => run(),
+				resolveContextMentions: async (prompt: string) => prompt,
+				resetMessageTranslator: vi.fn(),
+				postStateToWebview: vi.fn(),
+				onResumeFailed: vi.fn(),
+			} as unknown as SdkFollowupCoordinatorOptions)
+			await followup.askResponse()
+			expect(sent).toBeDefined()
+			await sent
+			const messages = await core.readMessages(sessionId)
+			expect({
+				handlerModel,
+				requests,
+				original: manifest().model,
+				metadata: manifest().metadata.modelId,
+				replies: messages.filter((message) => message.role === "assistant").map((message) => message.modelInfo?.id),
+			}).toEqual({
+				handlerModel: expected,
+				requests: [expected],
+				original: model,
+				metadata: expected,
+				replies: [model, expected],
+			})
+		} finally {
+			await core.dispose()
+			db.close()
+		}
+	})
+
+	it("keeps explicit Plan and Act choices ahead of the provider's saved model", async () => {
+		mocks.providerSettingsManager.getProviderSettings.mockReturnValue({ model: "saved/model" } as never)
+		const apiConfig = {
+			planModeApiProvider: "openrouter",
+			actModeApiProvider: "openrouter",
+			planModeOpenRouterModelId: "plan/model",
+			actModeOpenRouterModelId: "act/model",
+			actModeApiModelId: "",
+			apiKey: "",
+		} as const
+		mocks.stateManager.getApiConfiguration.mockReturnValue(apiConfig)
+		for (const mode of ["plan", "act"] as const) {
+			const config = await buildSessionConfig({ cwd: tempDir, mode })
+			expect(config.modelId).toBe(`${mode}/model`)
+			expect(config.providerConfig?.modelId).toBe(config.modelId)
+		}
+	})
+
+	it("uses only the selected provider's saved model for sessions and standalone handlers", async () => {
+		mocks.providerSettingsManager.getProviderSettings.mockImplementation((id) =>
+			id === "openai-compatible" ? ({ model: " custom-model " } as never) : undefined,
+		)
+		const apiConfig = { actModeApiProvider: "openai", actModeApiModelId: "unrelated", apiKey: "" } as const
+		mocks.stateManager.getApiConfiguration.mockReturnValue(apiConfig)
+		expect((await buildSessionConfig({ cwd: tempDir })).modelId).toBe("custom-model")
+		expect(buildSdkProviderConfig(apiConfig, "act").modelId).toBe("custom-model")
+	})
+
+	it("retains catalog defaults and the local model prompt when there is no saved selection", async () => {
+		mocks.providerSettingsManager.getProviderSettings.mockReturnValue({ model: "  " } as never)
+		for (const provider of ["openrouter", "ollama"] as const) {
+			mocks.stateManager.getApiConfiguration.mockReturnValue({
+				actModeApiProvider: provider,
+				actModeApiModelId: "unrelated",
+				apiKey: "",
+			})
+			const config = await buildSessionConfig({ cwd: tempDir })
+			expect(config.modelId).toBe(provider === "ollama" ? "" : getDefaultModelIdForProvider(provider))
+		}
+	})
+
 	it("resolves Cline OAuth credentials after defaulting to the Cline provider", async () => {
 		mocks.stateManager.getApiConfiguration.mockReturnValue({} as any)
 		mocks.providerSettingsManager.getProviderSettings.mockReturnValue({

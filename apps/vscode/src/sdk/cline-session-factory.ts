@@ -526,8 +526,8 @@ export function resolveApiKey(providerId: string, config: ApiConfiguration): str
 }
 
 /**
- * Resolve the model ID for a given provider and mode from the ApiConfiguration.
- * Uses mode-specific model ID fields when available, falls back to generic fields.
+ * Use the active mode's selection first. After a reload the settings UI can
+ * still show a model from providers.json even when the mode's field is empty.
  */
 export function resolveModelId(providerId: string, mode: Mode, config: ApiConfiguration): string | undefined {
 	// VS Code LM has no plain model-id field: the selected model is stored as a
@@ -540,31 +540,30 @@ export function resolveModelId(providerId: string, mode: Mode, config: ApiConfig
 		return selector ? stringifyVsCodeLmModelSelector(selector) || undefined : undefined
 	}
 
-	if (providerId === "sapaicore") {
-		const genericField = mode === "plan" ? "planModeApiModelId" : "actModeApiModelId"
-		const legacyField = mode === "plan" ? "planModeSapAiCoreModelId" : "actModeSapAiCoreModelId"
-		return (
-			(config[genericField] as string | undefined)?.trim() ||
-			(config[legacyField] as string | undefined)?.trim() ||
-			undefined
-		)
-	}
-
-	// Check provider-specific mode model ID fields.
-	// If the provider has a dedicated field, do not fall back to generic
-	// *ModeApiModelId. Those generic slots may contain a stale model from a
-	// previous provider (for example openai/gpt-5.4), which would make the SDK
-	// session use a different model than the Cline provider UI shows.
-	const modelFields = PROVIDER_MODEL_ID_MAP[providerId]
-	if (modelFields) {
-		const field = mode === "plan" ? modelFields.plan : modelFields.act
-		return (config[field] as string | undefined)?.trim() || undefined
-	}
-
-	// Fallback to generic mode model ID fields only for providers without a
-	// dedicated model field.
+	// Use the generic field only for providers without a dedicated field.
+	// It can still contain a model from a different provider.
 	const genericField = mode === "plan" ? "planModeApiModelId" : "actModeApiModelId"
-	return (config[genericField] as string | undefined)?.trim() || undefined
+	const field = PROVIDER_MODEL_ID_MAP[providerId]?.[mode] ?? genericField
+	const modelId = (config[field] as string | undefined)?.trim()
+	if (modelId) {
+		return modelId
+	}
+
+	if (providerId === "sapaicore") {
+		const legacyField = mode === "plan" ? "planModeSapAiCoreModelId" : "actModeSapAiCoreModelId"
+		const legacyModelId = config[legacyField]?.trim()
+		if (legacyModelId) {
+			return legacyModelId
+		}
+	}
+
+	try {
+		const settings = getProviderSettingsManager().getProviderSettings(providerSettingsProviderId(providerId))
+		return settings?.model?.trim() || undefined
+	} catch {
+		Logger.warn(`[SessionFactory] Failed to read ${providerId} model from providers.json`)
+		return undefined
+	}
 }
 
 /**
@@ -998,17 +997,8 @@ export async function buildSessionConfig(input: SessionConfigInput): Promise<Cor
 	// session factory share one source of truth for default models.
 	providerId = providerId ?? DEFAULT_PROVIDER_ID
 	if (!modelId && providerHasLocalModelSource(providerId)) {
-		// Local-model-source providers: the committed selection lives in
-		// providers.json when the legacy state slot is empty (e.g. configs
-		// created through the SDK settings store). Never fall through to a
-		// catalog default — an empty model id surfaces an explicit "select a
-		// model" state instead of silently running a model the user never chose.
-		try {
-			modelId = getProviderSettingsManager().getProviderSettings(providerSettingsProviderId(providerId))?.model?.trim()
-		} catch {
-			Logger.warn(`[SessionFactory] Failed to read ${providerId} model from providers.json`)
-		}
-		modelId = modelId || ""
+		// An empty id prompts for an installed model instead of selecting a cloud default.
+		modelId = ""
 	} else {
 		// A Cline user with no saved model starts on the first free model
 		// (live feed, else bundled list, else the Cline default).
