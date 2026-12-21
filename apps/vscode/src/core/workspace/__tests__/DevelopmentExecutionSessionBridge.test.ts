@@ -124,6 +124,39 @@ describe("DevelopmentExecutionSessionBridge", () => {
 		})
 	})
 
+	it("denies a request whose conversation id differs from its binding", async () => {
+		const bridge = new DevelopmentExecutionSessionBridge()
+		bind(bridge)
+		let calls = 0
+		const result = await bridge.authorizeToolCall("conversation-a", {
+			...request, conversationId: "conversation-b",
+		}, { requestToolApproval: async () => { calls++; return { approved: true } } }, workspaceRoot)
+		expect(result).toMatchObject({ managed: true, authorized: false, reason: expect.stringContaining("conversation mismatch") })
+		expect(calls).toBe(0)
+	})
+
+	it("revalidates symlink targets after native approval", async () => {
+		const bridge = new DevelopmentExecutionSessionBridge()
+		const src = path.join(workspaceRoot, "src")
+		const inside = path.join(src, "inside.ts")
+		const link = path.join(src, "link.ts")
+		const outside = path.join(path.dirname(workspaceRoot), `bf2b-outside-after-approval-${path.basename(workspaceRoot)}.ts`)
+		await fs.mkdir(src, { recursive: true })
+		await fs.writeFile(inside, "inside", "utf8")
+		await fs.writeFile(outside, "outside", "utf8")
+		await fs.symlink(inside, link)
+		bind(bridge, "conversation-a", runningState(), ["src/inside.ts"])
+		const result = await authorize(bridge, "conversation-a", { ...request, input: { path: "src/link.ts" } }, {
+			requestToolApproval: async () => {
+				await fs.unlink(link)
+				await fs.symlink(outside, link)
+				return { approved: true }
+			},
+		})
+		expect(result).toMatchObject({ managed: true, authorized: false, reason: expect.stringContaining("revalidation failed closed") })
+		await fs.rm(outside, { force: true })
+	})
+
 	it("denies an editor path outside the approved scope before native Cline approval", async () => {
 		const bridge = new DevelopmentExecutionSessionBridge()
 		bind(bridge)
