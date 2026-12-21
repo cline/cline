@@ -98,15 +98,13 @@ function chunkFormattedMessage(
 		];
 	}
 	const chunks: Array<{ text: string; entities: TelegramMessageEntity[] }> = [];
-	for (
-		let startOffset = 0;
-		startOffset < text.length;
-		startOffset += TELEGRAM_MESSAGE_LIMIT
-	) {
-		const endOffset = Math.min(
-			startOffset + TELEGRAM_MESSAGE_LIMIT,
-			text.length,
-		);
+	let startOffset = 0;
+	while (startOffset < text.length) {
+		let endOffset = Math.min(startOffset + TELEGRAM_MESSAGE_LIMIT, text.length);
+		// Keep both UTF-16 code units of a supplementary character in one message.
+		if ((text.codePointAt(endOffset - 1) ?? 0) > 0xffff) {
+			endOffset--;
+		}
 		const chunkText = text.slice(startOffset, endOffset);
 		const chunkEntities = entities
 			.map((entity) => {
@@ -127,6 +125,7 @@ function chunkFormattedMessage(
 				Boolean(entity && validEntityForText(entity, chunkText.length)),
 			);
 		chunks.push({ text: chunkText, entities: chunkEntities });
+		startOffset = endOffset;
 	}
 	return chunks;
 }
@@ -257,9 +256,5 @@ export async function postTelegramFormattedReply<
 
 function chunkTelegramRawText(text: string): string[] {
 	const body = normalizeTelegramText(text);
-	const chunks: string[] = [];
-	for (let index = 0; index < body.length; index += TELEGRAM_MESSAGE_LIMIT) {
-		chunks.push(body.slice(index, index + TELEGRAM_MESSAGE_LIMIT));
-	}
-	return chunks.length > 0 ? chunks : [" "];
+	return chunkFormattedMessage(body, []).map((chunk) => chunk.text);
 }
