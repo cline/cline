@@ -382,7 +382,7 @@ export async function activate(context: vscode.ExtensionContext) {
 						if (report.failedCaptureCount > 0) {
 							void vscode.window.showWarningMessage("BF2B : " + report.successfulCaptureCount + " capture(s) réussie(s), " + report.failedCaptureCount + " échec(s). Consultez le rapport.")
 						} else {
-							void vscode.window.showInformationMessage("BF2B : 5 captures visuelles enregistrées dans " + outputDirectory + ".")
+							void vscode.window.showInformationMessage("BF2B : " + report.successfulCaptureCount + " capture(s) visuelle(s) enregistrée(s) dans " + outputDirectory + ".")
 						}
 					},
 				)
