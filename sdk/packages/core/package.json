@@ -1,10 +1,10 @@
 {
 	"name": "@cline/core",
-	"description": "Cline Core SDK for Node Runtime",
+	"description": "BF2B-DEV-AI Core SDK for Node.js Runtime",
 	"version": "0.2.3",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/cline/cline",
+		"url": "https://github.com/bf2btrading-gif/BF2B-DEV-AI",
 		"directory": "sdk/packages/core"
 	},
 	"type": "module",

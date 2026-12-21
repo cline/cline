@@ -1,10 +1,10 @@
 {
 	"name": "@cline/shared",
 	"version": "0.2.3",
-	"description": "Shared utilities, types, and schemas for Cline packages",
+	"description": "Shared utilities, types, and schemas for BF2B-DEV-AI SDK packages",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/cline/cline",
+		"url": "https://github.com/bf2btrading-gif/BF2B-DEV-AI",
 		"directory": "sdk/packages/shared"
 	},
 	"type": "module",

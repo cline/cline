@@ -1,10 +1,10 @@
 {
 	"name": "@cline/ui",
 	"version": "0.2.3",
-	"description": "Shared Cline web theme and reusable agent UI components",
+	"description": "Shared BF2B-DEV-AI web theme and reusable agent UI components",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/cline/cline",
+		"url": "https://github.com/bf2btrading-gif/BF2B-DEV-AI",
 		"directory": "sdk/packages/ui"
 	},
 	"private": false,
