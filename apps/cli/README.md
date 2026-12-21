@@ -8,7 +8,7 @@
 <table>
 <tbody>
 <td align="center">
-<a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI" target="_blank">NPM</a>
+<a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI" target="_blank">Repository</a>
 </td>
 <td align="center">
 <a href="https://marketplace.visualstudio.com/items?itemName=saoudrizwan.claude-dev" target="_blank">VS Code Extension</a>
@@ -17,7 +17,7 @@
 <a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/issues" target="_blank">Discord</a>
 </td>
 <td align="center">
-<a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/discussions" target="_blank">r/cline</a>
+<a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/discussions" target="_blank">Community</a>
 </td>
 <td align="center">
 <a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/discussions/categories/feature-requests?discussions_q=is%3Aopen+category%3A%22Feature+Requests%22+sort%3Atop" target="_blank">Feature Requests</a>
@@ -41,7 +41,7 @@ For nightly builds:
 ```sh
 ```
 
-This repository is developed from source. Install dependencies with `bun install`, then launch the CLI with `bun run cli`. The `bf2b-dev-ai` executable is the new command name; `cline` remains available as a compatibility alias.
+This repository is developed from source. Install dependencies with `bun install`, then launch the CLI with `bun run cli`. The `bf2b-dev-ai` executable is the new command name; `bf2b-dev-ai` remains available as a compatibility alias.
 
 ## Quick start
 
@@ -77,13 +77,13 @@ bf2b-dev-ai auth --provider anthropic --apikey sk-... --modelid claude-sonnet-4-
 
 `bf2b-dev-ai auth` without a provider opens the interactive auth setup TUI with the same options as the old CLI flow (Sign in with BF2B-DEV-AI, Sign in with ChatGPT Subscription, Sign in with OCA, or use your own API key).
 
-OAuth-supported providers (`cline`, `openai-codex`, `oca`) do not auto-launch a browser on normal startup. Authenticate explicitly first with `bf2b-dev-ai auth <provider>`. For non-interactive runs, if an OAuth provider is selected and no saved credentials are available, `cline` fails fast with an authentication message instead of launching a hidden browser flow.
+OAuth-supported providers (`bf2b-dev-ai`, `openai-codex`, `oca`) do not auto-launch a browser on normal startup. Authenticate explicitly first with `bf2b-dev-ai auth <provider>`. For non-interactive runs, if an OAuth provider is selected and no saved credentials are available, `bf2b-dev-ai` fails fast with an authentication message instead of launching a hidden browser flow.
 
 ## Modes
 
 BF2B-DEV-AI CLI runs in a few different shapes depending on what you need:
 
-- Interactive TUI: `cline` or `bf2b-dev-ai -i` opens a full terminal UI with plan/act toggle, slash commands, file mentions, and live tool approvals
+- Interactive TUI: `bf2b-dev-ai` or `bf2b-dev-ai -i` opens a full terminal UI with plan/act toggle, slash commands, file mentions, and live tool approvals
 - One-shot: `bf2b-dev-ai "your prompt"` runs a single turn in yolo mode and exits. Pass `--auto-approve false` to run in act mode with approval prompts, or `--act`/`--plan` to pick a mode
 - JSON: `bf2b-dev-ai --json "..."` streams NDJSON events for piping into other tools
 - Yolo: `bf2b-dev-ai --yolo "..."` skips approval prompts and exits when the turn finishes. This is the default for one-shot and piped runs
@@ -252,7 +252,7 @@ Schedules can route results back to chat surfaces with `--delivery-adapter`, `--
 | Flag | Description |
 |------|-------------|
 | `-s, --system <prompt>` | Override the system prompt |
-| `-P, --provider <id>` | Provider id (default: `cline`) |
+| `-P, --provider <id>` | Provider id (default: `bf2b-dev-ai`) |
 | `-m, --model <id>` | Model id (default: `anthropic/claude-sonnet-5.5`) |
 | `-k, --key <api-key>` | API key for this run, also saved as the provider's key |
 | `-p, --plan` | Run in plan mode (default is act mode in the TUI and yolo mode for one-shot runs) |
@@ -331,7 +331,7 @@ Behavior:
 
 - The CLI starts (or reuses) the local hub daemon, submits the task, then exits. It does not stream output or stay attached to the session.
 - Because there is no human in the loop once the CLI exits, zen sessions run with full tool auto-approval (same semantics as `--yolo`). `spawn`/`team` tools are disabled by default for safety, consistent with yolo-mode defaults.
-- If the Cline menubar app is running, it subscribes to hub `ui.notify` events and will surface a system notification when the task completes.
+- If the BF2B-DEV-AI menubar app is running, it subscribes to hub `ui.notify` events and will surface a system notification when the task completes.
 - If the menubar app is not running, there is no live UI for the task. Use `cline history` later to find the session and inspect the result.
 - `--zen` is incompatible with `--data-dir` (the implicit sandbox requires a local backend that exits with the CLI) and with `--tui` (there is no terminal UI to render into).
 
@@ -386,7 +386,7 @@ Desktop-integrated approval mode is also supported via env wiring (`CLINE_TOOL_A
 
 The CLI automatically trusts your operating system's certificate store, so it
 works behind corporate TLS-inspecting proxies and with self-signed/internal
-endpoints without any setup. On launch the `cline` wrapper harvests the OS trust
+endpoints without any setup. On launch the `bf2b-dev-ai` wrapper harvests the OS trust
 anchors and writes them to `~/.cline/cli-node-extra-ca-certs.pem`, then points
 the runtime's `NODE_EXTRA_CA_CERTS` at that bundle. The file is regenerated when
 it changes and is safe to delete (it is rebuilt on the next run).
