@@ -31,7 +31,7 @@ async function readFileHandleWithLimit(
 		if (bytesRead === 0) break;
 		totalBytes += bytesRead;
 		if (totalBytes > maxBytes) {
-			throw new Error(`File too large: more than ${maxBytes} bytes (max: ${maxBytes} bytes).`);
+			throw new Error(`File too large: ${totalBytes} bytes (max: ${maxBytes} bytes).`);
 		}
 		chunks.push(buffer.subarray(0, bytesRead));
 	}
