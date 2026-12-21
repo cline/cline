@@ -306,6 +306,29 @@ describe("createApplyPatchExecutor", () => {
 		await expect(fs.readFile(filePath, "utf-8")).resolves.toBe("preserve me");
 	});
 
+	it("preflights secure DELETE before applying earlier updates", async () => {
+		const updatePath = path.join(tempDir, "update-first.txt");
+		const deletePath = path.join(tempDir, "delete-second.txt");
+		await fs.writeFile(updatePath, "before", "utf-8");
+		await fs.writeFile(deletePath, "preserve me", "utf-8");
+		const execute = createApplyPatchExecutor();
+		const patch = [
+			"*** Begin Patch",
+			"*** Update File: update-first.txt",
+			"@@",
+			"-before",
+			"+after",
+			"*** Delete File: delete-second.txt",
+			"*** End Patch",
+		].join("\n");
+
+		await expect(execute({ input: patch }, tempDir, {} as never)).rejects.toThrow(
+			"Secure DELETE is temporarily unavailable",
+		);
+		await expect(fs.readFile(updatePath, "utf-8")).resolves.toBe("before");
+		await expect(fs.readFile(deletePath, "utf-8")).resolves.toBe("preserve me");
+	});
+
 	it("rejects MOVE in secure mode until descriptor-relative rename is available", async () => {
 		const filePath = path.join(tempDir, "source.txt");
 		await fs.writeFile(filePath, "preserve me", "utf-8");

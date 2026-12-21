@@ -333,6 +333,26 @@ async function applyChanges(
 	restrictToCwd: boolean,
 	restrictAbsoluteToCwd: boolean,
 ): Promise<string[]> {
+	// Reject operations that are not yet safe before applying any earlier
+	// changes. Otherwise a mixed patch could update files and only then fail
+	// when it reaches a secure DELETE or MOVE, leaving a partial application.
+	if (restrictAbsoluteToCwd) {
+		for (const [filePath, change] of Object.entries(changes)) {
+			if (change.type === PatchActionType.DELETE) {
+				throw new DiffError("Secure DELETE is temporarily unavailable until descriptor-relative filesystem operations are implemented.");
+			}
+			if (change.type === PatchActionType.UPDATE && change.movePath) {
+				throw new DiffError("Secure MOVE is temporarily unavailable until descriptor-relative filesystem operations are implemented.");
+			}
+			// Resolve every destination during preflight so path-policy failures
+			// are also detected before the first filesystem mutation.
+			resolveFilePath(cwd, filePath, restrictToCwd, restrictAbsoluteToCwd);
+			if (change.movePath) {
+				resolveFilePath(cwd, change.movePath, restrictToCwd, restrictAbsoluteToCwd);
+			}
+		}
+	}
+
 	const touched: string[] = [];
 
 	for (const [filePath, change] of Object.entries(changes)) {
