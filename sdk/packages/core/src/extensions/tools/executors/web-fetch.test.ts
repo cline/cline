@@ -1,6 +1,11 @@
+import { lookup } from "node:dns/promises";
 import type { AgentToolContext } from "@cline/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createWebFetchExecutor } from "./web-fetch";
+
+vi.mock("node:dns/promises", () => ({
+	lookup: vi.fn(async () => [{ address: "93.184.216.34", family: 4 }]),
+}));
 
 const context: AgentToolContext = {
 	agentId: "agent-1",
@@ -11,6 +16,34 @@ const context: AgentToolContext = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("createWebFetchExecutor redirect security", () => {
+	it("rejects DNS answers containing a private IPv4 address before fetching", async () => {
+		vi.mocked(lookup).mockResolvedValueOnce([
+			{ address: "93.184.216.34", family: 4 },
+			{ address: "10.0.0.8", family: 4 },
+		]);
+		const fetchMock = vi.fn();
+		vi.stubGlobal("fetch", fetchMock);
+		await expect(
+			createWebFetchExecutor()("https://mixed.example", "read", context),
+		).rejects.toThrow(/non-public|private/i);
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it("pins Bun fetch to the validated address while preserving Host and TLS SNI", async () => {
+		const fetchMock = vi.fn().mockResolvedValue(
+			new Response("ok", { headers: { "Content-Type": "text/plain" } }),
+		);
+		vi.stubGlobal("fetch", fetchMock);
+		await createWebFetchExecutor()("https://public.example/path", "read", context);
+		expect(fetchMock).toHaveBeenCalledOnce();
+		const [requestUrl, init] = fetchMock.mock.calls[0];
+		expect(new URL(requestUrl).hostname).toBe("93.184.216.34");
+		expect(init.headers).toMatchObject({ Host: "public.example" });
+		if ("Bun" in globalThis) {
+			expect(init).toMatchObject({ proxy: false, tls: { serverName: "public.example" } });
+		}
+	});
+
 	it("blocks a redirect to localhost before making the second request", async () => {
 		const fetchMock = vi.fn().mockResolvedValue(
 			new Response(null, {

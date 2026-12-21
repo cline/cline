@@ -78,7 +78,8 @@
 		"simple-git": "3.36.0",
 		"ws": "^8.20.0",
 		"yaml": "^2.8.2",
-		"zod": "^4.3.6"
+		"zod": "^4.3.6",
+		"undici": "^7.30.1"
 	},
 	"peerDependencies": {
 		"posthog-node": "^5.8.0"

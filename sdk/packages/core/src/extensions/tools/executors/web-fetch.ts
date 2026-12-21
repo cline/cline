@@ -4,9 +4,65 @@
  * Built-in implementation for fetching web content using native fetch.
  */
 
+import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import type { LookupFunction } from "node:net";
+import { Agent } from "undici";
 import type { AgentToolContext } from "@cline/shared";
 import type { WebFetchExecutor } from "../types";
+
+/**
+ * Reject IPv4 ranges that are not globally routable. This deliberately blocks
+ * special-purpose ranges as well as RFC1918, loopback and link-local space.
+ */
+function isPublicIpv4Address(address: string): boolean {
+	if (isIP(address) !== 4) return false;
+	const [a, b, c, d] = address.split(".").map(Number);
+	return !(
+		a === 0 || a === 10 || a === 127 || a >= 224 ||
+		(a === 100 && b >= 64 && b <= 127) ||
+		(a === 169 && b === 254) ||
+		(a === 172 && b >= 16 && b <= 31) ||
+		(a === 192 && (b === 0 || b === 2 || b === 168)) ||
+		(a === 192 && b === 88 && c === 99) ||
+		(a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
+		(a === 203 && b === 0 && c === 113) ||
+		(a === 255 && b === 255 && c === 255 && d === 255)
+	);
+}
+
+/**
+ * Resolve every IPv4 answer and fail closed if any answer is non-public.
+ * The selected address is pinned by the transport to prevent DNS rebinding
+ * between validation and connection.
+ */
+async function resolvePublicIpv4(hostname: string): Promise<string> {
+	if (isIP(hostname) === 4) {
+		if (!isPublicIpv4Address(hostname)) {
+			throw new Error("Blocked request to a non-public IPv4 address");
+		}
+		return hostname;
+	}
+	const records = await lookup(hostname, { all: true, family: 4, verbatim: true });
+	if (records.length === 0 || records.some((record) => !isPublicIpv4Address(record.address))) {
+		throw new Error("Blocked request: hostname resolved to a non-public or unavailable IPv4 address");
+	}
+	return records[0].address;
+}
+
+async function resolvePublicIpv4WithAbort(hostname: string, signal: AbortSignal): Promise<string> {
+	if (signal.aborted) throw new DOMException("Request was aborted", "AbortError");
+	let onAbort: (() => void) | undefined;
+	const aborted = new Promise<never>((_, reject) => {
+		onAbort = () => reject(new DOMException("Request was aborted", "AbortError"));
+		signal.addEventListener("abort", onAbort, { once: true });
+	});
+	try {
+		return await Promise.race([resolvePublicIpv4(hostname), aborted]);
+	} finally {
+		if (onAbort) signal.removeEventListener("abort", onAbort);
+	}
+}
 
 /**
  * Options for the web fetch executor
@@ -85,6 +141,7 @@ function assertPublicHttpUrl(url: URL): void {
 		throw new Error("Only http and https URLs are supported");
 	}
 	const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+	if (url.username || url.password) throw new Error("URL credentials are not supported");
 	if (
 		!host ||
 		host === "localhost" ||
@@ -167,6 +224,7 @@ export function createWebFetchExecutor(
 			controller.abort();
 		}, timeoutMs);
 		let contextAbortHandler: (() => void) | undefined;
+		let activeAgent: Agent | undefined;
 
 		// Combine with context abort signal, including signals aborted before
 		// this executor starts listening.
@@ -199,12 +257,52 @@ export function createWebFetchExecutor(
 			let requestHeaders: Record<string, string> = { ...baseHeaders, ...headers };
 			while (true) {
 				assertPublicHttpUrl(currentUrl);
-				response = await fetch(currentUrl, {
-					method: "GET",
-					headers: requestHeaders,
-					redirect: "manual",
-					signal: controller.signal,
-				});
+				const hostname = currentUrl.hostname.toLowerCase().replace(/\.$/, "");
+				const pinnedAddress = await resolvePublicIpv4WithAbort(hostname, controller.signal);
+				if (controller.signal.aborted) throw new DOMException("Request was aborted", "AbortError");
+
+				const pinnedHeaders = Object.fromEntries(
+					Object.entries(requestHeaders).filter(([name]) => name.toLowerCase() !== "host"),
+				);
+				pinnedHeaders.Host = currentUrl.host;
+
+				if ("Bun" in globalThis) {
+					const pinnedUrl = new URL(currentUrl);
+					pinnedUrl.hostname = pinnedAddress;
+					const bunInit = {
+						method: "GET",
+						headers: pinnedHeaders,
+						redirect: "manual",
+						signal: controller.signal,
+						proxy: false,
+						tls: { serverName: hostname },
+					} as RequestInit & { proxy: false; tls: { serverName: string } };
+					response = await fetch(pinnedUrl, bunInit);
+				} else {
+					const pinnedLookup: LookupFunction = (requestedHost, lookupOptions, callback) => {
+						if (requestedHost.toLowerCase().replace(/\.$/, "") !== hostname) {
+							const error = Object.assign(new Error("Unexpected hostname during pinned DNS lookup"), {
+								code: "ENOTFOUND",
+							});
+							callback(error, "", 4);
+							return;
+						}
+						if (typeof lookupOptions === "object" && lookupOptions.all) {
+							callback(null, [{ address: pinnedAddress, family: 4 }]);
+						} else {
+							callback(null, pinnedAddress, 4);
+						}
+					};
+					activeAgent = new Agent({ connect: { lookup: pinnedLookup } });
+					const nodeInit = {
+						method: "GET",
+						headers: pinnedHeaders,
+						redirect: "manual",
+						signal: controller.signal,
+						dispatcher: activeAgent,
+					} as RequestInit & { dispatcher: Agent };
+					response = await fetch(currentUrl, nodeInit);
+				}
 				if (response.status < 300 || response.status >= 400) break;
 				const location = response.headers.get("location");
 				if (!followRedirects) {
@@ -220,6 +318,10 @@ export function createWebFetchExecutor(
 				const nextUrl = new URL(location, currentUrl);
 				assertPublicHttpUrl(nextUrl);
 				await response.body?.cancel().catch(() => {});
+				if (activeAgent) {
+					await activeAgent.close();
+					activeAgent = undefined;
+				}
 				// Never forward caller-supplied credentials or custom secrets to a
 				// different origin. Keep only the non-sensitive baseline headers.
 				if (nextUrl.origin !== currentUrl.origin) {
@@ -325,6 +427,7 @@ export function createWebFetchExecutor(
 			throw new Error(`Fetch failed: ${String(error)}`);
 		} finally {
 			clearTimeout(timeout);
+			if (activeAgent) await activeAgent.close().catch(() => {});
 			if (context.signal && contextAbortHandler) {
 				context.signal.removeEventListener("abort", contextAbortHandler);
 			}
