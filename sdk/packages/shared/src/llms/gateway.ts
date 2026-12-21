@@ -41,6 +41,7 @@ export type GatewayModelCapability =
 	| "prompt-cache"
 	| "images"
 	| "audio"
+	| "temperature"
 	| "structured-output";
 
 export type GatewayPromptCacheStrategy = "anthropic-automatic";

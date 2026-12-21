@@ -335,11 +335,16 @@ export function buildAiSdkStreamConfig(
 	context: GatewayProviderContext,
 ): Partial<CallSettings> {
 	const reasoning = resolvePortableReasoning(request, { context });
+	const capabilities = context?.model?.capabilities;
+	const supportsTemperature =
+		capabilities === undefined || capabilities.includes("temperature");
 	return {
 		...(request.maxTokens !== undefined
 			? { maxOutputTokens: request.maxTokens }
 			: {}),
-		temperature: request.temperature,
+		...(request.temperature !== undefined && supportsTemperature
+			? { temperature: request.temperature }
+			: {}),
 		...(reasoning ? { reasoning } : {}),
 	};
 }

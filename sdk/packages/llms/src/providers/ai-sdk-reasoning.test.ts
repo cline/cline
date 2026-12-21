@@ -5,6 +5,7 @@ import type {
 } from "@cline/shared";
 import { describe, expect, it } from "vitest";
 import { buildAiSdkStreamConfig } from "./ai-sdk";
+import { toGatewayModelCapabilities } from "./model-capabilities";
 import {
 	reconcilePortableReasoning,
 	resolvePortableReasoning,
@@ -150,6 +151,52 @@ describe("resolvePortableReasoning", () => {
 		expect(
 			buildAiSdkStreamConfig(ollamaRequest, undefined as never),
 		).toHaveProperty("reasoning", "high");
+	});
+
+	it("omits temperature when the model does not advertise it", () => {
+		const context = {
+			model: {
+				id: "claude-sonnet-5",
+				capabilities: toGatewayModelCapabilities([
+					"images",
+					"files",
+					"tools",
+					"reasoning",
+					"prompt-cache",
+				]),
+			},
+		} as unknown as GatewayProviderContext;
+		expect(
+			buildAiSdkStreamConfig({ ...request(), temperature: 0.7 }, context),
+		).not.toHaveProperty("temperature");
+	});
+
+	it("keeps temperature when the model advertises it", () => {
+		const context = {
+			model: {
+				id: "claude-sonnet-4-6",
+				capabilities: toGatewayModelCapabilities([
+					"images",
+					"files",
+					"tools",
+					"reasoning",
+					"temperature",
+					"prompt-cache",
+				]),
+			},
+		} as unknown as GatewayProviderContext;
+		expect(
+			buildAiSdkStreamConfig({ ...request(), temperature: 0.7 }, context),
+		).toMatchObject({ temperature: 0.7 });
+	});
+
+	it("keeps temperature when the model does not advertise capabilities", () => {
+		const context = {
+			model: { id: "custom-model" },
+		} as unknown as GatewayProviderContext;
+		expect(
+			buildAiSdkStreamConfig({ ...request(), temperature: 0.7 }, context),
+		).toMatchObject({ temperature: 0.7 });
 	});
 });
 
