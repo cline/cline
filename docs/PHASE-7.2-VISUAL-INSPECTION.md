@@ -3,7 +3,7 @@
 ## Status
 
 - Phase: 7.2
-- Status: specification baseline; implementation not yet validated
+- Status: implementation integrated; automated CI validated; manual VS Code validation pending
 - Prerequisite: Phase 7.1 responsive inspection is integrated and its automated CI is green.
 - External validation: the manual VS Code test on the maintainer's computer remains postponed.
 - Branch: `bf2b-development`
@@ -67,6 +67,16 @@ Extend browser inspection from viewport-dimension checks to evidence-based visua
 - Existing Phase 7.1 responsive tests and command remain green.
 - New unit tests, typecheck, lint, SDK/CLI builds, and VS Code compilation pass in GitHub Actions.
 - Manual desktop validation is reported separately and is never inferred from CI.
+
+## Implementation record
+
+- **Service:** `apps/vscode/src/services/browser/ResponsiveInspection.ts` implements ordered PNG capture, per-viewport success/failure records, original-viewport restoration, reference provenance validation, and JSON manifest persistence.
+- **Browser integration:** `BrowserSession` exposes the capture operation only while a browser page is active.
+- **VS Code entry point:** `BF2B: Capture Visual Inspection` collects the target URL and optional reference metadata, stores artifacts under extension global storage, reports results, and closes the browser in a `finally` path.
+- **Artifacts:** each inspection writes `visual-inspection-manifest.json` alongside the PNG captures.
+- **Automated evidence:** commit `d9863ad1b85379a0ecc336c04490e7e882fd4067`; GitHub Actions run `50699938529` completed successfully. The run included SDK builds, CLI build, workspace typecheck, lint, VS Code extension compilation, and VS Code extension unit tests.
+- **Manual validation:** intentionally postponed at the maintainer's request; it is not covered by the CI result.
+- **Known limitation:** design references are retained as provenance metadata only. No Figma file is downloaded, parsed, or visually compared. Screenshot evidence is generated, but visual judgments still require human review.
 
 ## Repository audit notes
 
