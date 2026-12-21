@@ -1,0 +1,58 @@
+name: BF2B Development CI
+
+on:
+  push:
+    branches:
+      - bf2b-development
+  workflow_dispatch:
+
+concurrency:
+  group: bf2b-development-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Workspace build and quality checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.2"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.x"
+
+      - name: Install workspace dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build SDK packages
+        run: bun run build:sdk
+
+      - name: Build CLI
+        run: bun -F @cline/cli build
+
+      - name: Typecheck workspace
+        run: bun run types
+
+      - name: Lint workspace
+        run: bun run lint
+
+      - name: Compile VS Code extension
+        run: bun run compile
+        working-directory: apps/vscode
+
+      - name: Run VS Code extension unit tests
+        run: bun run test:unit
+        working-directory: apps/vscode
