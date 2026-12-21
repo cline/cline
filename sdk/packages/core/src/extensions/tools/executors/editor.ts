@@ -209,7 +209,9 @@ async function insertInFile(
 	secureWrites: boolean,
 	cwd: string,
 ): Promise<string> {
-	const content = await fs.readFile(filePath, encoding);
+	const content = secureWrites
+		? await readFileWithPathProtection(cwd, filePath, encoding)
+		: await fs.readFile(filePath, encoding);
 	const eol = detectLineEnding(content);
 	const lines = content.split(/\r\n|\n/);
 	const maxBoundaryLine = lines.length + 1;
