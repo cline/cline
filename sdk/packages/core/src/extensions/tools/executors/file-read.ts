@@ -254,7 +254,7 @@ export function createFileReadExecutor(
 			if (context.metadata?.modelSupportsImages !== true) {
 				throw new Error("Current model does not support image input");
 			}
-			const data = await readFileBufferWithPathProtection(path.parse(resolvedPath).root, resolvedPath);
+			const data = await readFileBufferWithPathProtection(path.parse(resolvedPath).root, resolvedPath, maxFileSizeBytes);
 			return [
 				{
 					type: "text",
@@ -278,6 +278,7 @@ export function createFileReadExecutor(
 			path.parse(resolvedPath).root,
 			resolvedPath,
 			encoding,
+			MAX_TEXT_STREAM_BYTES,
 		);
 		return readTextWindow(
 			Readable.from([content]),

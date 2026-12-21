@@ -37,6 +37,7 @@ export async function readFileWithPathProtection(
 	cwd: string,
 	filePath: string,
 	encoding: BufferEncoding,
+	maxBytes?: number,
 ): Promise<string> {
 	await assertSafeParents(cwd, filePath);
 	const before = await fs.lstat(filePath);
@@ -48,6 +49,9 @@ export async function readFileWithPathProtection(
 	try {
 		const opened = await handle.stat();
 		const current = await fs.lstat(filePath);
+		if (maxBytes !== undefined && opened.size > maxBytes) {
+			throw new Error(`File too large: ${opened.size} bytes (max: ${maxBytes} bytes).`);
+		}
 		if (
 			!opened.isFile() ||
 			opened.dev !== before.dev ||
@@ -69,6 +73,7 @@ export async function readFileWithPathProtection(
 export async function readFileBufferWithPathProtection(
 	cwd: string,
 	filePath: string,
+	maxBytes?: number,
 ): Promise<Buffer> {
 	await assertSafeParents(cwd, filePath);
 	const before = await fs.lstat(filePath);
@@ -80,6 +85,9 @@ export async function readFileBufferWithPathProtection(
 	try {
 		const opened = await handle.stat();
 		const current = await fs.lstat(filePath);
+		if (maxBytes !== undefined && opened.size > maxBytes) {
+			throw new Error(`File too large: ${opened.size} bytes (max: ${maxBytes} bytes).`);
+		}
 		if (
 			!opened.isFile() ||
 			opened.dev !== before.dev ||
