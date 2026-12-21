@@ -1141,6 +1141,102 @@
 		{
 			"source": "/troubleshooting/terminal-quick-fixes",
 			"destination": "/core-workflows/using-commands"
+		},
+		{
+			"source": "/features/slash-commands/workflows",
+			"destination": "/customization/cline-rules"
+		},
+		{
+			"source": "/features/slash-commands/workflows/quickstart",
+			"destination": "/customization/cline-rules"
+		},
+		{
+			"source": "/mcp-servers/configuring-mcp-servers",
+			"destination": "/mcp/mcp-overview"
+		},
+		{
+			"source": "/mcp-servers/mcp",
+			"destination": "/mcp/mcp-overview"
+		},
+		{
+			"source": "/mcp-servers/mcp-server-from-scratch",
+			"destination": "/mcp/mcp-overview"
+		},
+		{
+			"source": "/mcp-servers/mcp-quickstart",
+			"destination": "/mcp/mcp-overview"
+		},
+		{
+			"source": "/mcp-servers/connecting-to-a-remote-server",
+			"destination": "/mcp/mcp-overview"
+		},
+		{
+			"source": "/mcp/overview",
+			"destination": "/mcp/mcp-overview"
+		},
+		{
+			"source": "/improving-your-prompting-skills/cline-memory-bank",
+			"destination": "/best-practices/memory-bank"
+		},
+		{
+			"source": "/improving-your-prompting-skills/custom-instructions-library/cline-memory-bank",
+			"destination": "/best-practices/memory-bank"
+		},
+		{
+			"source": "/providers/ollama",
+			"destination": "/running-models-locally/overview#runtime-options"
+		},
+		{
+			"source": "/llm-providers/ollama",
+			"destination": "/running-models-locally/overview#runtime-options"
+		},
+		{
+			"source": "/provider-config/lm-studio",
+			"destination": "/running-models-locally/overview#runtime-options"
+		},
+		{
+			"source": "/providers/lmstudio",
+			"destination": "/running-models-locally/overview#runtime-options"
+		},
+		{
+			"source": "/providers/openai-compatible",
+			"destination": "/provider-config/openai-compatible"
+		},
+		{
+			"source": "/providers/openai-compatible-providers",
+			"destination": "/provider-config/openai-compatible"
+		},
+		{
+			"source": "/llm-providers/openai-compatible",
+			"destination": "/provider-config/openai-compatible"
+		},
+		{
+			"source": "/providers/deepseek",
+			"destination": "/provider-config/deepseek"
+		},
+		{
+			"source": "/provider-config/gemini",
+			"destination": "/provider-config/google-gemini"
+		},
+		{
+			"source": "/provider-config/aws-bedrock-with-credentials-authentication",
+			"destination": "/provider-config/aws-bedrock/iam-credentials"
+		},
+		{
+			"source": "/getting-started/installation",
+			"destination": "/getting-started/installing-cline"
+		},
+		{
+			"source": "/getting-started/installing",
+			"destination": "/getting-started/installing-cline"
+		},
+		{
+			"source": "/features/clinerules",
+			"destination": "/customization/cline-rules"
+		},
+		{
+			"source": "/features/rules",
+			"destination": "/customization/cline-rules"
 		}
 	],
 	"search": {
