@@ -174,17 +174,18 @@ export function createWebFetchExecutor(
 			let currentUrl = parsedUrl;
 			let response: Response;
 			let redirectCount = 0;
+			const baseHeaders: Record<string, string> = {
+				"User-Agent": userAgent,
+				Accept:
+					"text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.7",
+				"Accept-Language": "en-US,en;q=0.9",
+			};
+			let requestHeaders: Record<string, string> = { ...baseHeaders, ...headers };
 			while (true) {
 				assertPublicHttpUrl(currentUrl);
 				response = await fetch(currentUrl, {
 					method: "GET",
-					headers: {
-						"User-Agent": userAgent,
-						Accept:
-							"text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.7",
-						"Accept-Language": "en-US,en;q=0.9",
-						...headers,
-					},
+					headers: requestHeaders,
 					redirect: "manual",
 					signal: controller.signal,
 				});
@@ -200,6 +201,11 @@ export function createWebFetchExecutor(
 				const nextUrl = new URL(location, currentUrl);
 				assertPublicHttpUrl(nextUrl);
 				await response.body?.cancel().catch(() => {});
+				// Never forward caller-supplied credentials or custom secrets to a
+				// different origin. Keep only the non-sensitive baseline headers.
+				if (nextUrl.origin !== currentUrl.origin) {
+					requestHeaders = { ...baseHeaders };
+				}
 				currentUrl = nextUrl;
 				redirectCount += 1;
 			}

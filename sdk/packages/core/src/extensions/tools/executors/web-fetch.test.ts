@@ -79,4 +79,57 @@ describe("createWebFetchExecutor redirect security", () => {
 		).rejects.toThrow(/Too many redirects/);
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 	});
+	it("does not forward authentication or custom secret headers across origins", async () => {
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValueOnce(
+				new Response(null, {
+					status: 302,
+					headers: { Location: "https://other.example/final" },
+				}),
+			)
+			.mockResolvedValueOnce(
+				new Response("ok", { headers: { "Content-Type": "text/plain" } }),
+			);
+		vi.stubGlobal("fetch", fetchMock);
+		await createWebFetchExecutor({
+			headers: {
+				Authorization: "Bearer secret-token",
+				"X-Api-Key": "private-api-key",
+				Cookie: "session=private",
+			},
+		})("https://public.example/start", "read", context);
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+		expect(fetchMock.mock.calls[0][1]?.headers).toMatchObject({
+			Authorization: "Bearer secret-token",
+			"X-Api-Key": "private-api-key",
+			Cookie: "session=private",
+		});
+		expect(fetchMock.mock.calls[1][1]?.headers).not.toHaveProperty("Authorization");
+		expect(fetchMock.mock.calls[1][1]?.headers).not.toHaveProperty("X-Api-Key");
+		expect(fetchMock.mock.calls[1][1]?.headers).not.toHaveProperty("Cookie");
+		expect(fetchMock.mock.calls[1][1]?.headers).toHaveProperty("Accept");
+	});
+
+	it("preserves caller headers for same-origin redirects", async () => {
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValueOnce(
+				new Response(null, {
+					status: 302,
+					headers: { Location: "/final" },
+				}),
+			)
+			.mockResolvedValueOnce(
+				new Response("ok", { headers: { "Content-Type": "text/plain" } }),
+			);
+		vi.stubGlobal("fetch", fetchMock);
+		await createWebFetchExecutor({
+			headers: { Authorization: "Bearer same-origin-token" },
+		})("https://public.example/start", "read", context);
+		expect(fetchMock.mock.calls[1][1]?.headers).toMatchObject({
+			Authorization: "Bearer same-origin-token",
+		});
+	});
+
 });
