@@ -128,8 +128,18 @@ export async function writeFileWithPathProtection(
 	const handle = await fs.open(filePath, constants.O_WRONLY | noFollow);
 	try {
 		const opened = await handle.stat();
-		if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino) {
-			throw new Error(`File identity changed during secure open: ${filePath}`);
+		const current = await fs.lstat(filePath);
+		if (
+			!opened.isFile() ||
+			opened.dev !== before.dev ||
+			opened.ino !== before.ino ||
+			opened.nlink > 1 ||
+			current.isSymbolicLink() ||
+			current.dev !== before.dev ||
+			current.ino !== before.ino ||
+			current.nlink > 1
+		) {
+			throw new Error(`File identity changed or became multiply-linked during secure write: ${filePath}`);
 		}
 		await handle.truncate(0);
 		await handle.writeFile(content, { encoding });

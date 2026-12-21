@@ -32,6 +32,17 @@ describe("writeFileWithPathProtection", () => {
 		await expect(writeFileWithPathProtection(root, path.join(linkedParent, "target.txt"), "modified", "utf8")).rejects.toThrow();
 		await expect(fs.readFile(outsideFile, "utf8")).resolves.toBe("original");
 	});
+	it("refuses to overwrite a multiply-linked file", async () => {
+		const root = await fs.mkdtemp(path.join(os.tmpdir(), "secure-write-hardlink-"));
+		roots.push(root);
+		const filePath = path.join(root, "source.txt");
+		const aliasPath = path.join(root, "alias.txt");
+		await fs.writeFile(filePath, "original", "utf8");
+		await fs.link(filePath, aliasPath);
+		await expect(writeFileWithPathProtection(root, filePath, "modified", "utf8")).rejects.toThrow();
+		await expect(fs.readFile(aliasPath, "utf8")).resolves.toBe("original");
+	});
+
 	it("reads regular workspace files through a checked file descriptor", async () => {
 		const root = await fs.mkdtemp(path.join(os.tmpdir(), "secure-read-"));
 		roots.push(root);
