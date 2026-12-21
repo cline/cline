@@ -43,6 +43,9 @@ jobs:
       - name: Build CLI
         run: bun -F @cline/cli build
 
+      - name: Run core SDK unit tests
+        run: bun -F @cline/core test:unit
+
       - name: Typecheck workspace
         run: bun run types
 
