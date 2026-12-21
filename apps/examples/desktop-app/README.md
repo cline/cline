@@ -1,6 +1,6 @@
 # Desktop App Example
 
-Tauri desktop shell + desktop backend (`sidecar/`) + Next.js UI for running and inspecting Cline chat sessions. The packaged app bundles a self-contained Cline CLI binary that starts the shared Hub and runs the backend, so no Node or Bun install is needed.
+Tauri desktop shell + desktop backend (`sidecar/`) + Next.js UI for running and inspecting Cline chat sessions. The packaged app bundles a self-contained BF2B-DEV-AI CLI binary that starts the shared Hub and runs the backend, so no Node or Bun install is needed.
 
 ## Dev Commands
 
@@ -13,7 +13,7 @@ From `apps/examples/desktop-app/`:
 - `bun run build:web` - build production web assets only (includes the shared UI build)
 - `bun run build` - build web assets and the desktop runtime
 - `bun run build:sidecar` - build the Bun sidecar bundle
-- `bun run build:runtime` - compile the bundled Cline CLI (host plus Linux SSH remote copies) and bundle the desktop backend into `src-tauri/bin/`
+- `bun run build:runtime` - compile the bundled BF2B-DEV-AI CLI (host plus Linux SSH remote copies) and bundle the desktop backend into `src-tauri/bin/`
 - `bun run build:binary` - build desktop binary
 - `bun run package:desktop` - package the current OS desktop app into `dist/desktop/`
 - `bun run typecheck` - TypeScript check
@@ -140,7 +140,7 @@ the local machine.
 SSH config aliases are supported. Leave **Port** blank to use the alias's SSH
 configuration (including its configured port), or enter a port to override it.
 The desktop keeps its webview and native integration local; only the
-authenticated Cline Hub protocol is forwarded through SSH. Agent tools,
+authenticated BF2B-DEV-AI Hub protocol is forwarded through SSH. Agent tools,
 workspace discovery, Git metadata, and session persistence therefore run on the
 SSH host, while approvals and live session events return to the desktop.
 
@@ -151,25 +151,25 @@ Desktop owns the settings UI and packaged helper resource lookup.
 The service stores host metadata at
 `~/.cline/data/settings/remote-environments.json` with mode `0600`. It stores an
 identity-file path, never private-key contents. On first connect it uploads a
-content-addressed, branch-matched, self-contained Cline CLI binary under
-`~/.cline/remote/` and runs `cline hub ensure --json --discovery-path ...`
+content-addressed, branch-matched, self-contained BF2B-DEV-AI CLI binary under
+`~/.cline/remote/` and runs `bf2b-dev-ai hub ensure --json --discovery-path ...`
 there, which reuses a compatible healthy remote Hub or starts one bound to
 remote loopback. The desktop forwards it to a random local loopback port.
 Linux x64 and arm64 CLI copies are bundled by `bun run build:runtime`; 32-bit
 Raspberry Pi operating systems are not supported. A macOS desktop reaches
-macOS SSH hosts with its own signed universal Cline CLI; Windows and Linux
+macOS SSH hosts with its own signed universal BF2B-DEV-AI CLI; Windows and Linux
 desktops need a locally built darwin CLI passed through
 `CLINE_REMOTE_HELPER_BINARY`. The remote CLI includes its own runtime (about
 115 MB per copy) and must not be UPX-compressed; Bun reads its embedded code
 back from the executable at runtime, so a packed binary crashes with
 `SyntaxError: Invalid character: '\0'`. It is copied once per matching desktop
 build and cached, with no `apt`, `npm`, root access, global CLI install, or
-public Hub port. Disconnecting runs `cline hub stop` for the desktop-owned
+public Hub port. Disconnecting runs `bf2b-dev-ai hub stop` for the desktop-owned
 remote Hub but leaves the CLI cached for a faster reconnect. The remote Hub
 imports the remote login-shell `PATH` (`--login-shell-path`), so
 user-installed Git, GitHub CLI, and MCP executables remain visible.
 
-Each service instance uses its own discovery record, so an existing Cline CLI/Hub on the
+Each service instance uses its own discovery record, so an existing BF2B-DEV-AI CLI/Hub on the
 same account is neither replaced nor stopped. Both Hub processes can coexist
 while the desktop is connected; this isolation keeps the desktop's remote Hub separate from the default CLI Hub.
 
@@ -239,12 +239,12 @@ sudo dnf install ./Cline_<version>_aarch64.rpm   # Fedora / RHEL (arm64)
 ```
 
 The app installs as `/usr/bin/cline-app` with a `Cline` launcher entry; the
-bundled Cline CLI is `/usr/bin/cline-cli`, and the desktop backend bundle and
+bundled BF2B-DEV-AI CLI is `/usr/bin/cline-cli`, and the desktop backend bundle and
 SSH remote CLIs live in `/usr/lib/Cline/`. The tray icon needs a StatusNotifier host (KDE, XFCE, and
 GNOME with the AppIndicator extension); without one the app still runs but the
 tray menu is unavailable, and closing the window quits the app instead of
 hiding it to the tray. There is no AppImage: linuxdeploy cannot process the
-Bun-compiled Cline CLI (`ldd` fails on it and `patchelf` corrupts it), so the
+Bun-compiled BF2B-DEV-AI CLI (`ldd` fails on it and `patchelf` corrupts it), so the
 AppImage target is excluded from `tauri build` on Linux. A Linux desktop
 cannot use a Mac as an SSH remote host (see the changelog).
 
@@ -294,7 +294,7 @@ bun run package:desktop:mac
 
 The first signing run pops a keychain dialog — enter your macOS login password and click **Always Allow**. Notarization uploads the app to Apple's automated malware scan (typically 2–10 minutes) and staples the ticket. Artifacts land in `dist/desktop/`; share the `.dmg`. The DMG name takes its version from `src-tauri/tauri.conf.json`, the zip name from `package.json` — bump both.
 
-Do not remove `src-tauri/entitlements.plist` or the `bundle.macOS.entitlements` reference in `tauri.conf.json`: notarization requires the hardened runtime, which breaks the Bun-compiled Cline CLI (`SharedArrayBuffer is not defined`, surfacing in-app as "desktop backend endpoint not ready") unless the JIT entitlements are present.
+Do not remove `src-tauri/entitlements.plist` or the `bundle.macOS.entitlements` reference in `tauri.conf.json`: notarization requires the hardened runtime, which breaks the Bun-compiled BF2B-DEV-AI CLI (`SharedArrayBuffer is not defined`, surfacing in-app as "desktop backend endpoint not ready") unless the JIT entitlements are present.
 
 ## Runtime Overview
 
@@ -302,10 +302,10 @@ Startup flow:
 
 1. Tauri starts a persistent local desktop backend and keeps only native window/file-picker/open-path responsibilities.
    In a packaged app the backend is `bin/desktop-backend/index.js`, executed by
-   the bundled Cline CLI (`cline-cli run`); `bun run dev` runs `sidecar/index.ts`
+   the bundled BF2B-DEV-AI CLI (`cline-cli run`); `bun run dev` runs `sidecar/index.ts`
    with Bun directly.
 2. The backend runs `cline-cli hub ensure`, which reuses a compatible healthy
-   shared Cline Hub on loopback or starts one (the Hub daemon is the same CLI
+   shared BF2B-DEV-AI Hub on loopback or starts one (the Hub daemon is the same CLI
    binary). The backend then attaches to the Hub and exposes one websocket
    transport (`/transport`) for desktop commands, queries, and pushed events.
 3. The React app uses `lib/desktop-client.ts` and no longer imports `@tauri-apps/api/core` directly in feature code.
@@ -323,13 +323,13 @@ Desktop transport envelope:
 - The Settings sidebar includes a `Routine` view for hub-backed automations.
 - `Routine` lists all RPC schedules and shows status (`enabled`, `nextRunAt`, active execution).
 - From the UI you can open a create form and add, pause/resume, trigger-now, and delete schedules.
-- The view is wired to the same scheduler APIs used by `cline schedule` through Tauri commands and `scripts/routine-schedules.ts`.
+- The view is wired to the same scheduler APIs used by `bf2b-dev-ai schedule` through Tauri commands and `scripts/routine-schedules.ts`.
 
 ## Key Files
 
 - [`src-tauri/src/main.rs`](./src-tauri/src/main.rs) - Tauri shell lifecycle, backend launch, and native-only commands
 - [`sidecar/index.ts`](./sidecar/index.ts) - persistent desktop backend entrypoint
-- [`sidecar/cli-runtime.ts`](./sidecar/cli-runtime.ts) - bundled Cline CLI runtime adoption and `hub ensure`
+- [`sidecar/cli-runtime.ts`](./sidecar/cli-runtime.ts) - bundled BF2B-DEV-AI CLI runtime adoption and `hub ensure`
 - [`sidecar/chat-session.ts`](./sidecar/chat-session.ts) - shared-Hub chat session adapter
 - [`webview/lib/desktop-client.ts`](./webview/lib/desktop-client.ts) - typed desktop websocket client
 - [`webview/hooks/use-chat-session.ts`](./webview/hooks/use-chat-session.ts) - UI chat session state + backend subscriptions

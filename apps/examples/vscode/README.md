@@ -1,18 +1,18 @@
 # `apps/examples/vscode` (`@cline/vscode`)
 
-VS Code extension that opens a chat webview and runs Cline sessions over the RPC runtime.
+VS Code extension that opens a chat webview and runs BF2B-DEV-AI sessions over the RPC runtime.
 
 ## What it does
 
 - Opens a webview panel via `Cline: Open Chat in Editor`.
-- Ensures a compatible owner-scoped RPC sidecar by running `cline rpc ensure --json`.
+- Ensures a compatible owner-scoped RPC sidecar by running `bf2b-dev-ai rpc ensure --json`.
 - Starts/sends/aborts chat turns using RPC runtime methods (`StartRuntimeSession`, `SendRuntimeSession`, `AbortRuntimeSession`).
 - Streams runtime events into the webview for incremental assistant output.
 
 ## Requirements
 
 - `cline` must already be installed and available on `PATH`.
-- A provider/model should be configured in Cline provider settings.
+- A provider/model should be configured in BF2B-DEV-AI provider settings.
 
 ## Development
 
