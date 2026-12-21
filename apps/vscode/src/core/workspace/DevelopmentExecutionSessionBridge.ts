@@ -355,6 +355,18 @@ export class DevelopmentExecutionSessionBridge {
 				reason: `BF2B file-scope revalidation failed closed after native approval: ${error instanceof Error ? error.message : String(error)}`,
 			}
 		}
+
+		// Revalidation itself awaits filesystem operations. Cancellation or revocation
+		// can occur during those awaits, so fence once more immediately before approval
+		// is returned to Cline and the tool is allowed to execute.
+		const finalBinding = this.sessions.get(id)
+		if (finalBinding !== binding || finalBinding.status !== "active") {
+			return {
+				managed: true,
+				authorized: false,
+				reason: "BF2B execution binding was revoked during final file-scope revalidation; tool call denied",
+			}
+		}
 		return { managed: true, ...result }
 	}
 }
