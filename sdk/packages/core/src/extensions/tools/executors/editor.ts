@@ -65,7 +65,8 @@ function resolveFilePath(
 }
 
 // Resolve aliases before selecting the in-process transaction lock. Existing files
-// use their real path; new files use the real parent directory plus basename.
+// use their real path. For new files, resolve the nearest existing ancestor and
+// append the missing path segments so nested file creation can be serialized too.
 // Windows paths are case-folded because the default filesystem is case-insensitive.
 async function resolveOperationLockKey(filePath: string): Promise<string> {
 	let canonicalPath: string;
@@ -79,8 +80,31 @@ async function resolveOperationLockKey(filePath: string): Promise<string> {
 		) {
 			throw error;
 		}
-		const parent = await fs.realpath(path.dirname(filePath));
-		canonicalPath = path.join(parent, path.basename(filePath));
+
+		const missingSegments: string[] = [path.basename(filePath)];
+		let ancestor = path.dirname(filePath);
+		let resolvedAncestor: string;
+		while (true) {
+			try {
+				resolvedAncestor = await fs.realpath(ancestor);
+				break;
+			} catch (ancestorError) {
+				if (
+					!(ancestorError instanceof Error) ||
+					!("code" in ancestorError) ||
+					(ancestorError as NodeJS.ErrnoException).code !== "ENOENT"
+				) {
+					throw ancestorError;
+				}
+				const parent = path.dirname(ancestor);
+				if (parent === ancestor) {
+					throw ancestorError;
+				}
+				missingSegments.unshift(path.basename(ancestor));
+				ancestor = parent;
+			}
+		}
+		canonicalPath = path.join(resolvedAncestor, ...missingSegments);
 	}
 	return process.platform === "win32" ? canonicalPath.toLowerCase() : canonicalPath;
 }

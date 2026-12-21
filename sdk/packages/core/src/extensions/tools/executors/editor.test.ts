@@ -308,6 +308,25 @@ describe("createEditorExecutor", () => {
 		});
 	});
 
+	it("creates a file when multiple parent directories do not yet exist", async () => {
+		const dir = await fs.mkdtemp(path.join(os.tmpdir(), "agents-editor-"));
+		const filePath = path.join(dir, "nested", "deeper", "example.txt");
+		try {
+			const editor = createEditorExecutor();
+			const result = await editor(
+				{ path: filePath, new_text: "created in nested directories" },
+				dir,
+				context,
+			);
+			expect(result).toBe(`File created successfully at: ${filePath}`);
+			await expect(fs.readFile(filePath, "utf-8")).resolves.toBe(
+				"created in nested directories",
+			);
+		} finally {
+			await fs.rm(dir, { recursive: true, force: true });
+		}
+	});
+
 	it("serializes edits addressed through a symlink alias", async () => {
 		if (process.platform === "win32") return;
 		await withTempFile("original", async (filePath, dir) => {
