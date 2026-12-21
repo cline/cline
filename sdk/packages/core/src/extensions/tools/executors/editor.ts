@@ -64,6 +64,33 @@ function resolveFilePath(
 	return resolved;
 }
 
+// Serialize editor transactions per resolved path within this process. This
+// prevents concurrent tool calls from reading the same version and silently
+// overwriting one another. This is not an inter-process lock; external writers
+// still require an OS-level transaction mechanism.
+const fileOperationTails = new Map<string, Promise<void>>();
+
+async function withFileOperationLock<T>(
+	filePath: string,
+	operation: () => Promise<T>,
+): Promise<T> {
+	const previous = fileOperationTails.get(filePath) ?? Promise.resolve();
+	let release!: () => void;
+	const current = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	const tail = previous.then(() => current);
+	fileOperationTails.set(filePath, tail);
+	await previous;
+	try {
+		return await operation();
+	} finally {
+		release();
+		if (fileOperationTails.get(filePath) === tail) {
+			fileOperationTails.delete(filePath);
+		}
+	}
+}
 function countOccurrences(content: string, needle: string): number {
 	if (needle.length === 0) return 0;
 	return content.split(needle).length - 1;
@@ -251,39 +278,42 @@ export function createEditorExecutor(
 	): Promise<string> => {
 		const filePath = resolveFilePath(cwd, input.path, restrictToCwd, restrictAbsoluteToCwd);
 
-		if (input.insert_line != null) {
-			return insertInFile(
+		return withFileOperationLock(filePath, async () => {
+	
+			if (input.insert_line != null) {
+				return insertInFile(
+					filePath,
+					input.insert_line, // One-based index
+					input.new_text,
+					encoding,
+					restrictAbsoluteToCwd,
+					cwd,
+				);
+			}
+	
+			if (!(await fileExists(filePath))) {
+				return createFile(filePath, input.new_text, encoding, restrictAbsoluteToCwd, cwd);
+			}
+			if (input.old_text == null) {
+				// Models that fill optional params with null hit this repeatedly and
+				// tend to re-send the identical call; spell out the recovery so the
+				// next call differs.
+				throw new Error(
+					`${filePath} already exists, but \`old_text\` was ${
+						input.old_text === null ? "null" : "omitted"
+					}. To edit an existing file, set \`old_text\` to the exact text in the file that \`new_text\` should replace (read the file first if needed). To insert instead, provide \`insert_line\`. Do not re-send this call unchanged.`,
+				);
+			}
+	
+			return replaceInFile(
 				filePath,
-				input.insert_line, // One-based index
+				input.old_text,
 				input.new_text,
 				encoding,
+				maxDiffLines,
 				restrictAbsoluteToCwd,
 				cwd,
 			);
-		}
-
-		if (!(await fileExists(filePath))) {
-			return createFile(filePath, input.new_text, encoding, restrictAbsoluteToCwd, cwd);
-		}
-		if (input.old_text == null) {
-			// Models that fill optional params with null hit this repeatedly and
-			// tend to re-send the identical call; spell out the recovery so the
-			// next call differs.
-			throw new Error(
-				`${filePath} already exists, but \`old_text\` was ${
-					input.old_text === null ? "null" : "omitted"
-				}. To edit an existing file, set \`old_text\` to the exact text in the file that \`new_text\` should replace (read the file first if needed). To insert instead, provide \`insert_line\`. Do not re-send this call unchanged.`,
-			);
-		}
-
-		return replaceInFile(
-			filePath,
-			input.old_text,
-			input.new_text,
-			encoding,
-			maxDiffLines,
-			restrictAbsoluteToCwd,
-			cwd,
-		);
+		});
 	};
 }
