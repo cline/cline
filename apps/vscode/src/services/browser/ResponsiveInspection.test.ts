@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import type { Page } from "puppeteer-core"
 import { captureVisualInspection, formatResponsiveInspectionReport, formatVisualInspectionReport, getNavigationFailureDetails, inspectResponsivePage } from "./ResponsiveInspection"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, readFile, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
@@ -103,6 +103,10 @@ describe("captureVisualInspection", () => {
 			], directory, [{ label: "Figma home", source: "https://www.figma.com/file/example" }])
 			expect(report.successfulCaptureCount).toBe(2)
 			expect(report.failedCaptureCount).toBe(0)
+			const manifest = JSON.parse(await readFile(report.manifestPath, "utf8"))
+			expect(manifest.captures).toHaveLength(2)
+			expect(manifest.designReferences[0].label).toBe("Figma home")
+			expect(formatVisualInspectionReport(report)).toContain(report.manifestPath)
 			expect(report.captures.map((capture) => capture.name)).toEqual(["mobile", "desktop"])
 			expect(screenshot).toHaveBeenCalledTimes(2)
 			expect(setViewport).toHaveBeenLastCalledWith({ width: 1280, height: 800 })

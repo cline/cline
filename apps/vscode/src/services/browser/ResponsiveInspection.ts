@@ -1,4 +1,4 @@
-import { mkdir } from "node:fs/promises"
+import { mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
 import type { Page } from "puppeteer-core"
 
@@ -134,7 +134,7 @@ export interface VisualCaptureResult {
 	screenshotPath?: string; error?: string
 }
 export interface VisualInspectionReport {
-	inspectedAt: string; outputDirectory: string; captures: VisualCaptureResult[]
+	inspectedAt: string; outputDirectory: string; manifestPath: string; captures: VisualCaptureResult[]
 	successfulCaptureCount: number; failedCaptureCount: number; designReferences: VisualDesignReference[]
 }
 function normalizeDesignReferences(references: VisualDesignReference[]): VisualDesignReference[] {
@@ -183,13 +183,24 @@ export async function captureVisualInspection(
 		await page.setViewport(originalViewport)
 	}
 	const successfulCaptureCount = captures.filter((capture) => capture.status === "captured").length
-	return { inspectedAt, outputDirectory: resolvedOutputDirectory, captures, successfulCaptureCount, failedCaptureCount: captures.length - successfulCaptureCount, designReferences }
+	const manifestPath = path.join(resolvedOutputDirectory, "visual-inspection-manifest.json")
+	const report: VisualInspectionReport = {
+		inspectedAt,
+		outputDirectory: resolvedOutputDirectory,
+		manifestPath,
+		captures,
+		successfulCaptureCount,
+		failedCaptureCount: captures.length - successfulCaptureCount,
+		designReferences,
+	}
+	await writeFile(manifestPath, JSON.stringify(report, null, 2) + "\n", "utf8")
+	return report
 }
 /** Formats captured evidence without asserting visual equivalence. */
 export function formatVisualInspectionReport(report: VisualInspectionReport): string {
 	const lines = ["# Visual browser inspection", "", "- Inspected at: " + report.inspectedAt,
 		"- Captures successful: " + report.successfulCaptureCount, "- Captures failed: " + report.failedCaptureCount,
-		"- Artifact directory: " + report.outputDirectory, "", "## Screenshot evidence"]
+		"- Artifact directory: " + report.outputDirectory, "- JSON manifest: " + report.manifestPath, "", "## Screenshot evidence"]
 	for (const capture of report.captures) {
 		lines.push("", "### " + capture.name + " (" + capture.width + " × " + capture.height + ")",
 			"- Status: " + capture.status, "- Captured at: " + capture.capturedAt)
