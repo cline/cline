@@ -8,6 +8,7 @@
 
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import { writeFileWithPathProtection } from "./secure-file-write";
 import type { AgentToolContext } from "@cline/shared";
 import type { ApplyPatchInput } from "../schemas";
 import type { ApplyPatchExecutor } from "../types";
@@ -337,8 +338,12 @@ async function applyChanges(
 				if (change.newContent === undefined) {
 					throw new DiffError(`Cannot create ${filePath} with no content`);
 				}
-				await fs.mkdir(path.dirname(sourceAbsPath), { recursive: true });
-				await fs.writeFile(sourceAbsPath, change.newContent, { encoding });
+				if (restrictAbsoluteToCwd) {
+					await writeFileWithPathProtection(cwd, sourceAbsPath, change.newContent, encoding);
+				} else {
+					await fs.mkdir(path.dirname(sourceAbsPath), { recursive: true });
+					await fs.writeFile(sourceAbsPath, change.newContent, { encoding });
+				}
 				touched.push(filePath);
 				break;
 			case PatchActionType.UPDATE: {
@@ -355,12 +360,20 @@ async function applyChanges(
 						restrictToCwd,
 						restrictAbsoluteToCwd,
 					);
-					await fs.mkdir(path.dirname(moveAbsPath), { recursive: true });
-					await fs.writeFile(moveAbsPath, change.newContent, { encoding });
+					if (restrictAbsoluteToCwd) {
+						await writeFileWithPathProtection(cwd, moveAbsPath, change.newContent, encoding);
+					} else {
+						await fs.mkdir(path.dirname(moveAbsPath), { recursive: true });
+						await fs.writeFile(moveAbsPath, change.newContent, { encoding });
+					}
 					await fs.rm(sourceAbsPath, { force: true });
 					touched.push(`${filePath} -> ${change.movePath}`);
 				} else {
-					await fs.writeFile(sourceAbsPath, change.newContent, { encoding });
+					if (restrictAbsoluteToCwd) {
+						await writeFileWithPathProtection(cwd, sourceAbsPath, change.newContent, encoding);
+					} else {
+						await fs.writeFile(sourceAbsPath, change.newContent, { encoding });
+					}
 					touched.push(filePath);
 				}
 				break;

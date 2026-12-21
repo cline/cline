@@ -6,6 +6,7 @@
 
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import { writeFileWithPathProtection } from "./secure-file-write";
 import type { AgentToolContext } from "@cline/shared";
 import type { EditFileInput } from "../schemas";
 import type { EditorExecutor } from "../types";
@@ -141,11 +142,16 @@ async function createFile(
 	filePath: string,
 	fileText: string,
 	encoding: BufferEncoding,
+	secureWrites: boolean,
+	cwd: string,
 ): Promise<string> {
-	await fs.mkdir(path.dirname(filePath), { recursive: true });
-	await fs.writeFile(filePath, normalizeNewFileLineEndings(fileText), {
-		encoding,
-	});
+	const content = normalizeNewFileLineEndings(fileText);
+	if (secureWrites) {
+		await writeFileWithPathProtection(cwd, filePath, content, encoding);
+	} else {
+		await fs.mkdir(path.dirname(filePath), { recursive: true });
+		await fs.writeFile(filePath, content, { encoding });
+	}
 	return `File created successfully at: ${filePath}`;
 }
 
@@ -164,6 +170,8 @@ async function replaceInFile(
 	newStr: string | null | undefined,
 	encoding: BufferEncoding,
 	maxDiffLines: number,
+	secureWrites: boolean,
+	cwd: string,
 ): Promise<string> {
 	const content = await fs.readFile(filePath, encoding);
 	const eol = detectLineEnding(content);
@@ -184,7 +192,8 @@ async function replaceInFile(
 	// Replacer function so "$"-sequences in new_text ($&, $', $`, $$, $n)
 	// are inserted literally instead of being expanded by String.replace.
 	const updated = content.replace(normalizedOldStr, () => normalizedNewStr);
-	await fs.writeFile(filePath, updated, { encoding });
+	if (secureWrites) await writeFileWithPathProtection(cwd, filePath, updated, encoding);
+	else await fs.writeFile(filePath, updated, { encoding });
 
 	const diff = createLineDiff(content, updated, maxDiffLines);
 	return `Edited ${filePath}\n${diff}`;
@@ -195,6 +204,8 @@ async function insertInFile(
 	insertLineOneBased: number,
 	newStr: string,
 	encoding: BufferEncoding,
+	secureWrites: boolean,
+	cwd: string,
 ): Promise<string> {
 	const content = await fs.readFile(filePath, encoding);
 	const eol = detectLineEnding(content);
@@ -209,7 +220,9 @@ async function insertInFile(
 
 	const insertLine = insertLineOneBased - 1;
 	lines.splice(insertLine, 0, ...newStr.split(/\r\n|\n/));
-	await fs.writeFile(filePath, lines.join(eol), { encoding });
+	const updated = lines.join(eol);
+	if (secureWrites) await writeFileWithPathProtection(cwd, filePath, updated, encoding);
+	else await fs.writeFile(filePath, updated, { encoding });
 
 	return `Inserted content at line ${insertLineOneBased} in ${filePath}.`;
 }
@@ -240,11 +253,13 @@ export function createEditorExecutor(
 				input.insert_line, // One-based index
 				input.new_text,
 				encoding,
+				restrictAbsoluteToCwd,
+				cwd,
 			);
 		}
 
 		if (!(await fileExists(filePath))) {
-			return createFile(filePath, input.new_text, encoding);
+			return createFile(filePath, input.new_text, encoding, restrictAbsoluteToCwd, cwd);
 		}
 		if (input.old_text == null) {
 			// Models that fill optional params with null hit this repeatedly and
@@ -263,6 +278,8 @@ export function createEditorExecutor(
 			input.new_text,
 			encoding,
 			maxDiffLines,
+			restrictAbsoluteToCwd,
+			cwd,
 		);
 	};
 }

@@ -524,12 +524,8 @@ export function computeNewEditorContent(
 
 /** Mirrors the SDK executor's resolveFilePath (restrictToCwd=true): absolute paths pass through. */
 function resolveEditPath(cwd: string, inputPath: string): string {
-	const isAbsoluteInput = path.isAbsolute(inputPath)
-	const resolved = isAbsoluteInput ? path.normalize(inputPath) : path.resolve(cwd, inputPath)
-	if (isAbsoluteInput) {
-		return resolved
-	}
-	const rel = path.relative(cwd, resolved)
+	const resolved = path.isAbsolute(inputPath) ? path.normalize(inputPath) : path.resolve(cwd, inputPath)
+	const rel = path.relative(path.resolve(cwd), resolved)
 	if (rel.startsWith("..") || path.isAbsolute(rel)) {
 		throw new Error(`Path must stay within cwd: ${inputPath}`)
 	}
