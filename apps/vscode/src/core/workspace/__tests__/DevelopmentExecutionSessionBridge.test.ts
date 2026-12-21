@@ -97,6 +97,25 @@ describe("DevelopmentExecutionSessionBridge", () => {
 		}
 	})
 
+	it("denies a late native approval after cancellation revokes the binding", async () => {
+		const bridge = new DevelopmentExecutionSessionBridge()
+		bind(bridge)
+		let resolveApproval!: (decision: { approved: boolean }) => void
+		const pendingApproval = new Promise<{ approved: boolean }>((resolve) => {
+			resolveApproval = resolve
+		})
+		const pendingAuthorization = authorize(bridge, "conversation-a", request, {
+			requestToolApproval: async () => pendingApproval,
+		})
+		bridge.cancel("conversation-a")
+		resolveApproval({ approved: true })
+		expect(await pendingAuthorization).toMatchObject({
+			managed: true,
+			authorized: false,
+			reason: expect.stringContaining("revoked during tool approval"),
+		})
+	})
+
 	it("denies an editor path outside the approved scope before native Cline approval", async () => {
 		const bridge = new DevelopmentExecutionSessionBridge()
 		bind(bridge)

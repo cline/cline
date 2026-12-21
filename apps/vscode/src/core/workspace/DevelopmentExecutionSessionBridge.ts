@@ -303,11 +303,34 @@ export class DevelopmentExecutionSessionBridge {
 				reason: `BF2B file-scope authorization failed closed: ${error instanceof Error ? error.message : String(error)}`,
 			}
 		}
+
+		// Path validation is asynchronous. Do not authorize from a stale snapshot if
+		// cancellation, revocation, or a state update occurred while it was running.
+		const currentBinding = this.sessions.get(conversationId.trim())
+		if (currentBinding !== binding || currentBinding.status !== "active") {
+			return {
+				managed: true,
+				authorized: false,
+				reason: "BF2B execution binding changed during authorization; tool call denied",
+			}
+		}
+
 		const result = await authorizeDevelopmentTaskToolCall(
 			binding.state,
 			{ taskId: binding.taskId, approvedPlanFingerprint: binding.state.planFingerprint, request },
 			approvalPort,
 		)
+
+		// Native Cline approval may remain pending while the user cancels the task
+		// or the host revokes its binding. A late approval must never revive access.
+		const latestBinding = this.sessions.get(conversationId.trim())
+		if (latestBinding !== binding || latestBinding.status !== "active") {
+			return {
+				managed: true,
+				authorized: false,
+				reason: "BF2B execution binding was revoked during tool approval; tool call denied",
+			}
+		}
 		return { managed: true, ...result }
 	}
 }
