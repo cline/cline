@@ -127,4 +127,28 @@ describe("MCP management completion", () => {
 		expect(toggle?.disabled).toBe(false);
 		expect(toggle?.checked).toBe(false);
 	});
+
+	it("redacts header and env values in the installed server list", async () => {
+		const catalog = {
+			settingsPath: "/hub/settings.json",
+			hasSettingsFile: true,
+			servers: [
+				{
+					name: "remote",
+					transportType: "streamableHttp",
+					url: "https://example.test/mcp",
+					env: { REMOTE_TOKEN: "env-secret-token-value" },
+					headers: { Authorization: "Bearer header-secret-token-value" },
+					disabled: false,
+				},
+			],
+		};
+		invoke.mockResolvedValue(catalog);
+		await act(async () => root.render(<McpServersContent chrome="embedded" />));
+		await act(async () => vi.advanceTimersByTimeAsync(0));
+		expect(container.textContent).toContain("REMOTE_TOKEN=[REDACTED]");
+		expect(container.textContent).toContain("Authorization=[REDACTED]");
+		expect(container.textContent).not.toContain("env-secret-token-value");
+		expect(container.textContent).not.toContain("header-secret-token-value");
+	});
 });
