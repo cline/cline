@@ -161,13 +161,22 @@ export function createWebFetchExecutor(
 
 		// Create abort controller for timeout
 		const controller = new AbortController();
-		const timeout = setTimeout(() => controller.abort(), timeoutMs);
+		let timedOut = false;
+		const timeout = setTimeout(() => {
+			timedOut = true;
+			controller.abort();
+		}, timeoutMs);
 		let contextAbortHandler: (() => void) | undefined;
 
-		// Combine with context abort signal
+		// Combine with context abort signal, including signals aborted before
+		// this executor starts listening.
 		if (context.signal) {
 			contextAbortHandler = () => controller.abort();
-			context.signal.addEventListener("abort", contextAbortHandler);
+			if (context.signal.aborted) {
+				controller.abort();
+			} else {
+				context.signal.addEventListener("abort", contextAbortHandler, { once: true });
+			}
 		}
 
 		try {
@@ -191,7 +200,10 @@ export function createWebFetchExecutor(
 				});
 				if (response.status < 300 || response.status >= 400) break;
 				const location = response.headers.get("location");
-				if (!followRedirects) return `Redirect to: ${location}`;
+				if (!followRedirects) {
+					await response.body?.cancel().catch(() => {});
+					return `Redirect to: ${location}`;
+				}
 				if (!location) {
 					throw new Error("Redirect response is missing a Location header");
 				}
@@ -297,7 +309,9 @@ export function createWebFetchExecutor(
 
 			if (error instanceof Error) {
 				if (error.name === "AbortError") {
-					throw new Error(`Request timed out after ${timeoutMs}ms`);
+					throw new Error(
+						timedOut ? `Request timed out after ${timeoutMs}ms` : "Request was aborted",
+					);
 				}
 				throw error;
 			}

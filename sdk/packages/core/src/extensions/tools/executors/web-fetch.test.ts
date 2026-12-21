@@ -132,4 +132,36 @@ describe("createWebFetchExecutor redirect security", () => {
 		});
 	});
 
+	it("does not fetch when the context signal was already aborted", async () => {
+		const fetchMock = vi.fn();
+		vi.stubGlobal("fetch", fetchMock);
+		const controller = new AbortController();
+		controller.abort();
+		await expect(
+			createWebFetchExecutor()("https://public.example", "read", {
+				...context,
+				signal: controller.signal,
+			}),
+		).rejects.toThrow("Request was aborted");
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it("cancels a redirect response body when redirect following is disabled", async () => {
+		const cancel = vi.fn().mockResolvedValue(undefined);
+		const fetchMock = vi.fn().mockResolvedValue({
+			status: 302,
+			headers: new Headers({ Location: "https://other.example/final" }),
+			body: { cancel },
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		await expect(
+			createWebFetchExecutor({ followRedirects: false })(
+				"https://public.example/start",
+				"read",
+				context,
+			),
+		).resolves.toBe("Redirect to: https://other.example/final");
+		expect(cancel).toHaveBeenCalledOnce();
+	});
+
 });
