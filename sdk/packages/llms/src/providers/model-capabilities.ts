@@ -31,7 +31,7 @@ const GATEWAY_CAPABILITY_BY_MODEL_CAPABILITY: Readonly<
 	"computer-use": null,
 	"global-endpoint": null,
 	structured_output: "structured-output",
-	temperature: null,
+	temperature: "temperature",
 	files: null,
 };
 

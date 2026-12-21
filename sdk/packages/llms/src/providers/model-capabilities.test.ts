@@ -41,6 +41,7 @@ const GATEWAY_CAPABILITIES: readonly GatewayModelCapability[] = [
 	"prompt-cache",
 	"images",
 	"audio",
+	"temperature",
 	"structured-output",
 ];
 
@@ -89,13 +90,16 @@ describe("toGatewayModelCapabilities", () => {
 			"text",
 			"structured-output",
 		]);
+		expect(toGatewayModelCapabilities(["temperature"])).toEqual([
+			"text",
+			"temperature",
+		]);
 	});
 
 	it("reduces capabilities with no gateway counterpart to text", () => {
 		expect(
 			toGatewayModelCapabilities([
 				"streaming",
-				"temperature",
 				"reasoning-effort",
 				"computer-use",
 				"global-endpoint",
@@ -116,12 +120,16 @@ describe("toGatewayModelCapabilities", () => {
 	});
 
 	it("deduplicates capabilities that collapse onto the same gateway value", () => {
-		expect(toGatewayModelCapabilities(["streaming", "temperature"])).toEqual([
+		expect(toGatewayModelCapabilities(["streaming", "video"])).toEqual([
 			"text",
 		]);
 		expect(toGatewayModelCapabilities(["images", "images"])).toEqual([
 			"text",
 			"images",
+		]);
+		expect(toGatewayModelCapabilities(["temperature", "temperature"])).toEqual([
+			"text",
+			"temperature",
 		]);
 	});
 });
