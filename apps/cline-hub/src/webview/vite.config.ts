@@ -2,7 +2,7 @@ import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react-swc";
 import { defineConfig } from "vite";
-import { recordBundleInputs } from "../../../../scripts/third-party-notices/vite";
+import { recordBundleInputs } from "../../../../scripts/third-party-notices/vite.ts";
 
 const mermaidChunkGroups = [
 	{
@@ -31,12 +31,12 @@ export default defineConfig({
 		tailwindcss(),
 		// The CLI embeds dist/webview verbatim, so the list goes beside it, not in it.
 		recordBundleInputs(
-			path.resolve(__dirname, "../../dist/webview-inputs.json"),
+			path.resolve(import.meta.dirname, "../../dist/webview-inputs.json"),
 		),
 	],
 	resolve: {
 		alias: {
-			"@": path.resolve(__dirname, "./src"),
+			"@": path.resolve(import.meta.dirname, "./src"),
 		},
 		dedupe: ["react", "react-dom"],
 	},
