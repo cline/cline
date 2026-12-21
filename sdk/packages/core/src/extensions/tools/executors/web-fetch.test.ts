@@ -20,7 +20,7 @@ describe("createWebFetchExecutor redirect security", () => {
 		vi.mocked(lookup).mockResolvedValueOnce([
 			{ address: "93.184.216.34", family: 4 },
 			{ address: "10.0.0.8", family: 4 },
-		]);
+		] as never);
 		const fetchMock = vi.fn();
 		vi.stubGlobal("fetch", fetchMock);
 		await expect(
