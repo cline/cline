@@ -133,12 +133,44 @@ export async function readFileBufferWithPathProtection(
 	}
 }
 
+async function ensureSafeParentsExist(cwd: string, filePath: string): Promise<void> {
+	const root = path.resolve(cwd);
+	const target = path.resolve(filePath);
+	const relative = path.relative(root, target);
+	if (relative.startsWith("..") || path.isAbsolute(relative)) {
+		throw new Error(`Refusing write outside workspace: ${filePath}`);
+	}
+
+	const rootStat = await fs.lstat(root);
+	if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
+		throw new Error(`Refusing write through symbolic-link or invalid workspace root: ${root}`);
+	}
+
+	const parentSegments = path.dirname(relative)
+		.split(path.sep)
+		.filter((segment) => segment.length > 0 && segment !== ".");
+	let current = root;
+	for (const segment of parentSegments) {
+		current = path.join(current, segment);
+		try {
+			await fs.mkdir(current);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+		}
+		const parentStat = await fs.lstat(current);
+		if (!parentStat.isDirectory() || parentStat.isSymbolicLink()) {
+			throw new Error(`Refusing write through non-directory or symbolic-link parent: ${current}`);
+		}
+	}
+}
+
 export async function writeFileWithPathProtection(
 	cwd: string,
 	filePath: string,
 	content: string,
 	encoding: BufferEncoding,
 ): Promise<void> {
+	await ensureSafeParentsExist(cwd, filePath);
 	await assertSafeParents(cwd, filePath);
 	const noFollow = constants.O_NOFOLLOW ?? 0;
 	let before: Awaited<ReturnType<typeof fs.lstat>>;
