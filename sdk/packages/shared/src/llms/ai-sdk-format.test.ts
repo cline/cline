@@ -1723,3 +1723,100 @@ describe("formatMessagesForAiSdk - models without image support", () => {
 		});
 	});
 });
+
+describe("formatMessagesForAiSdk - consecutive user messages", () => {
+	it("merges consecutive user messages from compaction summary and user turn when enabled", () => {
+		const messages = formatMessagesForAiSdk(
+			"System prompt",
+			[
+				{
+					role: "user",
+					content: [
+						{ type: "text", text: "Context summary:\n\nEarlier work." },
+					],
+				},
+				{
+					role: "user",
+					content: "Original task prompt",
+				},
+			],
+			{ mergeConsecutiveUserMessages: true },
+		);
+
+		expect(messages).toEqual([
+			{ role: "system", content: "System prompt" },
+			{
+				role: "user",
+				content: [
+					{
+						type: "text",
+						text: "Context summary:\n\nEarlier work.\n\nOriginal task prompt",
+					},
+				],
+			},
+		]);
+	});
+
+	it("merges consecutive string user messages into a single string when enabled", () => {
+		const messages = formatMessagesForAiSdk(
+			undefined,
+			[
+				{ role: "user", content: "First" },
+				{ role: "user", content: "Second" },
+			],
+			{ mergeConsecutiveUserMessages: true },
+		);
+
+		expect(messages).toEqual([{ role: "user", content: "First\n\nSecond" }]);
+	});
+
+	it("preserves providerOptions and non-text parts when merging consecutive user messages", () => {
+		const image = "AQIDBAUGBwgJCgsMDQ4PEA==";
+		const messages = formatMessagesForAiSdk(
+			undefined,
+			[
+				{
+					role: "user",
+					content: [
+						{
+							type: "text",
+							text: "Cached context",
+							providerOptions: {
+								anthropic: { cacheControl: { type: "ephemeral" } },
+							},
+						},
+					],
+				},
+				{
+					role: "user",
+					content: [
+						{ type: "text", text: "Follow-up" },
+						{ type: "image", image, mediaType: "image/png" },
+					],
+				},
+			],
+			{ mergeConsecutiveUserMessages: true },
+		);
+
+		expect(messages).toEqual([
+			{
+				role: "user",
+				content: [
+					{
+						type: "text",
+						text: "Cached context",
+						providerOptions: {
+							anthropic: { cacheControl: { type: "ephemeral" } },
+						},
+					},
+					{ type: "text", text: "Follow-up" },
+					{
+						type: "file",
+						data: image,
+						mediaType: "image/png",
+					},
+				],
+			},
+		]);
+	});
+});
