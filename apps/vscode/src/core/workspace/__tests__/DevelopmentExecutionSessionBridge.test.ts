@@ -101,12 +101,20 @@ describe("DevelopmentExecutionSessionBridge", () => {
 		const bridge = new DevelopmentExecutionSessionBridge()
 		bind(bridge)
 		let resolveApproval!: (decision: { approved: boolean }) => void
+		let markApprovalPending!: () => void
+		const approvalEntered = new Promise<void>((resolve) => {
+			markApprovalPending = resolve
+		})
 		const pendingApproval = new Promise<{ approved: boolean }>((resolve) => {
 			resolveApproval = resolve
 		})
 		const pendingAuthorization = authorize(bridge, "conversation-a", request, {
-			requestToolApproval: async () => pendingApproval,
+			requestToolApproval: async () => {
+				markApprovalPending()
+				return pendingApproval
+			},
 		})
+		await approvalEntered
 		bridge.cancel("conversation-a")
 		resolveApproval({ approved: true })
 		expect(await pendingAuthorization).toMatchObject({
