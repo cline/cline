@@ -29,7 +29,7 @@ describe("createWebFetchExecutor redirect security", () => {
 		expect(fetchMock).not.toHaveBeenCalled();
 	});
 
-	it("pins Bun fetch to the validated address while preserving Host and TLS SNI", async () => {
+	it("pins the request to the validated address using the active runtime transport", async () => {
 		const fetchMock = vi.fn().mockResolvedValue(
 			new Response("ok", { headers: { "Content-Type": "text/plain" } }),
 		);
@@ -37,10 +37,18 @@ describe("createWebFetchExecutor redirect security", () => {
 		await createWebFetchExecutor()("https://public.example/path", "read", context);
 		expect(fetchMock).toHaveBeenCalledOnce();
 		const [requestUrl, init] = fetchMock.mock.calls[0];
-		expect(new URL(requestUrl).hostname).toBe("93.184.216.34");
 		expect(init.headers).toMatchObject({ Host: "public.example" });
 		if ("Bun" in globalThis) {
-			expect(init).toMatchObject({ proxy: false, tls: { serverName: "public.example" } });
+			expect(new URL(requestUrl).hostname).toBe("93.184.216.34");
+			expect(init).toMatchObject({
+				proxy: false,
+				tls: { serverName: "public.example" },
+			});
+		} else {
+			// Node preserves the URL hostname and pins the socket through the
+			// Undici Agent's custom DNS lookup callback.
+			expect(new URL(requestUrl).hostname).toBe("public.example");
+			expect(init.dispatcher).toBeDefined();
 		}
 	});
 
@@ -196,5 +204,4 @@ describe("createWebFetchExecutor redirect security", () => {
 		).resolves.toBe("Redirect to: https://other.example/final");
 		expect(cancel).toHaveBeenCalledOnce();
 	});
-
 });
