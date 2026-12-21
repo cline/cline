@@ -64,6 +64,27 @@ function resolveFilePath(
 	return resolved;
 }
 
+// Resolve aliases before selecting the in-process transaction lock. Existing files
+// use their real path; new files use the real parent directory plus basename.
+// Windows paths are case-folded because the default filesystem is case-insensitive.
+async function resolveOperationLockKey(filePath: string): Promise<string> {
+	let canonicalPath: string;
+	try {
+		canonicalPath = await fs.realpath(filePath);
+	} catch (error) {
+		if (
+			!(error instanceof Error) ||
+			!("code" in error) ||
+			(error as NodeJS.ErrnoException).code !== "ENOENT"
+		) {
+			throw error;
+		}
+		const parent = await fs.realpath(path.dirname(filePath));
+		canonicalPath = path.join(parent, path.basename(filePath));
+	}
+	return process.platform === "win32" ? canonicalPath.toLowerCase() : canonicalPath;
+}
+
 // Serialize editor transactions per resolved path within this process. This
 // prevents concurrent tool calls from reading the same version and silently
 // overwriting one another. This is not an inter-process lock; external writers
@@ -284,7 +305,8 @@ export function createEditorExecutor(
 			restrictAbsoluteToCwd,
 		);
 
-		return withFileOperationLock(filePath, async () => {
+		const lockKey = await resolveOperationLockKey(filePath);
+		return withFileOperationLock(lockKey, async () => {
 			if (input.insert_line != null) {
 				return insertInFile(
 					filePath,

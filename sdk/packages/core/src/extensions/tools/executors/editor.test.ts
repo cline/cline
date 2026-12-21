@@ -308,6 +308,22 @@ describe("createEditorExecutor", () => {
 		});
 	});
 
+	it("serializes edits addressed through a symlink alias", async () => {
+		if (process.platform === "win32") return;
+		await withTempFile("original", async (filePath, dir) => {
+			const aliasPath = path.join(dir, "alias.txt");
+			await fs.symlink(filePath, aliasPath);
+			const editor = createEditorExecutor();
+			const results = await Promise.allSettled([
+				editor({ path: filePath, old_text: "original", new_text: "first" }, dir, context),
+				editor({ path: aliasPath, old_text: "original", new_text: "second" }, dir, context),
+			]);
+			expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+			expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
+			await expect(fs.readFile(filePath, "utf-8")).resolves.toMatch(/^(first|second)$/);
+		});
+	});
+
 	it("rejects insert_line 0 with the valid one-based boundary range", async () => {
 		const dir = await fs.mkdtemp(path.join(os.tmpdir(), "agents-editor-"));
 		const filePath = path.join(dir, "example.txt");
