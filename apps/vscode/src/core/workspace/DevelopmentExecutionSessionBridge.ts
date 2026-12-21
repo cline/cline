@@ -92,6 +92,20 @@ async function resolveWorkspaceRelativePath(workspaceRoot: string, candidate: st
 	}
 }
 
+async function validateReadFilePath(request: ExistingToolApprovalRequest, workspaceRoot: string): Promise<void> {
+	if (request.toolName !== "read_files") return
+	const input = request.input as { path?: unknown } | undefined
+	if (!input || typeof input.path !== "string" || !input.path.trim()) {
+		throw new Error("read_files request has no valid path")
+	}
+	// Cline's virtual result cache is not a filesystem path.
+	if (input.path.startsWith("cline://")) return
+	// The SDK reader accepts absolute paths, so BF2B must independently enforce
+	// workspace containment for reads as well as edits. Reads need not be editable
+	// scope members, but they must never escape the bound workspace.
+	await resolveWorkspaceRelativePath(workspaceRoot, input.path)
+}
+
 async function getAffectedEditPaths(
 	request: ExistingToolApprovalRequest,
 	workspaceRoot: string,
@@ -292,6 +306,7 @@ export class DevelopmentExecutionSessionBridge {
 			}
 		}
 		try {
+			await validateReadFilePath(request, binding.workspaceRoot)
 			const affectedPaths = await getAffectedEditPaths(request, binding.workspaceRoot)
 			if (affectedPaths && affectedPaths.some((filePath) => !binding.approvedPaths.has(filePath))) {
 				return {
@@ -340,6 +355,7 @@ export class DevelopmentExecutionSessionBridge {
 		// may have been retargeted while the approval dialog was open; validating
 		// only before approval would leave a path-check/use race.
 		try {
+			await validateReadFilePath(request, binding.workspaceRoot)
 			const approvedPaths = await getAffectedEditPaths(request, binding.workspaceRoot)
 			if (approvedPaths && approvedPaths.some((filePath) => !binding.approvedPaths.has(filePath))) {
 				return {

@@ -82,6 +82,29 @@ describe("DevelopmentExecutionSessionBridge", () => {
 		expect(calls).toBe(0)
 	})
 
+	it("denies read_files absolute paths outside the bound workspace before native approval", async () => {
+		const bridge = new DevelopmentExecutionSessionBridge()
+		bind(bridge)
+		let calls = 0
+		const outsidePath = path.join(path.dirname(workspaceRoot), "bf2b-private-read.txt")
+		const result = await authorize(bridge, "conversation-a", {
+			toolCallId: "read-outside", toolName: "read_files", input: { path: outsidePath },
+		}, { requestToolApproval: async () => { calls++; return { approved: true } } })
+		expect(result).toMatchObject({ managed: true, authorized: false, reason: expect.stringContaining("outside the approved workspace") })
+		expect(calls).toBe(0)
+	})
+
+	it("allows read_files inside the workspace and Cline virtual cache paths", async () => {
+		const bridge = new DevelopmentExecutionSessionBridge()
+		bind(bridge)
+		for (const filePath of ["src/a.ts", path.join(workspaceRoot, "src", "a.ts"), "cline://cache/result-1"]) {
+			const result = await authorize(bridge, "conversation-a", {
+				toolCallId: "read-inside-" + filePath, toolName: "read_files", input: { path: filePath },
+			}, approval)
+			expect(result).toMatchObject({ managed: true, authorized: true })
+		}
+	})
+
 	it("denies shell commands and opaque tools before native Cline approval", async () => {
 		const bridge = new DevelopmentExecutionSessionBridge()
 		bind(bridge)
