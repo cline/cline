@@ -159,7 +159,7 @@ function checkRipgrepAvailable(): Promise<boolean> {
 			resolve(false);
 		});
 
-		setTimeout(() => {
+		const timeout = setTimeout(() => {
 			if (!child.killed) {
 				child.kill("SIGTERM");
 			}
@@ -168,6 +168,10 @@ function checkRipgrepAvailable(): Promise<boolean> {
 				resolve(false);
 			}
 		}, 1000);
+
+		const clearAvailabilityTimeout = () => clearTimeout(timeout);
+		child.once("close", clearAvailabilityTimeout);
+		child.once("error", clearAvailabilityTimeout);
 	});
 }
 
@@ -208,10 +212,13 @@ function searchWithRipgrep(
 			}
 		}, timeoutMs);
 
+		const onAbort = () => finalize(null);
+
 		const finalize = (result: SearchMatch[] | null) => {
 			if (!resolved) {
 				resolved = true;
 				clearTimeout(timeout);
+				abortSignal?.removeEventListener("abort", onAbort);
 				cleanup();
 				resolve(result);
 			}
@@ -223,9 +230,7 @@ function searchWithRipgrep(
 			return;
 		}
 
-		abortSignal?.addEventListener("abort", () => {
-			finalize(null);
-		});
+		abortSignal?.addEventListener("abort", onAbort, { once: true });
 
 		child.stdout.on("data", (chunk: Buffer | string) => {
 			if (stdout.length > MAX_RG_STDOUT_CHARS) {
@@ -469,7 +474,19 @@ export function createSearchExecutor(
 						match = regex.exec(line);
 					}
 				}
-			} catch {}
+			} catch (error) {
+				// A file disappearing during indexing is expected. Security and I/O
+				// errors must remain visible instead of silently producing partial results.
+				if (
+					error &&
+					typeof error === "object" &&
+					"code" in error &&
+					error.code === "ENOENT"
+				) {
+					continue;
+				}
+				throw error;
+			}
 		}
 
 		// Format results
