@@ -144,7 +144,9 @@ export type CloudSessionsClient = Pick<
 >;
 
 export type AppView = "onboarding" | "home" | "chat";
-export type TuiStartupTarget = "chat" | "config" | "history";
+export type TuiStartupTarget =
+	| { kind: "chat" | "config" }
+	| { kind: "history"; limit?: number };
 
 export type RuntimeToolInteraction =
 	| {

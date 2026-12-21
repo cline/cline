@@ -863,7 +863,7 @@ export async function runInteractive(
 
 	if (
 		!loadDeferredInitialMessages &&
-		options?.startupTarget !== "history" &&
+		options?.startupTarget?.kind !== "history" &&
 		// A blocked Cline provider waits for a provider change; the notice explains.
 		!isClineProviderRemoved(config.providerId)
 	) {
