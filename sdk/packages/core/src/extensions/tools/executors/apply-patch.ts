@@ -401,7 +401,7 @@ export async function computePatchChanges(
 	cwd: string,
 	options: ApplyPatchExecutorOptions = {},
 ): Promise<{ changes: Record<string, PatchFileChange>; fuzz: number }> {
-	const { encoding = "utf-8", restrictToCwd = true, restrictAbsoluteToCwd = false } = options;
+	const { encoding = "utf-8", restrictToCwd = true, restrictAbsoluteToCwd = true } = options;
 	const normalizedInput = normalizePatchInput(patchText);
 	const loaded = await loadFiles(
 		normalizedInput.lines,
@@ -425,7 +425,7 @@ export async function computePatchChanges(
 export function createApplyPatchExecutor(
 	options: ApplyPatchExecutorOptions = {},
 ): ApplyPatchExecutor {
-	const { encoding = "utf-8", restrictToCwd = true, restrictAbsoluteToCwd = false } = options;
+	const { encoding = "utf-8", restrictToCwd = true, restrictAbsoluteToCwd = true } = options;
 
 	return async (
 		input: ApplyPatchInput,
