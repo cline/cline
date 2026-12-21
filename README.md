@@ -20,7 +20,7 @@ The open source coding agent in your IDE, terminal, & desktop!
 <a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/issues" target="_blank"><strong>Discord</strong></a>
 </td>
 <td align="center">
-<a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/discussions" target="_blank"><strong>r/cline</strong></a>
+<a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/discussions" target="_blank"><strong>Community</strong></a>
 </td>
 <td align="center">
 <a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/discussions/categories/feature-requests?discussions_q=is%3Aopen+category%3A%22Feature+Requests%22+sort%3Atop" target="_blank"><strong>Feature Requests</strong></a>
@@ -48,7 +48,7 @@ Interactive chat or fully headless
 for CI/CD and scripting.
 
 ```
-npm i -g @cline/cli
+bun install && bun run cli
 ```
 
 <a href="./apps/cli/README.md">Learn more</a>
@@ -63,7 +63,7 @@ BF2B-DEV-AI as a native app for macOS and Windows.
 Run agent sessions in any folder, schedule
 routines, and manage models, plugins, and MCP servers.
 
-<a href="https://cline.bot/desktop">Download for macOS and Windows</a>
+<a href="./apps/examples/desktop-app/README.md">Download for macOS and Windows</a>
 <br><br>
 
 </td>
@@ -89,7 +89,7 @@ The BF2B-DEV-AI experience in IntelliJ IDEA,
 PyCharm, WebStorm, GoLand, and the rest of
 the JetBrains family.
 
-<a href="https://plugins.jetbrains.com/plugin/28247-cline">Install from JetBrains Marketplace</a>
+<a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/tree/bf2b-development/apps/examples">See integration examples</a>
 <br><br>
 
 </td>
@@ -110,7 +110,7 @@ Build your own AI agents and integrations powered by the same engine that runs t
 npm install @cline/sdk
 ```
 
-<a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/tree/bf2b-development/docs/cline-sdk/overview">Documentation</a>
+<a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/tree/bf2b-development/sdk">Documentation</a>
 <br><br>
 
 </td>
@@ -223,7 +223,7 @@ Run BF2B-DEV-AI with zero interaction for scripting and automation. Pipe input, 
 ```bash
 bf2b-dev-ai "Run tests and fix any failures"
 git diff origin/main | bf2b-dev-ai "Review these changes for issues"
-cline --json "List all TODO comments" | jq -r 'select(.type == "agent_event" and .event.text) | .event.text'
+bf2b-dev-ai --json "List all TODO comments" | jq -r 'select(.type == "agent_event" and .event.text) | .event.text'
 ```
 
 ## Contributing

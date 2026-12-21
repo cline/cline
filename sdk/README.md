@@ -9,7 +9,7 @@
 <a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/issues" target="_blank"><strong>Discord</strong></a>
 </td>
 <td align="center">
-<a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/discussions" target="_blank"><strong>r/cline</strong></a>
+<a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/discussions" target="_blank"><strong>Community</strong></a>
 </td>
 <td align="center">
 <a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/discussions/categories/feature-requests?discussions_q=is%3Aopen+category%3A%22Feature+Requests%22+sort%3Atop" target="_blank"><strong>Feature Requests</strong></a>
@@ -44,10 +44,10 @@ npm install @cline/sdk
 
 ## SDK Skill
 
-If you use a coding agent (Claude Code, Codex, Cline, etc.), install the [Cline SDK skill](https://github.com/cline/sdk-skill) to give your agent context on the SDK's APIs and best practices to help you build with the Cline SDK.
+If you use a coding agent (Claude Code, Codex, Cline, etc.), install the [upstream SDK skill](https://github.com/bf2btrading-gif/BF2B-DEV-AI/tree/bf2b-development/sdk) to give your agent context on the SDK's APIs and best practices to help you build with the BF2B-DEV-AI SDK.
 
 ```bash
-npx skills add cline/sdk-skill
+See the SDK examples in this repository.
 ```
 
 Prompt it to scaffold agents, create custom tools, wire up plugins, configure providers, and more.
@@ -260,16 +260,16 @@ The BF2B-DEV-AI CLI gives you terminal access to the full SDK:
 
 ```bash
 # Interactive agent
-cline
+bf2b-dev-ai
 
 # Single prompt
-cline "Refactor the auth module to use JWT"
+bf2b-dev-ai "Refactor the auth module to use JWT"
 
 # Schedule an agent to run daily
-cline schedule create "PR summary" --cron "0 9 * * MON-FRI" --prompt "Summarize open PRs"
+bf2b-dev-ai schedule create "PR summary" --cron "0 9 * * MON-FRI" --prompt "Summarize open PRs"
 
 # Connect a Telegram bot created with @BotFather
-cline connect telegram -k "$TELEGRAM_BOT_TOKEN"
+bf2b-dev-ai connect telegram -k "$TELEGRAM_BOT_TOKEN"
 # Then send /help or /start to the bot in Telegram
 ```
 
@@ -296,7 +296,7 @@ SDK documentation: see the [BF2B-DEV-AI repository](https://github.com/bf2btradi
 - [Core Concepts](https://github.com/bf2btrading-gif/BF2B-DEV-AI/tree/bf2b-development/docs/sdk/agents) -- agents, sessions, tools, events, extensions, hooks
 - [Guides](https://github.com/bf2btrading-gif/BF2B-DEV-AI/tree/bf2b-development/docs/sdk/guides/building-an-agent) -- end-to-end tutorials for common patterns
 - [Architecture](https://github.com/bf2btrading-gif/BF2B-DEV-AI/tree/bf2b-development/docs/sdk/architecture/overview) -- how the SDK is structured and why
-- [API Reference](https://github.com/bf2btrading-gif/BF2B-DEV-AI/tree/bf2b-development/docs/sdk/reference/cline-core) -- every method, type, and config option
+- [API Reference](https://github.com/bf2btrading-gif/BF2B-DEV-AI/tree/bf2b-development/sdk) -- every method, type, and config option
 
 
 ## Contributing

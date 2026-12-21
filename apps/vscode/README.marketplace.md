@@ -9,13 +9,13 @@
 <a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/issues" target="_blank"><strong>Discord</strong></a>
 </td>
 <td align="center">
-<a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/discussions" target="_blank"><strong>r/cline</strong></a>
+<a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/discussions" target="_blank"><strong>Community</strong></a>
 </td>
 <td align="center">
 <a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/discussions/categories/feature-requests?discussions_q=is%3Aopen+category%3A%22Feature+Requests%22+sort%3Atop" target="_blank"><strong>Feature Requests</strong></a>
 </td>
 <td align="center">
-<a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/tree/bf2b-development/docs/getting-started/installing-cline" target="_blank"><strong>Getting Started</strong></a>
+<a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/tree/bf2b-development/apps/vscode" target="_blank"><strong>Getting Started</strong></a>
 </td>
 </tbody>
 </table>
@@ -34,7 +34,7 @@ Thanks to [Claude Sonnet's agentic coding capabilities](https://www.anthropic.c
 4. When a task is completed, BF2B-DEV-AI will present the result to you with a terminal command like `open -a "Google Chrome" index.html`, which you run with a click of a button.
 
 > [!TIP]
-> Follow [this guide](https://github.com/bf2btrading-gif/BF2B-DEV-AI/tree/bf2b-development/docs/usage/ide#move-cline-to-the-right-sidebar) to open BF2B-DEV-AI on the right side of your editor. This lets you use BF2B-DEV-AI side-by-side with your file explorer, and see how he changes your workspace more clearly.
+> Follow [this guide](https://github.com/bf2btrading-gif/BF2B-DEV-AI/tree/bf2b-development/apps/vscode) to open BF2B-DEV-AI on the right side of your editor. This lets you use BF2B-DEV-AI side-by-side with your file explorer, and see how he changes your workspace more clearly.
 
 ---
 
@@ -139,4 +139,4 @@ Get the same BF2B-DEV-AI experience with enterprise-grade controls: SSO (SAML/OI
 
 ## License
 
-[Apache 2.0 © 2026 BF2B-DEV-AI Bot Inc.](./LICENSE)
+[Apache 2.0 © 2026 Cline Bot Inc.](./LICENSE)

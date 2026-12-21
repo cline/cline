@@ -33,7 +33,7 @@ Requires Node.js 22+.
 |---------|-------------|----------|
 | [quickstart](./quickstart) | Send one prompt, stream the response. ~15 lines of code. | `Agent`, `subscribe`, `run()` |
 | [cli-agent](./cli-agent) | Interactive terminal chat with a shell tool. | `createTool`, multi-turn `run()`/`continue()`, streaming |
-| [bf2b-dev-ai-core-cli-agent](./bf2b-dev-ai-core-cli-agent) | Interactive terminal chat powered by BF2B-DEV-AI Core. | `BF2B-DEV-AI Core.create()`, `cline.start()`, `cline.send()`, built-in tools, streaming |
+| [bf2b-dev-ai-core-cli-agent](./cline-core-cli-agent) | Interactive terminal chat powered by BF2B-DEV-AI Core. | `ClineCore.create()`, `cline.start()`, `cline.send()`, built-in tools, streaming |
 
 ### Intermediate
 
