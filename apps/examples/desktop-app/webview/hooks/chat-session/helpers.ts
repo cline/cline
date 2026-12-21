@@ -336,16 +336,21 @@ export function credentialFailureMeta(
 }
 
 function mapHistoryStatusToChatStatus(
-	status: SessionHistoryStatus,
+	status: SessionHistoryStatus | string,
 ): ChatSessionStatus {
 	switch (status) {
 		case "running":
+		case "pending":
 			return "running";
 		case "completed":
+		case "ended":
+		case "done":
 			return "completed";
 		case "failed":
+		case "error":
 			return "failed";
 		case "cancelled":
+		case "aborted":
 			return "cancelled";
 		default:
 			return "idle";
@@ -388,7 +393,7 @@ export function inferHydratedChatStatus(
  * snapshot that happens to end on assistant narration as a finished session.
  */
 export function mapSessionRecordStatus(
-	status: SessionHistoryStatus,
+	status: SessionHistoryStatus | string,
 ): ChatSessionStatus {
 	return mapHistoryStatusToChatStatus(status);
 }

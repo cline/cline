@@ -3,6 +3,7 @@ import type { ChatSessionConfig } from "@/lib/chat-schema";
 import {
 	extractAssistantTurnDataFromRpcMessages,
 	inferHydratedChatStatus,
+	mapSessionRecordStatus,
 	resolveCredentialError,
 	resolveCredentialFailureAction,
 	resolveCredentialFailureHint,
@@ -290,6 +291,17 @@ describe("inferHydratedChatStatus", () => {
 				},
 			]),
 		).toBe("completed");
+	});
+});
+
+describe("mapSessionRecordStatus", () => {
+	it("maps raw runtime status strings verbatim without transcript inference", () => {
+		expect(mapSessionRecordStatus("running")).toBe("running");
+		expect(mapSessionRecordStatus("pending")).toBe("running");
+		expect(mapSessionRecordStatus("aborted")).toBe("cancelled");
+		expect(mapSessionRecordStatus("error")).toBe("failed");
+		expect(mapSessionRecordStatus("ended")).toBe("completed");
+		expect(mapSessionRecordStatus("done")).toBe("completed");
 	});
 });
 
