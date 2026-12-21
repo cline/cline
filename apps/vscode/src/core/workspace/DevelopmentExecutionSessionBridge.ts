@@ -270,9 +270,13 @@ export class DevelopmentExecutionSessionBridge {
 		approvalPort: ExistingToolApprovalPort,
 		currentWorkspaceRoot?: string,
 	): Promise<{ managed: false } | ({ managed: true } & DevelopmentTaskToolAuthorization)> {
-		const binding = this.sessions.get(conversationId.trim())
+		const id = conversationId.trim()
+		const binding = this.sessions.get(id)
 		if (!binding) return { managed: false }
 		if (binding.status === "revoked") return { managed: true, authorized: false, reason: binding.reason }
+		if (request.conversationId && request.conversationId !== id) {
+			return { managed: true, authorized: false, reason: "BF2B execution conversation mismatch; tool call denied" }
+		}
 		if (!currentWorkspaceRoot || path.resolve(currentWorkspaceRoot) !== binding.workspaceRoot) {
 			return {
 				managed: true,
@@ -329,6 +333,26 @@ export class DevelopmentExecutionSessionBridge {
 				managed: true,
 				authorized: false,
 				reason: "BF2B execution binding was revoked during tool approval; tool call denied",
+			}
+		}
+
+		// Re-resolve edit paths after the asynchronous native approval. A symlink
+		// may have been retargeted while the approval dialog was open; validating
+		// only before approval would leave a path-check/use race.
+		try {
+			const approvedPaths = await getAffectedEditPaths(request, binding.workspaceRoot)
+			if (approvedPaths && approvedPaths.some((filePath) => !binding.approvedPaths.has(filePath))) {
+				return {
+					managed: true,
+					authorized: false,
+					reason: "BF2B file-scope authorization changed during native approval; tool call denied",
+				}
+			}
+		} catch (error) {
+			return {
+				managed: true,
+				authorized: false,
+				reason: `BF2B file-scope revalidation failed closed after native approval: ${error instanceof Error ? error.message : String(error)}`,
 			}
 		}
 		return { managed: true, ...result }
