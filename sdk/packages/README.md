@@ -13,7 +13,7 @@ This directory is the single documentation source for package-level responsibili
 | `@cline/llms` | Model catalog + provider settings schema + handler creation SDK | `@cline/agents`, `@cline/core`, apps | None |
 | `@cline/agents` | Stateless agent runtime loop (tools, hooks, extensions, teams, streaming) | `@cline/core`, apps | `@cline/llms`, `@cline/shared` |
 | `@cline/core` | Stateful runtime orchestration (runtime composition, session lifecycle/storage, local and hub runtime services, hub discovery and client helpers) | CLI/Desktop apps | `@cline/agents`, `@cline/llms`, `@cline/shared` |
-| `@cline/ui` | Internal framework-neutral web theme, Tailwind adapter, and optional base styles | Cline web apps | None |
+| `@cline/ui` | Internal framework-neutral web theme, Tailwind adapter, and optional base styles | BF2B-DEV-AI web apps | None |
 
 ## How Packages Work Together
 

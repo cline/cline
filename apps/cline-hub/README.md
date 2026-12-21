@@ -1,4 +1,4 @@
-# Cline Hub
+# BF2B-DEV-AI Hub
 
 A browser dashboard for the local Cline hub. Open it to see who's connected, what sessions are running, drive a session from a chat box, and restart the hub when you need a fresh daemon.
 
@@ -16,13 +16,13 @@ The dashboard registers two clients with the hub: a `cline-hub-server` (via `Cli
 
 ## Run
 
-With the Cline CLI installed:
+With the BF2B-DEV-AI CLI installed:
 
 ```bash
-cline hub dashboard
+bf2b-dev-ai hub dashboard
 ```
 
-The command opens the dashboard in your default browser and stays running until you press Ctrl+C. Use `cline hub dashboard --no-open` to print the URL without opening a browser. Run `cline hub dashboard --help` for options, including `--host`, `--port`, `--public-url`, and `--room-secret`.
+The command opens the dashboard in your default browser and stays running until you press Ctrl+C. Use `bf2b-dev-ai hub dashboard --no-open` to print the URL without opening a browser. Run `bf2b-dev-ai hub dashboard --help` for options, including `--host`, `--port`, `--public-url`, and `--room-secret`.
 
 From a source checkout:
 
