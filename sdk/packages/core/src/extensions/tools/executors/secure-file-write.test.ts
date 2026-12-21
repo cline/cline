@@ -2,7 +2,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { readFileWithPathProtection, writeFileWithPathProtection } from "./secure-file-write";
+import { readFileBufferWithPathProtection, readFileWithPathProtection, writeFileWithPathProtection } from "./secure-file-write";
 
 describe("writeFileWithPathProtection", () => {
 	const roots: string[] = [];
@@ -57,6 +57,16 @@ describe("writeFileWithPathProtection", () => {
 		const filePath = path.join(root, "large.txt");
 		await fs.writeFile(filePath, "123456", "utf8");
 		await expect(readFileWithPathProtection(root, filePath, "utf8", 5)).rejects.toThrow(
+			/File too large: 6 bytes \(max: 5 bytes\)/,
+		);
+	});
+
+	it("enforces the size limit for binary reads", async () => {
+		const root = await fs.mkdtemp(path.join(os.tmpdir(), "secure-read-buffer-size-"));
+		roots.push(root);
+		const filePath = path.join(root, "large.bin");
+		await fs.writeFile(filePath, Buffer.from([1, 2, 3, 4, 5, 6]));
+		await expect(readFileBufferWithPathProtection(root, filePath, 5)).rejects.toThrow(
 			/File too large: 6 bytes \(max: 5 bytes\)/,
 		);
 	});
