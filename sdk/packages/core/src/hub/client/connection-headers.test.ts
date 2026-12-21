@@ -247,8 +247,12 @@ describe("NodeHubClient connection headers", () => {
 					env: {
 						...process.env,
 						...(secure
-							? { HTTPS_PROXY: proxyUrl, NODE_EXTRA_CA_CERTS: certificatePath }
-							: { HTTP_PROXY: proxyUrl }),
+							? {
+									HTTPS_PROXY: proxyUrl,
+									https_proxy: proxyUrl,
+									NODE_EXTRA_CA_CERTS: certificatePath,
+								}
+							: { HTTP_PROXY: proxyUrl, http_proxy: proxyUrl }),
 						CLINE_TEST_HUB_URL: url,
 						CLINE_TEST_HUB_AUTHORIZATION: "Bearer workos:destination-token",
 					},

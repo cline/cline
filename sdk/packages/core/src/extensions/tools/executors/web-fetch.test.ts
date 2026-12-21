@@ -52,6 +52,26 @@ describe("createWebFetchExecutor redirect security", () => {
 		}
 	});
 
+	it("allows globally routable addresses outside special-purpose 192.0.0.0/24", async () => {
+		const fetchMock = vi.fn().mockResolvedValue(
+			new Response("ok", { headers: { "Content-Type": "text/plain" } }),
+		);
+		vi.stubGlobal("fetch", fetchMock);
+		await expect(
+			createWebFetchExecutor()("https://192.0.1.1/path", "read", context),
+		).resolves.toContain("URL: https://192.0.1.1/path");
+		expect(fetchMock).toHaveBeenCalledOnce();
+	});
+
+	it("blocks the special-purpose 192.88.99.0/24 range for IP literals", async () => {
+		const fetchMock = vi.fn();
+		vi.stubGlobal("fetch", fetchMock);
+		await expect(
+			createWebFetchExecutor()("https://192.88.99.1/path", "read", context),
+		).rejects.toThrow(/non-public IPv4/i);
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
 	it("blocks a redirect to localhost before making the second request", async () => {
 		const fetchMock = vi.fn().mockResolvedValue(
 			new Response(null, {
