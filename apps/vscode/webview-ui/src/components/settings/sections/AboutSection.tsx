@@ -38,7 +38,6 @@ const AboutSection = ({ version, extensionVariant, renderSectionHeader }: AboutS
 					<h3 className="text-md font-semibold">Community & Support</h3>
 					<p>
 						<VSCodeLink href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/discussions">Discussions</VSCodeLink>
-						
 					</p>
 
 					<h3 className="text-md font-semibold">Development</h3>
@@ -46,18 +45,13 @@ const AboutSection = ({ version, extensionVariant, renderSectionHeader }: AboutS
 						<VSCodeLink href="https://github.com/bf2btrading-gif/BF2B-DEV-AI">GitHub</VSCodeLink>
 						{" • "}
 						<VSCodeLink href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/issues"> Issues</VSCodeLink>
-						{" • "}
-						<VSCodeLink href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/issues">
-							{" "}
-							Feature Requests
-						</VSCodeLink>
 					</p>
 
 					<h3 className="text-md font-semibold">Resources</h3>
 					<p>
 						<VSCodeLink href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/tree/bf2b-development/docs">Documentation</VSCodeLink>
 						{" • "}
-						<VSCodeLink href="https://github.com/bf2btrading-gif/BF2B-DEV-AI">https://cline.bot</VSCodeLink>
+						<VSCodeLink href="https://github.com/bf2btrading-gif/BF2B-DEV-AI">Project repository</VSCodeLink>
 						{PLATFORM_CONFIG.supportsThirdPartyNotices && (
 							<>
 								{" • "}
