@@ -1,6 +1,6 @@
 # BF2B-DEV-AI Hub
 
-A browser dashboard for the local Cline hub. Open it to see who's connected, what sessions are running, drive a session from a chat box, and restart the hub when you need a fresh daemon.
+A browser dashboard for the local BF2B-DEV-AI hub. Open it to see who's connected, what sessions are running, drive a session from a chat box, and restart the hub when you need a fresh daemon.
 
 ## Capabilities
 

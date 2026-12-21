@@ -8,7 +8,7 @@
 <table>
 <tbody>
 <td align="center">
-<a href="https://www.npmjs.com/package/cline" target="_blank">NPM</a>
+<a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI" target="_blank">NPM</a>
 </td>
 <td align="center">
 <a href="https://marketplace.visualstudio.com/items?itemName=saoudrizwan.claude-dev" target="_blank">VS Code Extension</a>
@@ -34,16 +34,14 @@ Run BF2B-DEV-AI in your terminal. Interactive chat for paired sessions, or fully
 ## Install
 
 ```sh
-npm install -g cline
 ```
 
 For nightly builds:
 
 ```sh
-npm install -g cline@nightly
 ```
 
-Platform binaries are published for macOS, Linux, and Windows on `arm64` and `x64`. The `cline` package resolves the correct binary for your platform via optional dependencies, so no Node, Bun, or Zig runtime is required at install time.
+This repository is developed from source. Install dependencies with `bun install`, then launch the CLI with `bun run cli`. The `bf2b-dev-ai` executable is the new command name; `cline` remains available as a compatibility alias.
 
 ## Quick start
 
@@ -72,14 +70,14 @@ See `bf2b-dev-ai --help` for the full flag reference.
 BF2B-DEV-AI supports the same providers as the VS Code extension. You can sign in to BF2B-DEV-AI directly, use your ChatGPT Subscription through `openai-codex`, or bring an API key from Anthropic, OpenAI, Google Gemini, OpenRouter, AWS Bedrock, GCP Vertex, Cerebras, Groq, and any OpenAI-compatible endpoint.
 
 ```sh
-cline auth                              # interactive sign-in
-cline auth cline                        # OAuth sign-in
-cline auth --provider anthropic --apikey sk-... --modelid claude-sonnet-4-6
+bf2b-dev-ai auth                              # interactive sign-in
+bf2b-dev-ai auth cline                        # OAuth sign-in
+bf2b-dev-ai auth --provider anthropic --apikey sk-... --modelid claude-sonnet-4-6
 ```
 
-`cline auth` without a provider opens the interactive auth setup TUI with the same options as the old CLI flow (Sign in with BF2B-DEV-AI, Sign in with ChatGPT Subscription, Sign in with OCA, or use your own API key).
+`bf2b-dev-ai auth` without a provider opens the interactive auth setup TUI with the same options as the old CLI flow (Sign in with BF2B-DEV-AI, Sign in with ChatGPT Subscription, Sign in with OCA, or use your own API key).
 
-OAuth-supported providers (`cline`, `openai-codex`, `oca`) do not auto-launch a browser on normal startup. Authenticate explicitly first with `cline auth <provider>`. For non-interactive runs, if an OAuth provider is selected and no saved credentials are available, `cline` fails fast with an authentication message instead of launching a hidden browser flow.
+OAuth-supported providers (`cline`, `openai-codex`, `oca`) do not auto-launch a browser on normal startup. Authenticate explicitly first with `bf2b-dev-ai auth <provider>`. For non-interactive runs, if an OAuth provider is selected and no saved credentials are available, `cline` fails fast with an authentication message instead of launching a hidden browser flow.
 
 ## Modes
 
@@ -165,8 +163,8 @@ cline -m anthropic/claude-opus-4-6 "Explain string theory"
 bf2b-dev-ai --json "Summarize this repository"
 
 # Quick provider setup
-cline auth --provider anthropic --apikey sk-... --modelid claude-sonnet-4-6
-cline auth --provider openai-native --apikey sk-... --modelid gpt-5 --baseurl https://api.example.com/v1
+bf2b-dev-ai auth --provider anthropic --apikey sk-... --modelid claude-sonnet-4-6
+bf2b-dev-ai auth --provider openai-native --apikey sk-... --modelid gpt-5 --baseurl https://api.example.com/v1
 ```
 
 ### MCP servers
@@ -174,21 +172,21 @@ cline auth --provider openai-native --apikey sk-... --modelid gpt-5 --baseurl ht
 Manage MCP servers with the interactive wizard:
 
 ```sh
-cline mcp
-cline config mcp
+bf2b-dev-ai mcp
+bf2b-dev-ai config mcp
 ```
 
-Open the add-server wizard with the name, transport, and command or URL already filled in with `cline mcp install` (`cline mcp add` also works). Stdio servers use everything after `--` as the command and arguments:
+Open the add-server wizard with the name, transport, and command or URL already filled in with `bf2b-dev-ai mcp install` (`bf2b-dev-ai mcp add` also works). Stdio servers use everything after `--` as the command and arguments:
 
 ```sh
-cline mcp install fs -- npx -y @modelcontextprotocol/server-filesystem /tmp
+bf2b-dev-ai mcp install fs -- npx -y @modelcontextprotocol/server-filesystem /tmp
 ```
 
 Remote HTTP and SSE servers take a name, transport, and URL. The wizard still asks for auth details before saving:
 
 ```sh
-cline mcp install ctx7 --transport http https://mcp.context7.com/mcp
-cline mcp install events --transport sse https://example.com/sse
+bf2b-dev-ai mcp install ctx7 --transport http https://mcp.context7.com/mcp
+bf2b-dev-ai mcp install events --transport sse https://example.com/sse
 ```
 
 Because this command opens the wizard, it requires a TTY.
@@ -199,29 +197,29 @@ Bridge a chat surface into RPC-backed BF2B-DEV-AI sessions. Each conversation th
 
 ```sh
 # Telegram (polling mode)
-cline connect telegram -k 123456:ABCDEF...
+bf2b-dev-ai connect telegram -k 123456:ABCDEF...
 
 # Slack (webhook mode)
-cline connect slack --bot-token $SLACK_BOT_TOKEN --signing-secret $SLACK_SIGNING_SECRET --base-url https://your-domain.com
+bf2b-dev-ai connect slack --bot-token $SLACK_BOT_TOKEN --signing-secret $SLACK_SIGNING_SECRET --base-url https://your-domain.com
 
 # Slack (socket mode)
-cline connect slack --bot-token $SLACK_BOT_TOKEN --app-token $SLACK_APP_TOKEN
+bf2b-dev-ai connect slack --bot-token $SLACK_BOT_TOKEN --app-token $SLACK_APP_TOKEN
 
 # Google Chat (webhook mode)
-cline connect gchat --base-url https://your-domain.com
+bf2b-dev-ai connect gchat --base-url https://your-domain.com
 
 # WhatsApp (webhook mode)
-cline connect whatsapp --base-url https://your-domain.com
+bf2b-dev-ai connect whatsapp --base-url https://your-domain.com
 
 # Linear (webhook mode)
-cline connect linear --api-key $LINEAR_API_KEY --base-url https://your-domain.com
+bf2b-dev-ai connect linear --api-key $LINEAR_API_KEY --base-url https://your-domain.com
 
 # Stop connector bridges and delete their sessions
-cline connect --stop
-cline connect --stop telegram
+bf2b-dev-ai connect --stop
+bf2b-dev-ai connect --stop telegram
 ```
 
-In chat surfaces, connector slash commands include `/help`, `/start`, `/new`, `/clear`, `/whereami`, `/tools`, `/yolo`, `/cwd <path>`, `/schedule`, `/abort`, and `/exit`. Run `cline connect <adapter> --help` to see the full flag list for any adapter.
+In chat surfaces, connector slash commands include `/help`, `/start`, `/new`, `/clear`, `/whereami`, `/tools`, `/yolo`, `/cwd <path>`, `/schedule`, `/abort`, and `/exit`. Run `bf2b-dev-ai connect <adapter> --help` to see the full flag list for any adapter.
 
 ### Schedules
 
@@ -282,14 +280,14 @@ Schedules can route results back to chat surfaces with `--delivery-adapter`, `--
 
 ## Top-level commands
 
-- `cline config` - Open the interactive config view
+- `bf2b-dev-ai config` - Open the interactive config view
 - `cline history|h [options]` - List session history or manage saved sessions
 - `cline local` - Download, load, and switch to models that run on this machine with Ollama or LM Studio
 - `cline version` - Show CLI version
 - `cline update [options]` - Check for CLI and kanban updates
-- `cline auth <provider>` - Authenticate or seed provider credentials
-- `cline connect <adapter>` - Run a chat connector bridge (`telegram`, `gchat`, `whatsapp`)
-- `cline connect --stop [adapter]` - Stop connector bridge processes and their sessions
+- `bf2b-dev-ai auth <provider>` - Authenticate or seed provider credentials
+- `bf2b-dev-ai connect <adapter>` - Run a chat connector bridge (`telegram`, `gchat`, `whatsapp`)
+- `bf2b-dev-ai connect --stop [adapter]` - Stop connector bridge processes and their sessions
 - `bf2b-dev-ai schedule <command>` - Create and manage scheduled runs
 - `cline doctor` - Inspect local CLI health and stale processes
 - `cline doctor fix` - Kill stale local RPC listeners and old CLI processes

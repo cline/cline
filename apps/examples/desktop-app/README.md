@@ -1,6 +1,6 @@
 # Desktop App Example
 
-Tauri desktop shell + desktop backend (`sidecar/`) + Next.js UI for running and inspecting Cline chat sessions. The packaged app bundles a self-contained BF2B-DEV-AI CLI binary that starts the shared Hub and runs the backend, so no Node or Bun install is needed.
+Tauri desktop shell + desktop backend (`sidecar/`) + Next.js UI for running and inspecting BF2B-DEV-AI chat sessions. The packaged app bundles a self-contained BF2B-DEV-AI CLI binary that starts the shared Hub and runs the backend, so no Node or Bun install is needed.
 
 ## Dev Commands
 
@@ -192,7 +192,7 @@ that its messages can be read back.
 
 The framework-neutral color, typography, radius, and navigation contract lives
 in the internal [`@cline/ui`](../../../sdk/packages/ui/README.md) workspace
-package. Other Cline web surfaces can take only its tokens or opt into the
+package. Other BF2B-DEV-AI web surfaces can take only its tokens or opt into the
 Tailwind adapter and shared base styles without depending on the desktop
 runtime. See [`webview/styles/README.md`](./webview/styles/README.md) for the
 desktop integration notes.
@@ -238,7 +238,7 @@ sudo dnf install ./Cline_<version>_x86_64.rpm    # Fedora / RHEL (x86_64)
 sudo dnf install ./Cline_<version>_aarch64.rpm   # Fedora / RHEL (arm64)
 ```
 
-The app installs as `/usr/bin/cline-app` with a `Cline` launcher entry; the
+The app installs as `/usr/bin/cline-app` with a `BF2B-DEV-AI` launcher entry; the
 bundled BF2B-DEV-AI CLI is `/usr/bin/cline-cli`, and the desktop backend bundle and
 SSH remote CLIs live in `/usr/lib/Cline/`. The tray icon needs a StatusNotifier host (KDE, XFCE, and
 GNOME with the AppIndicator extension); without one the app still runs but the
@@ -248,7 +248,7 @@ Bun-compiled BF2B-DEV-AI CLI (`ldd` fails on it and `patchelf` corrupts it), so 
 AppImage target is excluded from `tauri build` on Linux. A Linux desktop
 cannot use a Mac as an SSH remote host (see the changelog).
 
-There is also a beta channel ("Cline Beta", a separate app that installs
+There is also a beta channel ("BF2B-DEV-AI Beta", a separate app that installs
 side by side with stable) cut from the `desktop-experimental` branch and
 served by the rolling `desktop-beta` release — the same never-delete rule
 applies to it. The experimental-branch process and beta release flow live in
