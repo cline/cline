@@ -232,15 +232,15 @@ so the runtime dependencies (`libwebkit2gtk-4.1-0`, `libgtk-3-0`,
 `libayatana-appindicator3-1`) resolve:
 
 ```bash
-sudo apt install ./Cline_<version>_amd64.deb     # Debian / Ubuntu (x86_64)
-sudo apt install ./Cline_<version>_arm64.deb     # Debian / Ubuntu (arm64)
-sudo dnf install ./Cline_<version>_x86_64.rpm    # Fedora / RHEL (x86_64)
-sudo dnf install ./Cline_<version>_aarch64.rpm   # Fedora / RHEL (arm64)
+sudo apt install ./BF2B-DEV-AI_<version>_amd64.deb     # Debian / Ubuntu (x86_64)
+sudo apt install ./BF2B-DEV-AI_<version>_arm64.deb     # Debian / Ubuntu (arm64)
+sudo dnf install ./BF2B-DEV-AI_<version>_x86_64.rpm    # Fedora / RHEL (x86_64)
+sudo dnf install ./BF2B-DEV-AI_<version>_aarch64.rpm   # Fedora / RHEL (arm64)
 ```
 
 The app installs as `/usr/bin/cline-app` with a `BF2B-DEV-AI` launcher entry; the
 bundled BF2B-DEV-AI CLI is `/usr/bin/cline-cli`, and the desktop backend bundle and
-SSH remote CLIs live in `/usr/lib/Cline/`. The tray icon needs a StatusNotifier host (KDE, XFCE, and
+SSH remote CLIs live in `/usr/lib/BF2B-DEV-AI/`. The tray icon needs a StatusNotifier host (KDE, XFCE, and
 GNOME with the AppIndicator extension); without one the app still runs but the
 tray menu is unavailable, and closing the window quits the app instead of
 hiding it to the tray. There is no AppImage: linuxdeploy cannot process the
