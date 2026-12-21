@@ -10,6 +10,34 @@ import * as fs from "node:fs/promises";
 import { constants } from "node:fs";
 import * as path from "node:path";
 
+async function readFileHandleWithLimit(
+	handle: fs.FileHandle,
+	maxBytes?: number,
+): Promise<Buffer> {
+	if (maxBytes === undefined) return handle.readFile();
+	if (!Number.isFinite(maxBytes) || maxBytes < 0) {
+		throw new RangeError(`Invalid maximum file size: ${maxBytes}`);
+	}
+
+	const chunks: Buffer[] = [];
+	let totalBytes = 0;
+	while (totalBytes <= maxBytes) {
+		// Read one byte beyond the limit so growth after fstat cannot bypass
+		// the bound. Keep each allocation bounded instead of reading the whole
+		// file into memory before checking its actual size.
+		const bytesRemaining = Math.floor(maxBytes - totalBytes) + 1;
+		const buffer = Buffer.allocUnsafe(Math.min(64 * 1024, bytesRemaining));
+		const { bytesRead } = await handle.read(buffer, 0, buffer.length, null);
+		if (bytesRead === 0) break;
+		totalBytes += bytesRead;
+		if (totalBytes > maxBytes) {
+			throw new Error(`File too large: more than ${maxBytes} bytes (max: ${maxBytes} bytes).`);
+		}
+		chunks.push(buffer.subarray(0, bytesRead));
+	}
+	return Buffer.concat(chunks, totalBytes);
+}
+
 async function assertSafeParents(cwd: string, filePath: string): Promise<void> {
 	const root = path.resolve(cwd);
 	const target = path.resolve(filePath);
@@ -63,7 +91,7 @@ export async function readFileWithPathProtection(
 		) {
 			throw new Error(`File identity changed during secure read: ${filePath}`);
 		}
-		return await handle.readFile({ encoding });
+		return (await readFileHandleWithLimit(handle, maxBytes)).toString(encoding);
 	} finally {
 		await handle.close();
 	}
@@ -99,7 +127,7 @@ export async function readFileBufferWithPathProtection(
 		) {
 			throw new Error(`File identity changed during secure read: ${filePath}`);
 		}
-		return await handle.readFile();
+		return await readFileHandleWithLimit(handle, maxBytes);
 	} finally {
 		await handle.close();
 	}
