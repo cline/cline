@@ -297,4 +297,16 @@ describe("createApplyPatchExecutor", () => {
 
 		await expect(fs.readFile(filePath, "utf-8")).resolves.toBe(original);
 	});
+	it("rejects absolute patch targets outside cwd when explicitly restricted", async () => {
+		const outside = await fs.mkdtemp(path.join(os.tmpdir(), "apply-patch-outside-"));
+		const target = path.join(outside, "blocked.txt");
+		try {
+			const execute = createApplyPatchExecutor({ restrictAbsoluteToCwd: true });
+			const patch = ["*** Begin Patch", `*** Add File: ${target}`, "+blocked", "*** End Patch"].join("\n");
+			await expect(execute({ input: patch }, tempDir, {} as never)).rejects.toThrow("Path must stay within cwd");
+			await expect(fs.access(target)).rejects.toThrow();
+		} finally {
+			await fs.rm(outside, { recursive: true, force: true });
+		}
+	});
 });

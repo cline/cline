@@ -88,8 +88,8 @@ export class SdkDiffEditCoordinator {
 	private readonly previewOpenTimeoutMs: number
 
 	constructor(private readonly options: SdkDiffEditCoordinatorOptions) {
-		this.fallbackEditorExecutor = options.fallbackEditorExecutor ?? createEditorExecutor()
-		this.fallbackApplyPatchExecutor = options.fallbackApplyPatchExecutor ?? createApplyPatchExecutor()
+		this.fallbackEditorExecutor = options.fallbackEditorExecutor ?? createEditorExecutor({ restrictAbsoluteToCwd: true })
+		this.fallbackApplyPatchExecutor = options.fallbackApplyPatchExecutor ?? createApplyPatchExecutor({ restrictAbsoluteToCwd: true })
 		this.autoApprovePreviewLingerMs = options.autoApprovePreviewLingerMs ?? AUTO_APPROVE_PREVIEW_LINGER_MS
 		this.previewOpenTimeoutMs = options.previewOpenTimeoutMs ?? PREVIEW_OPEN_TIMEOUT_MS
 	}

@@ -32,6 +32,9 @@ export interface EditorExecutorOptions {
 	 */
 	restrictToCwd?: boolean;
 
+	/** Restrict absolute paths to cwd as well as relative paths. @default false */
+	restrictAbsoluteToCwd?: boolean;
+
 	/**
 	 * Maximum number of diff lines in str_replace output
 	 * @default 200
@@ -43,21 +46,17 @@ function resolveFilePath(
 	cwd: string,
 	inputPath: string,
 	restrictToCwd: boolean,
+	restrictAbsoluteToCwd: boolean,
 ): string {
 	const isAbsoluteInput = path.isAbsolute(inputPath);
 	const resolved = isAbsoluteInput
 		? path.normalize(inputPath)
 		: path.resolve(cwd, inputPath);
-	if (!restrictToCwd) {
+	if (!restrictToCwd || (isAbsoluteInput && !restrictAbsoluteToCwd)) {
 		return resolved;
 	}
 
-	// Absolute paths are accepted directly; cwd restriction applies to relative inputs.
-	if (isAbsoluteInput) {
-		return resolved;
-	}
-
-	const rel = path.relative(cwd, resolved);
+	const rel = path.relative(path.resolve(cwd), resolved);
 	if (rel.startsWith("..") || path.isAbsolute(rel)) {
 		throw new Error(`Path must stay within cwd: ${inputPath}`);
 	}
@@ -224,6 +223,7 @@ export function createEditorExecutor(
 	const {
 		encoding = "utf-8",
 		restrictToCwd = true,
+		restrictAbsoluteToCwd = false,
 		maxDiffLines = 200,
 	} = options;
 
@@ -232,7 +232,7 @@ export function createEditorExecutor(
 		cwd: string,
 		_context: AgentToolContext,
 	): Promise<string> => {
-		const filePath = resolveFilePath(cwd, input.path, restrictToCwd);
+		const filePath = resolveFilePath(cwd, input.path, restrictToCwd, restrictAbsoluteToCwd);
 
 		if (input.insert_line != null) {
 			return insertInFile(

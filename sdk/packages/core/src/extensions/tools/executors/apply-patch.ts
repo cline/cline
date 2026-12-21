@@ -50,26 +50,29 @@ export interface ApplyPatchExecutorOptions {
 
 	/**
 	 * Restrict relative-path file operations to paths inside cwd.
-	 * Absolute paths are always accepted as-is.
 	 * @default true
 	 */
 	restrictToCwd?: boolean;
+
+	/** Restrict absolute paths to cwd as well as relative paths. @default false */
+	restrictAbsoluteToCwd?: boolean;
 }
 
 function resolveFilePath(
 	cwd: string,
 	inputPath: string,
 	restrictToCwd: boolean,
+	restrictAbsoluteToCwd: boolean,
 ): string {
 	const isAbsoluteInput = path.isAbsolute(inputPath);
 	const resolved = isAbsoluteInput
 		? path.normalize(inputPath)
 		: path.resolve(cwd, inputPath);
-	if (!restrictToCwd || isAbsoluteInput) {
+	if (!restrictToCwd || (isAbsoluteInput && !restrictAbsoluteToCwd)) {
 		return resolved;
 	}
 
-	const rel = path.relative(cwd, resolved);
+	const rel = path.relative(path.resolve(cwd), resolved);
 	if (rel.startsWith("..") || path.isAbsolute(rel)) {
 		throw new DiffError(`Path must stay within cwd: ${inputPath}`);
 	}
@@ -207,6 +210,7 @@ async function loadFiles(
 	cwd: string,
 	encoding: BufferEncoding,
 	restrictToCwd: boolean,
+	restrictAbsoluteToCwd: boolean,
 ): Promise<LoadedFiles> {
 	const filesToLoad = extractFilesForOperations(lines, [
 		PATCH_MARKERS.UPDATE,
@@ -216,7 +220,7 @@ async function loadFiles(
 	const eols: Record<string, LineEnding> = {};
 
 	for (const filePath of filesToLoad) {
-		const absolutePath = resolveFilePath(cwd, filePath, restrictToCwd);
+		const absolutePath = resolveFilePath(cwd, filePath, restrictToCwd, restrictAbsoluteToCwd);
 		let fileContent: string;
 		try {
 			fileContent = await fs.readFile(absolutePath, encoding);
@@ -233,7 +237,7 @@ async function loadFiles(
 	for (const filePath of extractFilesForOperations(lines, [
 		PATCH_MARKERS.ADD,
 	])) {
-		const absolutePath = resolveFilePath(cwd, filePath, restrictToCwd);
+		const absolutePath = resolveFilePath(cwd, filePath, restrictToCwd, restrictAbsoluteToCwd);
 		try {
 			files[filePath] = await fs.readFile(absolutePath, encoding);
 		} catch {
@@ -318,11 +322,12 @@ async function applyChanges(
 	cwd: string,
 	encoding: BufferEncoding,
 	restrictToCwd: boolean,
+	restrictAbsoluteToCwd: boolean,
 ): Promise<string[]> {
 	const touched: string[] = [];
 
 	for (const [filePath, change] of Object.entries(changes)) {
-		const sourceAbsPath = resolveFilePath(cwd, filePath, restrictToCwd);
+		const sourceAbsPath = resolveFilePath(cwd, filePath, restrictToCwd, restrictAbsoluteToCwd);
 		switch (change.type) {
 			case PatchActionType.DELETE:
 				await fs.rm(sourceAbsPath, { force: true });
@@ -348,6 +353,7 @@ async function applyChanges(
 						cwd,
 						change.movePath,
 						restrictToCwd,
+						restrictAbsoluteToCwd,
 					);
 					await fs.mkdir(path.dirname(moveAbsPath), { recursive: true });
 					await fs.writeFile(moveAbsPath, change.newContent, { encoding });
@@ -376,13 +382,14 @@ export async function computePatchChanges(
 	cwd: string,
 	options: ApplyPatchExecutorOptions = {},
 ): Promise<{ changes: Record<string, PatchFileChange>; fuzz: number }> {
-	const { encoding = "utf-8", restrictToCwd = true } = options;
+	const { encoding = "utf-8", restrictToCwd = true, restrictAbsoluteToCwd = false } = options;
 	const normalizedInput = normalizePatchInput(patchText);
 	const loaded = await loadFiles(
 		normalizedInput.lines,
 		cwd,
 		encoding,
 		restrictToCwd,
+		restrictAbsoluteToCwd,
 	);
 	const parser = new PatchParser(normalizedInput.lines, loaded.files);
 	const { patch, fuzz } = parser.parse();
@@ -410,7 +417,7 @@ export function createApplyPatchExecutor(
 			encoding,
 			restrictToCwd,
 		});
-		const touched = await applyChanges(changes, cwd, encoding, restrictToCwd);
+		const touched = await applyChanges(changes, cwd, encoding, restrictToCwd, restrictAbsoluteToCwd);
 
 		const responseLines = [
 			"Successfully applied patch to the following files:",
