@@ -5,12 +5,12 @@
  */
 
 import { spawn } from "node:child_process";
-import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import type { AgentToolContext } from "@cline/shared";
 import { getFileIndex } from "../../../services/workspace";
 import type { SearchExecutor } from "../types";
 import { MAX_LINE_CHARS, MAX_SEARCH_OUTPUT_CHARS } from "./output-limits";
+import { readFileWithPathProtection } from "./secure-file-write";
 
 /**
  * Cap on buffered `rg --json` stdout. Each event embeds the full text of its
@@ -428,7 +428,7 @@ export function createSearchExecutor(
 			const filePath = path.join(cwd, relativePath);
 
 			try {
-				const content = await fs.readFile(filePath, "utf-8");
+				const content = await readFileWithPathProtection(cwd, filePath, "utf-8");
 				const lines = content.split("\n");
 
 				for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
