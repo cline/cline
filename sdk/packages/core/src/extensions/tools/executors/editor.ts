@@ -91,6 +91,7 @@ async function withFileOperationLock<T>(
 		}
 	}
 }
+
 function countOccurrences(content: string, needle: string): number {
 	if (needle.length === 0) return 0;
 	return content.split(needle).length - 1;
@@ -276,10 +277,14 @@ export function createEditorExecutor(
 		cwd: string,
 		_context: AgentToolContext,
 	): Promise<string> => {
-		const filePath = resolveFilePath(cwd, input.path, restrictToCwd, restrictAbsoluteToCwd);
+		const filePath = resolveFilePath(
+			cwd,
+			input.path,
+			restrictToCwd,
+			restrictAbsoluteToCwd,
+		);
 
 		return withFileOperationLock(filePath, async () => {
-	
 			if (input.insert_line != null) {
 				return insertInFile(
 					filePath,
@@ -290,9 +295,15 @@ export function createEditorExecutor(
 					cwd,
 				);
 			}
-	
+
 			if (!(await fileExists(filePath))) {
-				return createFile(filePath, input.new_text, encoding, restrictAbsoluteToCwd, cwd);
+				return createFile(
+					filePath,
+					input.new_text,
+					encoding,
+					restrictAbsoluteToCwd,
+					cwd,
+				);
 			}
 			if (input.old_text == null) {
 				// Models that fill optional params with null hit this repeatedly and
@@ -304,7 +315,7 @@ export function createEditorExecutor(
 					}. To edit an existing file, set \`old_text\` to the exact text in the file that \`new_text\` should replace (read the file first if needed). To insert instead, provide \`insert_line\`. Do not re-send this call unchanged.`,
 				);
 			}
-	
+
 			return replaceInFile(
 				filePath,
 				input.old_text,
