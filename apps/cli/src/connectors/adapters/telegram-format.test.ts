@@ -103,6 +103,19 @@ describe("telegram formatted replies", () => {
 		expect(payloads.map((payload) => payload.text).join("")).toBe(longText);
 	});
 
+	it("keeps a surrogate pair together at the Telegram message limit", () => {
+		const prefix = "a".repeat(4095);
+		const payloads = buildTelegramFormattedPayloads(
+			"telegram:123",
+			`**${prefix}😀**`,
+		);
+
+		expect(payloads.map((payload) => payload.text)).toEqual([prefix, "😀"]);
+		expect(payloads[1]?.entities).toEqual([
+			{ type: "bold", offset: 0, length: 2 },
+		]);
+	});
+
 	it("splits formatting entities across long reply chunks", () => {
 		const payloads = buildTelegramFormattedPayloads(
 			"telegram:123",
@@ -212,7 +225,7 @@ describe("telegram formatted replies", () => {
 
 	it("chunks raw fallback text when formatted send fails", async () => {
 		const { thread, posts } = createThread("telegram:123");
-		const longText = `${"x".repeat(4096)}tail`;
+		const longText = `${"x".repeat(4095)}😀tail`;
 
 		await postTelegramFormattedReply({
 			thread,
@@ -231,6 +244,6 @@ describe("telegram formatted replies", () => {
 			),
 		});
 
-		expect(posts).toEqual([{ raw: "x".repeat(4096) }, { raw: "tail" }]);
+		expect(posts).toEqual([{ raw: "x".repeat(4095) }, { raw: "😀tail" }]);
 	});
 });
