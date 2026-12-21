@@ -183,4 +183,103 @@ describe("QuitHoldHandler", () => {
 		expectNoQuit();
 		expect(container.querySelector("output")).toBeNull();
 	});
+
+	it("quits macOS Cmd+Q when hold time elapses without key repeat events", () => {
+		press();
+		advance(1_480);
+		expect(
+			invoke.mock.calls.filter(([command]) => command === "quit_app"),
+		).toHaveLength(1);
+		expect(container.querySelector("output")).toBeNull();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it("ignores a trailing repeat keydown after tick has already quit", () => {
+		press();
+		advance(1_520);
+		expect(
+			invoke.mock.calls.filter(([command]) => command === "quit_app"),
+		).toHaveLength(1);
+		press(true);
+		expect(container.querySelector("output")).toBeNull();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it("cancels a macOS Cmd+Q hold when switching to another chord while Cmd stays held", () => {
+		press();
+		advance(500);
+		act(() => {
+			window.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "w", metaKey: true }),
+			);
+		});
+		expect(container.querySelector("output")).toBeNull();
+		expect(vi.getTimerCount()).toBe(0);
+		advance(2_000);
+		expectNoQuit();
+	});
+
+	it("quits on non-macOS when holdMs is shorter than the OS repeat delay", async () => {
+		await act(async () => root.unmount());
+		vi.spyOn(window.navigator, "platform", "get").mockReturnValue("Win32");
+		root = createRoot(container);
+		await act(async () => {
+			root.render(
+				<QuitHoldHandler
+					bindings={{
+						...defaultKeybindings(false),
+						quit: { key: "Mod+Q", holdMs: 200 },
+					}}
+				/>,
+			);
+		});
+		act(() => {
+			window.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "q", ctrlKey: true }),
+			);
+		});
+		advance(200);
+		expect(
+			invoke.mock.calls.filter(([command]) => command === "quit_app"),
+		).toHaveLength(1);
+		expect(container.querySelector("output")).toBeNull();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it("quits on non-macOS even when the OS repeat gap exceeds 350ms", async () => {
+		await act(async () => root.unmount());
+		vi.spyOn(window.navigator, "platform", "get").mockReturnValue("Win32");
+		root = createRoot(container);
+		await act(async () => {
+			root.render(
+				<QuitHoldHandler
+					bindings={{
+						...defaultKeybindings(false),
+						quit: { key: "Mod+Q", holdMs: 1_000 },
+					}}
+				/>,
+			);
+		});
+		act(() => {
+			window.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "q", ctrlKey: true }),
+			);
+		});
+		advance(500);
+		act(() => {
+			window.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "q",
+					ctrlKey: true,
+					repeat: true,
+				}),
+			);
+		});
+		advance(500);
+		expect(
+			invoke.mock.calls.filter(([command]) => command === "quit_app"),
+		).toHaveLength(1);
+		expect(container.querySelector("output")).toBeNull();
+		expect(vi.getTimerCount()).toBe(0);
+	});
 });
