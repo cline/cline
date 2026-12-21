@@ -8,7 +8,7 @@
 
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { writeFileWithPathProtection } from "./secure-file-write";
+import { readFileWithPathProtection, writeFileWithPathProtection } from "./secure-file-write";
 import type { AgentToolContext } from "@cline/shared";
 import type { ApplyPatchInput } from "../schemas";
 import type { ApplyPatchExecutor } from "../types";
@@ -224,9 +224,14 @@ async function loadFiles(
 		const absolutePath = resolveFilePath(cwd, filePath, restrictToCwd, restrictAbsoluteToCwd);
 		let fileContent: string;
 		try {
-			fileContent = await fs.readFile(absolutePath, encoding);
-		} catch {
-			throw new DiffError(`File not found: ${filePath}`);
+			fileContent = restrictAbsoluteToCwd
+				? await readFileWithPathProtection(cwd, absolutePath, encoding)
+				: await fs.readFile(absolutePath, encoding);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+				throw new DiffError(`File not found: ${filePath}`);
+			}
+			throw error;
 		}
 		files[filePath] = fileContent.replace(/\r\n/g, "\n");
 		eols[filePath] = detectLineEnding(fileContent);
@@ -240,8 +245,11 @@ async function loadFiles(
 	])) {
 		const absolutePath = resolveFilePath(cwd, filePath, restrictToCwd, restrictAbsoluteToCwd);
 		try {
-			files[filePath] = await fs.readFile(absolutePath, encoding);
-		} catch {
+			files[filePath] = restrictAbsoluteToCwd
+				? await readFileWithPathProtection(cwd, absolutePath, encoding)
+				: await fs.readFile(absolutePath, encoding);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 			// Missing file is the expected case for ADD.
 		}
 	}

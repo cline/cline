@@ -2,7 +2,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { writeFileWithPathProtection } from "./secure-file-write";
+import { readFileWithPathProtection, writeFileWithPathProtection } from "./secure-file-write";
 
 describe("writeFileWithPathProtection", () => {
 	const roots: string[] = [];
@@ -32,4 +32,34 @@ describe("writeFileWithPathProtection", () => {
 		await expect(writeFileWithPathProtection(root, path.join(linkedParent, "target.txt"), "modified", "utf8")).rejects.toThrow();
 		await expect(fs.readFile(outsideFile, "utf8")).resolves.toBe("original");
 	});
+	it("reads regular workspace files through a checked file descriptor", async () => {
+		const root = await fs.mkdtemp(path.join(os.tmpdir(), "secure-read-"));
+		roots.push(root);
+		const filePath = path.join(root, "source.txt");
+		await fs.writeFile(filePath, "workspace content", "utf8");
+		await expect(readFileWithPathProtection(root, filePath, "utf8")).resolves.toBe("workspace content");
+	});
+
+	it("refuses to read a final-component symbolic link", async () => {
+		const root = await fs.mkdtemp(path.join(os.tmpdir(), "secure-read-root-"));
+		const outside = await fs.mkdtemp(path.join(os.tmpdir(), "secure-read-outside-"));
+		roots.push(root, outside);
+		const target = path.join(outside, "secret.txt");
+		const link = path.join(root, "link.txt");
+		await fs.writeFile(target, "outside content", "utf8");
+		await fs.symlink(target, link);
+		await expect(readFileWithPathProtection(root, link, "utf8")).rejects.toThrow(/Refusing to read a symlink/);
+	});
+
+	it("refuses to read through a symbolic-link parent directory", async () => {
+		const root = await fs.mkdtemp(path.join(os.tmpdir(), "secure-read-parent-"));
+		const outside = await fs.mkdtemp(path.join(os.tmpdir(), "secure-read-outside-parent-"));
+		roots.push(root, outside);
+		const target = path.join(outside, "secret.txt");
+		await fs.writeFile(target, "outside content", "utf8");
+		const link = path.join(root, "linked");
+		await fs.symlink(outside, link, "dir");
+		await expect(readFileWithPathProtection(root, path.join(link, "secret.txt"), "utf8")).rejects.toThrow();
+	});
+
 });

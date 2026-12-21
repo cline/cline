@@ -1,5 +1,5 @@
 /**
- * Hardened workspace file writes.
+ * Hardened workspace file I/O.
  *
  * Existing files are opened without following a final-component symlink, then
  * their device/inode identity is checked before truncation. Writes happen through
@@ -30,6 +30,38 @@ async function assertSafeParents(cwd: string, filePath: string): Promise<void> {
 	const rootStat = await fs.lstat(root);
 	if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
 		throw new Error(`Refusing write through symbolic-link or invalid workspace root: ${root}`);
+	}
+}
+
+export async function readFileWithPathProtection(
+	cwd: string,
+	filePath: string,
+	encoding: BufferEncoding,
+): Promise<string> {
+	await assertSafeParents(cwd, filePath);
+	const before = await fs.lstat(filePath);
+	if (before.isSymbolicLink() || !before.isFile() || before.nlink > 1) {
+		throw new Error(`Refusing to read a symlink, non-regular file, or multiply-linked file: ${filePath}`);
+	}
+	const noFollow = constants.O_NOFOLLOW ?? 0;
+	const handle = await fs.open(filePath, constants.O_RDONLY | noFollow);
+	try {
+		const opened = await handle.stat();
+		const current = await fs.lstat(filePath);
+		if (
+			!opened.isFile() ||
+			opened.dev !== before.dev ||
+			opened.ino !== before.ino ||
+			current.isSymbolicLink() ||
+			current.dev !== before.dev ||
+			current.ino !== before.ino ||
+			current.nlink > 1
+		) {
+			throw new Error(`File identity changed during secure read: ${filePath}`);
+		}
+		return await handle.readFile({ encoding });
+	} finally {
+		await handle.close();
 	}
 }
 

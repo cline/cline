@@ -6,7 +6,7 @@
 
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { writeFileWithPathProtection } from "./secure-file-write";
+import { readFileWithPathProtection, writeFileWithPathProtection } from "./secure-file-write";
 import type { AgentToolContext } from "@cline/shared";
 import type { EditFileInput } from "../schemas";
 import type { EditorExecutor } from "../types";
@@ -173,7 +173,9 @@ async function replaceInFile(
 	secureWrites: boolean,
 	cwd: string,
 ): Promise<string> {
-	const content = await fs.readFile(filePath, encoding);
+	const content = secureWrites
+		? await readFileWithPathProtection(cwd, filePath, encoding)
+		: await fs.readFile(filePath, encoding);
 	const eol = detectLineEnding(content);
 	const normalizedOldStr = normalizeLineEndings(oldStr, eol);
 	const normalizedNewStr = normalizeLineEndings(newStr ?? "", eol);
