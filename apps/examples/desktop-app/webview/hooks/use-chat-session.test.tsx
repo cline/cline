@@ -3527,6 +3527,312 @@ describe("useChatSession", () => {
 		expect(current.status).toBe("running");
 	});
 
+	it("keeps a running local session running across pre-attach and live attach when transcript ends on assistant narration", async () => {
+		const sessionId = "ses-local-running-reopen";
+		const attachDeferred = deferred<{ sessionId: string; status: string }>();
+		const attachStarted = deferred<void>();
+		invokeMock.mockImplementation(
+			async (command: string, args?: Record<string, unknown>) => {
+				if (command === "get_process_context") {
+					return { cwd: "/workspace/cline", workspaceRoot: "/workspace/cline" };
+				}
+				if (command === "read_session_messages") {
+					return [
+						{
+							id: "u-1",
+							sessionId,
+							role: "user",
+							content: "Run the build",
+							createdAt: 1,
+						},
+						{
+							id: "a-1",
+							sessionId,
+							role: "assistant",
+							content: "Running the build now.",
+							createdAt: 2,
+						},
+						{
+							id: "t-1",
+							sessionId,
+							role: "tool",
+							content: "{}",
+							createdAt: 3,
+						},
+					];
+				}
+				if (command === "chat_session_command") {
+					const request = args?.request as { action?: string } | undefined;
+					if (request?.action === "attach") {
+						attachStarted.resolve();
+						return await attachDeferred.promise;
+					}
+				}
+				return [];
+			},
+		);
+
+		let hydration!: Promise<void>;
+		await act(async () => {
+			hydration = current.hydrateSession({
+				sessionId,
+				origin: "local",
+				status: "running",
+				provider: "anthropic",
+				model: "claude-sonnet-4-5",
+				cwd: "/workspace/cline",
+				workspaceRoot: "/workspace/cline",
+				startedAt: "2026-08-06T00:00:00.000Z",
+			});
+			await attachStarted.promise;
+		});
+
+		// Pre-attach must not flash to "completed" while attach is in flight.
+		expect(current.status).toBe("running");
+
+		await act(async () => {
+			attachDeferred.resolve({ sessionId, status: "running" });
+			await hydration;
+		});
+
+		// Post-attach must preserve the live "running" status.
+		expect(current.status).toBe("running");
+	});
+
+	it("falls back to inferHydratedChatStatus when attach fails on an assistant-ended running session", async () => {
+		const sessionId = "ses-local-orphan-reopen";
+		invokeMock.mockImplementation(
+			async (command: string, args?: Record<string, unknown>) => {
+				if (command === "get_process_context") {
+					return { cwd: "/workspace/cline", workspaceRoot: "/workspace/cline" };
+				}
+				if (command === "read_session_messages") {
+					return [
+						{
+							id: "u-1",
+							sessionId,
+							role: "user",
+							content: "Summarize",
+							createdAt: 1,
+						},
+						{
+							id: "a-1",
+							sessionId,
+							role: "assistant",
+							content: "Here is the summary.",
+							createdAt: 2,
+						},
+					];
+				}
+				if (command === "chat_session_command") {
+					const request = args?.request as { action?: string } | undefined;
+					if (request?.action === "attach") {
+						throw new Error("attach failed");
+					}
+				}
+				return [];
+			},
+		);
+
+		await act(async () => {
+			await current.hydrateSession({
+				sessionId,
+				origin: "local",
+				status: "running",
+				provider: "anthropic",
+				model: "claude-sonnet-4-5",
+				cwd: "/workspace/cline",
+				workspaceRoot: "/workspace/cline",
+				startedAt: "2026-08-06T00:00:00.000Z",
+			});
+		});
+
+		expect(current.status).toBe("completed");
+	});
+
+	it("does not overwrite a newer terminal status event received while attach is in flight", async () => {
+		const sessionId = "ses-local-status-race";
+		const attachDeferred = deferred<{ sessionId: string; status: string }>();
+		const attachStarted = deferred<void>();
+		invokeMock.mockImplementation(
+			async (command: string, args?: Record<string, unknown>) => {
+				if (command === "get_process_context") {
+					return { cwd: "/workspace/cline", workspaceRoot: "/workspace/cline" };
+				}
+				if (command === "read_session_messages") {
+					return [
+						{
+							id: "u-1",
+							sessionId,
+							role: "user",
+							content: "Do work",
+							createdAt: 1,
+						},
+						{
+							id: "a-1",
+							sessionId,
+							role: "assistant",
+							content: "Working...",
+							createdAt: 2,
+						},
+					];
+				}
+				if (command === "chat_session_command") {
+					const request = args?.request as { action?: string } | undefined;
+					if (request?.action === "attach") {
+						attachStarted.resolve();
+						return await attachDeferred.promise;
+					}
+				}
+				return [];
+			},
+		);
+
+		let hydration!: Promise<void>;
+		await act(async () => {
+			hydration = current.hydrateSession({
+				sessionId,
+				origin: "local",
+				status: "running",
+				provider: "anthropic",
+				model: "claude-sonnet-4-5",
+				cwd: "/workspace/cline",
+				workspaceRoot: "/workspace/cline",
+				startedAt: "2026-08-06T00:00:00.000Z",
+			});
+			await attachStarted.promise;
+		});
+
+		await act(async () => {
+			handlerFor("chat_session_ended")({
+				sessionId,
+				reason: "aborted",
+			});
+		});
+		expect(current.status).toBe("cancelled");
+
+		await act(async () => {
+			attachDeferred.resolve({ sessionId, status: "running" });
+			await hydration;
+		});
+
+		expect(current.status).toBe("cancelled");
+	});
+
+	it("maps raw runtime aborted status from attach to cancelled", async () => {
+		const sessionId = "ses-local-raw-aborted";
+		invokeMock.mockImplementation(
+			async (command: string, args?: Record<string, unknown>) => {
+				if (command === "get_process_context") {
+					return { cwd: "/workspace/cline", workspaceRoot: "/workspace/cline" };
+				}
+				if (command === "read_session_messages") {
+					return [
+						{
+							id: "u-1",
+							sessionId,
+							role: "user",
+							content: "Stop this",
+							createdAt: 1,
+						},
+					];
+				}
+				if (command === "chat_session_command") {
+					const request = args?.request as { action?: string } | undefined;
+					if (request?.action === "attach") {
+						return { sessionId, status: "aborted" };
+					}
+				}
+				return [];
+			},
+		);
+
+		await act(async () => {
+			await current.hydrateSession({
+				sessionId,
+				origin: "local",
+				status: "running",
+				provider: "anthropic",
+				model: "claude-sonnet-4-5",
+				cwd: "/workspace/cline",
+				workspaceRoot: "/workspace/cline",
+				startedAt: "2026-08-06T00:00:00.000Z",
+			});
+		});
+
+		expect(current.status).toBe("cancelled");
+	});
+
+	it("keeps stopping status when abort is called while attach is in flight", async () => {
+		const sessionId = "ses-local-abort-race";
+		const attachDeferred = deferred<{ sessionId: string; status: string }>();
+		const attachStarted = deferred<void>();
+		const abortDeferred = deferred<Record<string, unknown>>();
+		invokeMock.mockImplementation(
+			async (command: string, args?: Record<string, unknown>) => {
+				if (command === "get_process_context") {
+					return { cwd: "/workspace/cline", workspaceRoot: "/workspace/cline" };
+				}
+				if (command === "read_session_messages") {
+					return [
+						{
+							id: "u-1",
+							sessionId,
+							role: "user",
+							content: "Run task",
+							createdAt: 1,
+						},
+						{
+							id: "a-1",
+							sessionId,
+							role: "assistant",
+							content: "Working...",
+							createdAt: 2,
+						},
+					];
+				}
+				if (command === "chat_session_command") {
+					const request = args?.request as { action?: string } | undefined;
+					if (request?.action === "attach") {
+						attachStarted.resolve();
+						return await attachDeferred.promise;
+					}
+					if (request?.action === "abort") {
+						return await abortDeferred.promise;
+					}
+				}
+				return [];
+			},
+		);
+
+		let hydration!: Promise<void>;
+		await act(async () => {
+			hydration = current.hydrateSession({
+				sessionId,
+				origin: "local",
+				status: "running",
+				provider: "anthropic",
+				model: "claude-sonnet-4-5",
+				cwd: "/workspace/cline",
+				workspaceRoot: "/workspace/cline",
+				startedAt: "2026-08-06T00:00:00.000Z",
+			});
+			await attachStarted.promise;
+		});
+
+		await act(async () => {
+			void current.abort();
+		});
+		expect(current.status).toBe("stopping");
+
+		await act(async () => {
+			attachDeferred.resolve({ sessionId, status: "running" });
+			await hydration;
+		});
+
+		expect(current.status).toBe("stopping");
+	});
+
 	it("restores a cloud session's persisted branch during hydration", async () => {
 		invokeMock.mockImplementation(
 			async (command: string, args?: Record<string, unknown>) => {

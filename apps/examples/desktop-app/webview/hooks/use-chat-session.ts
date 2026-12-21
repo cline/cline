@@ -3999,6 +3999,13 @@ export function useChatSession(environmentId: string) {
 			}
 			const requestId = hydrationRequestIdRef.current + 1;
 			const hydrationStartedAt = Date.now();
+			const statusRevisionAtHydrate = authoritativeStatusRevisionRef.current;
+			const turnEpochAtHydrate = turnEpochRef.current;
+			const canApplyHydratedStatus = () =>
+				!abortedRef.current &&
+				authoritativeStatusRevisionRef.current === statusRevisionAtHydrate &&
+				turnEpochRef.current === turnEpochAtHydrate &&
+				activePromptSubmissionsRef.current === 0;
 			hydrationRequestIdRef.current = requestId;
 			setIsCloudSessionExpired(
 				session.origin === "cloud" && session.status === "expired",
@@ -4075,12 +4082,14 @@ export function useChatSession(environmentId: string) {
 				}
 				setRawTranscript("");
 				resetCounters();
-				setStatus(
-					session.origin === "cloud"
-						? (mapCloudRuntimeStatus(sessionStatus) ??
-								inferHydratedChatStatus(sessionStatus, msgs))
-						: inferHydratedChatStatus(sessionStatus, msgs),
-				);
+				if (canApplyHydratedStatus()) {
+					setStatus(
+						session.origin === "cloud"
+							? (mapCloudRuntimeStatus(sessionStatus) ??
+									inferHydratedChatStatus(sessionStatus, msgs))
+							: mapSessionRecordStatus(sessionStatus),
+					);
+				}
 				void refreshSessionDiffSummary(session.sessionId);
 			};
 
@@ -4201,19 +4210,20 @@ export function useChatSession(environmentId: string) {
 				}
 
 				if (historyMessages.length > 0) {
-					setStatus(
-						session.origin === "cloud"
-							? (mapCloudRuntimeStatus(attached?.status || session.status) ??
-									inferHydratedChatStatus(
-										(attached?.status ||
-											session.status) as SessionHistoryStatus,
-										historyMessages,
-									))
-							: inferHydratedChatStatus(
-									(attached?.status || session.status) as SessionHistoryStatus,
-									historyMessages,
-								),
-					);
+					if (canApplyHydratedStatus()) {
+						setStatus(
+							session.origin === "cloud"
+								? (mapCloudRuntimeStatus(attached?.status || session.status) ??
+										inferHydratedChatStatus(
+											(attached?.status ||
+												session.status) as SessionHistoryStatus,
+											historyMessages,
+										))
+								: attached?.status
+									? mapSessionRecordStatus(attached.status)
+									: inferHydratedChatStatus(session.status, historyMessages),
+						);
+					}
 					return;
 				}
 
