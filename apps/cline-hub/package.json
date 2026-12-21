@@ -2,7 +2,7 @@
 	"name": "@cline/cline-hub",
 	"version": "0.0.0",
 	"private": true,
-	"description": "Browser dashboard for the Cline hub: live clients, sessions, streaming chat, and hub restart.",
+	"description": "Browser dashboard for BF2B-DEV-AI: live clients, sessions, streaming chat, and hub restart.",
 	"type": "module",
 	"exports": {
 		".": "./src/server.ts"
