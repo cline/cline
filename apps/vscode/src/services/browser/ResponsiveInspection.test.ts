@@ -122,6 +122,29 @@ describe("captureVisualInspection", () => {
 			expect(setViewport).toHaveBeenLastCalledWith({ width: 1280, height: 800 })
 		} finally { await rm(directory, { recursive: true, force: true }) }
 	})
+	it("accepts Windows drive paths as local design references", async () => {
+		const { page } = mockPage()
+		const directory = await mkdtemp(path.join(os.tmpdir(), "bf2b-visual-"))
+		try {
+			const screenshot = vi.fn(async () => Buffer.from("png"))
+			;(page as unknown as { screenshot: typeof screenshot }).screenshot = screenshot
+			const report = await captureVisualInspection(page, [{ name: "mobile", width: 375, height: 812 }], directory, [
+				{ label: "Windows Figma export", source: "C:\\Designs\\homepage.png" },
+			])
+			expect(report.designReferences[0]?.source).toBe("C:\\Designs\\homepage.png")
+		} finally { await rm(directory, { recursive: true, force: true }) }
+	})
+
+	it("rejects malformed design reference values without throwing a type error", async () => {
+		const { page } = mockPage()
+		const directory = await mkdtemp(path.join(os.tmpdir(), "bf2b-visual-"))
+		try {
+			await expect(captureVisualInspection(page, [{ name: "mobile", width: 375, height: 812 }], directory, [
+				{ label: 42, source: "https://example.com" } as unknown as { label: string; source: string },
+			])).rejects.toThrow("string label and source")
+		} finally { await rm(directory, { recursive: true, force: true }) }
+	})
+
 	it("rejects relative output paths and unsafe reference schemes", async () => {
 		const { page } = mockPage()
 		await expect(captureVisualInspection(page, [{ name: "mobile", width: 375, height: 812 }], "relative/path")).rejects.toThrow("absolute")

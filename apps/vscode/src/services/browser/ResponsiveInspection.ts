@@ -140,7 +140,10 @@ export interface VisualInspectionReport {
 function normalizeDesignReferences(references: VisualDesignReference[]): VisualDesignReference[] {
 	if (!Array.isArray(references) || references.length > 10) throw new Error("Visual inspection accepts at most 10 design references")
 	return references.map((reference) => {
-		const label = reference?.label?.trim(), source = reference?.source?.trim()
+		if (!reference || typeof reference.label !== "string" || typeof reference.source !== "string") {
+			throw new Error("Each design reference requires a string label and source")
+		}
+		const label = reference.label.trim(), source = reference.source.trim()
 		if (!label || label.length > 120 || !source || source.length > 2048) throw new Error("Each design reference requires a label (max 120) and source (max 2048)")
 		const isWindowsDrivePath = /^[a-z]:[\\/]/i.test(source)
 		const scheme = isWindowsDrivePath ? undefined : source.match(/^([a-z][a-z0-9+.-]*):/i)?.[1]?.toLowerCase()
