@@ -4,6 +4,7 @@
  * Built-in implementation for fetching web content using native fetch.
  */
 
+import { isIP } from "node:net";
 import type { AgentToolContext } from "@cline/shared";
 import type { WebFetchExecutor } from "../types";
 
@@ -78,6 +79,42 @@ function htmlToText(html: string): string {
 	);
 }
 
+/** Reject local and non-public IP-literal destinations before every request. */
+function assertPublicHttpUrl(url: URL): void {
+	if (url.protocol !== "http:" && url.protocol !== "https:") {
+		throw new Error("Only http and https URLs are supported");
+	}
+	const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+	if (
+		!host ||
+		host === "localhost" ||
+		host.endsWith(".localhost") ||
+		host.endsWith(".local") ||
+		host.endsWith(".internal") ||
+		host.endsWith(".test")
+	) {
+		throw new Error("Blocked request to a local or reserved hostname");
+	}
+	const version = isIP(host);
+	if (version === 6) {
+		throw new Error("Blocked request to an IPv6 literal address");
+	}
+	if (version === 4) {
+		const [a, b, c] = host.split(".").map(Number);
+		const blocked =
+			a === 0 || a === 10 || a === 127 || a >= 224 ||
+			(a === 100 && b >= 64 && b <= 127) ||
+			(a === 169 && b === 254) ||
+			(a === 172 && b >= 16 && b <= 31) ||
+			(a === 192 && (b === 168 || (b === 0 && (c === 0 || c === 2)))) ||
+			(a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
+			(a === 203 && b === 0 && c === 113);
+		if (blocked) {
+			throw new Error("Blocked request to a non-public IPv4 address");
+		}
+	}
+}
+
 /**
  * Create a web fetch executor using native fetch
  *
@@ -104,7 +141,7 @@ export function createWebFetchExecutor(
 		userAgent = "Mozilla/5.0 (compatible; AgentBot/1.0)",
 		headers = {},
 		followRedirects = true,
-		// maxRedirects is available in options but native fetch handles it automatically
+		maxRedirects = 5
 	} = options;
 
 	return async (
@@ -120,12 +157,7 @@ export function createWebFetchExecutor(
 			throw new Error(`Invalid URL: ${url}`);
 		}
 
-		// Only allow http and https
-		if (!["http:", "https:"].includes(parsedUrl.protocol)) {
-			throw new Error(
-				`Invalid protocol: ${parsedUrl.protocol}. Only http and https are supported.`,
-			);
-		}
+		assertPublicHttpUrl(parsedUrl);
 
 		// Create abort controller for timeout
 		const controller = new AbortController();
@@ -139,25 +171,37 @@ export function createWebFetchExecutor(
 		}
 
 		try {
-			const response = await fetch(url, {
-				method: "GET",
-				headers: {
-					"User-Agent": userAgent,
-					Accept:
-						"text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.7",
-					"Accept-Language": "en-US,en;q=0.9",
-					...headers,
-				},
-				redirect: followRedirects ? "follow" : "manual",
-				signal: controller.signal,
-			});
-
-			clearTimeout(timeout);
-
-			// Check for redirect limit (if we're checking manually)
-			if (!followRedirects && response.status >= 300 && response.status < 400) {
+			let currentUrl = parsedUrl;
+			let response: Response;
+			let redirectCount = 0;
+			while (true) {
+				assertPublicHttpUrl(currentUrl);
+				response = await fetch(currentUrl, {
+					method: "GET",
+					headers: {
+						"User-Agent": userAgent,
+						Accept:
+							"text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.7",
+						"Accept-Language": "en-US,en;q=0.9",
+						...headers,
+					},
+					redirect: "manual",
+					signal: controller.signal,
+				});
+				if (response.status < 300 || response.status >= 400) break;
 				const location = response.headers.get("location");
-				return `Redirect to: ${location}`;
+				if (!followRedirects) return `Redirect to: ${location}`;
+				if (!location) {
+					throw new Error("Redirect response is missing a Location header");
+				}
+				if (redirectCount >= maxRedirects) {
+					throw new Error(`Too many redirects: maximum is ${maxRedirects}`);
+				}
+				const nextUrl = new URL(location, currentUrl);
+				assertPublicHttpUrl(nextUrl);
+				await response.body?.cancel().catch(() => {});
+				currentUrl = nextUrl;
+				redirectCount += 1;
 			}
 
 			// Check response status
@@ -225,7 +269,7 @@ export function createWebFetchExecutor(
 
 			// Format output with metadata
 			const outputLines = [
-				`URL: ${url}`,
+				`URL: ${currentUrl.href}`,
 				`Content-Type: ${contentType}`,
 				`Size: ${totalSize} bytes`,
 				``,
@@ -253,6 +297,7 @@ export function createWebFetchExecutor(
 			}
 			throw new Error(`Fetch failed: ${String(error)}`);
 		} finally {
+			clearTimeout(timeout);
 			if (context.signal && contextAbortHandler) {
 				context.signal.removeEventListener("abort", contextAbortHandler);
 			}
