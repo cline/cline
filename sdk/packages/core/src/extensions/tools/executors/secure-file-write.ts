@@ -65,6 +65,38 @@ export async function readFileWithPathProtection(
 	}
 }
 
+
+export async function readFileBufferWithPathProtection(
+	cwd: string,
+	filePath: string,
+): Promise<Buffer> {
+	await assertSafeParents(cwd, filePath);
+	const before = await fs.lstat(filePath);
+	if (before.isSymbolicLink() || !before.isFile() || before.nlink > 1) {
+		throw new Error(`Refusing to read a symlink, non-regular file, or multiply-linked file: ${filePath}`);
+	}
+	const noFollow = constants.O_NOFOLLOW ?? 0;
+	const handle = await fs.open(filePath, constants.O_RDONLY | noFollow);
+	try {
+		const opened = await handle.stat();
+		const current = await fs.lstat(filePath);
+		if (
+			!opened.isFile() ||
+			opened.dev !== before.dev ||
+			opened.ino !== before.ino ||
+			current.isSymbolicLink() ||
+			current.dev !== before.dev ||
+			current.ino !== before.ino ||
+			current.nlink > 1
+		) {
+			throw new Error(`File identity changed during secure read: ${filePath}`);
+		}
+		return await handle.readFile();
+	} finally {
+		await handle.close();
+	}
+}
+
 export async function writeFileWithPathProtection(
 	cwd: string,
 	filePath: string,
