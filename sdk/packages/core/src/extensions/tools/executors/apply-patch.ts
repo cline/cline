@@ -406,7 +406,7 @@ export async function computePatchChanges(
 export function createApplyPatchExecutor(
 	options: ApplyPatchExecutorOptions = {},
 ): ApplyPatchExecutor {
-	const { encoding = "utf-8", restrictToCwd = true } = options;
+	const { encoding = "utf-8", restrictToCwd = true, restrictAbsoluteToCwd = false } = options;
 
 	return async (
 		input: ApplyPatchInput,
@@ -416,6 +416,7 @@ export function createApplyPatchExecutor(
 		const { changes, fuzz } = await computePatchChanges(input.input, cwd, {
 			encoding,
 			restrictToCwd,
+			restrictAbsoluteToCwd,
 		});
 		const touched = await applyChanges(changes, cwd, encoding, restrictToCwd, restrictAbsoluteToCwd);
 
