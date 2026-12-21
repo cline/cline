@@ -28,12 +28,12 @@ export interface EditorExecutorOptions {
 
 	/**
 	 * Restrict relative-path file operations to paths inside cwd.
-	 * Absolute paths are always accepted as-is.
+	 * Absolute paths must remain inside cwd.
 	 * @default true
 	 */
 	restrictToCwd?: boolean;
 
-	/** Restrict absolute paths to cwd as well as relative paths. @default false */
+	/** Restrict absolute paths to cwd as well as relative paths. @default true */
 	restrictAbsoluteToCwd?: boolean;
 
 	/**
@@ -236,7 +236,7 @@ export function createEditorExecutor(
 	const {
 		encoding = "utf-8",
 		restrictToCwd = true,
-		restrictAbsoluteToCwd = false,
+		restrictAbsoluteToCwd = true,
 		maxDiffLines = 200,
 	} = options;
 

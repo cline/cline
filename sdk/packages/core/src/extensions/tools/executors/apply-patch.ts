@@ -55,7 +55,7 @@ export interface ApplyPatchExecutorOptions {
 	 */
 	restrictToCwd?: boolean;
 
-	/** Restrict absolute paths to cwd as well as relative paths. @default false */
+	/** Restrict absolute paths to cwd as well as relative paths. @default true */
 	restrictAbsoluteToCwd?: boolean;
 }
 
@@ -331,6 +331,9 @@ async function applyChanges(
 		const sourceAbsPath = resolveFilePath(cwd, filePath, restrictToCwd, restrictAbsoluteToCwd);
 		switch (change.type) {
 			case PatchActionType.DELETE:
+				if (restrictAbsoluteToCwd) {
+					throw new DiffError("Secure DELETE is temporarily unavailable until descriptor-relative filesystem operations are implemented.");
+				}
 				await fs.rm(sourceAbsPath, { force: true });
 				touched.push(`${filePath}: [deleted]`);
 				break;
@@ -354,6 +357,9 @@ async function applyChanges(
 				}
 
 				if (change.movePath) {
+					if (restrictAbsoluteToCwd) {
+						throw new DiffError("Secure MOVE is temporarily unavailable until descriptor-relative filesystem operations are implemented.");
+					}
 					const moveAbsPath = resolveFilePath(
 						cwd,
 						change.movePath,

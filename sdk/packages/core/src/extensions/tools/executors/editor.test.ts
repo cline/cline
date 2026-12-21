@@ -312,6 +312,21 @@ describe("createEditorExecutor", () => {
 			await fs.rm(dir, { recursive: true, force: true });
 		}
 	});
+	it("rejects absolute paths outside cwd by default", async () => {
+		const root = await fs.mkdtemp(path.join(os.tmpdir(), "agents-editor-root-"));
+		const outside = await fs.mkdtemp(path.join(os.tmpdir(), "agents-editor-outside-"));
+		const target = path.join(outside, "outside.txt");
+		try {
+			await fs.writeFile(target, "unchanged", "utf-8");
+			const editor = createEditorExecutor();
+			await expect(editor({ path: target, new_text: "blocked" }, root, context)).rejects.toThrow("Path must stay within cwd");
+			await expect(fs.readFile(target, "utf-8")).resolves.toBe("unchanged");
+		} finally {
+			await fs.rm(root, { recursive: true, force: true });
+			await fs.rm(outside, { recursive: true, force: true });
+		}
+	});
+
 	it("rejects absolute paths outside cwd when explicitly restricted", async () => {
 		const root = await fs.mkdtemp(path.join(os.tmpdir(), "agents-editor-root-"));
 		const outside = await fs.mkdtemp(path.join(os.tmpdir(), "agents-editor-outside-"));

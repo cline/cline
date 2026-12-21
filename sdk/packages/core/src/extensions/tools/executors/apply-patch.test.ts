@@ -186,7 +186,7 @@ describe("createApplyPatchExecutor", () => {
 	it("preserves CRLF line endings when a patch moves a CRLF file", async () => {
 		const filePath = path.join(tempDir, "old.txt");
 		await fs.writeFile(filePath, "one\r\ntwo", "utf-8");
-		const execute = createApplyPatchExecutor();
+		const execute = createApplyPatchExecutor({ restrictAbsoluteToCwd: false });
 
 		await execute(
 			{
@@ -297,6 +297,25 @@ describe("createApplyPatchExecutor", () => {
 
 		await expect(fs.readFile(filePath, "utf-8")).resolves.toBe(original);
 	});
+	it("rejects DELETE in secure mode until descriptor-relative unlink is available", async () => {
+		const filePath = path.join(tempDir, "protected.txt");
+		await fs.writeFile(filePath, "preserve me", "utf-8");
+		const execute = createApplyPatchExecutor();
+		const patch = ["*** Begin Patch", "*** Delete File: protected.txt", "*** End Patch"].join("\n");
+		await expect(execute({ input: patch }, tempDir, {} as never)).rejects.toThrow("Secure DELETE is temporarily unavailable");
+		await expect(fs.readFile(filePath, "utf-8")).resolves.toBe("preserve me");
+	});
+
+	it("rejects MOVE in secure mode until descriptor-relative rename is available", async () => {
+		const filePath = path.join(tempDir, "source.txt");
+		await fs.writeFile(filePath, "preserve me", "utf-8");
+		const execute = createApplyPatchExecutor();
+		const patch = ["*** Begin Patch", "*** Update File: source.txt", "*** Move to: destination.txt", "@@", " preserve me", "*** End Patch"].join("\n");
+		await expect(execute({ input: patch }, tempDir, {} as never)).rejects.toThrow("Secure MOVE is temporarily unavailable");
+		await expect(fs.readFile(filePath, "utf-8")).resolves.toBe("preserve me");
+		await expect(fs.access(path.join(tempDir, "destination.txt"))).rejects.toThrow();
+	});
+
 	it("rejects absolute patch targets outside cwd when explicitly restricted", async () => {
 		const outside = await fs.mkdtemp(path.join(os.tmpdir(), "apply-patch-outside-"));
 		const target = path.join(outside, "blocked.txt");
