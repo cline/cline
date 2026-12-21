@@ -41,7 +41,7 @@ export async function writeFileWithPathProtection(
 ): Promise<void> {
 	await assertSafeParents(cwd, filePath);
 	const noFollow = constants.O_NOFOLLOW ?? 0;
-	let before;
+	let before: Awaited<ReturnType<typeof fs.lstat>>;
 	try {
 		before = await fs.lstat(filePath);
 	} catch (error) {
