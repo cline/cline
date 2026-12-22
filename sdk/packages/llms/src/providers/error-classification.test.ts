@@ -105,6 +105,14 @@ describe("classifyProviderError", () => {
 			).toBe("context_window_exceeded");
 		});
 
+		it("classifies a flattened llama.cpp context-size rejection", () => {
+			expect(
+				classifyProviderError(
+					"request (131107 tokens) exceeds the available context size (131072 tokens), try increasing it",
+				),
+			).toBe("context_window_exceeded");
+		});
+
 		it("classifies an already-flattened message string", () => {
 			expect(
 				classifyProviderError(
@@ -259,6 +267,25 @@ describe("classifyProviderError", () => {
 			expect(classifyProviderError(overflowApiCallError())).toBe(
 				"context_window_exceeded",
 			);
+		});
+
+		it("classifies a llama.cpp APICallError 400 by its exceed_context_size_error type", () => {
+			const error = new APICallError({
+				message: "Bad Request",
+				url: "http://localhost:8080/v1/chat/completions",
+				requestBodyValues: {},
+				statusCode: 400,
+				responseBody: JSON.stringify({
+					error: {
+						code: 400,
+						message: "Bad Request",
+						type: "exceed_context_size_error",
+						n_prompt_tokens: 131107,
+						n_ctx: 131072,
+					},
+				}),
+			});
+			expect(classifyProviderError(error)).toBe("context_window_exceeded");
 		});
 
 		it("treats the typed statusCode as authoritative: 429 vetoes token wording", () => {
