@@ -1722,4 +1722,107 @@ describe("formatMessagesForAiSdk - models without image support", () => {
 			value: ["boom", IMAGE_UNSUPPORTED_PLACEHOLDER],
 		});
 	});
+
+	it("prioritizes newer turns over historical media when aggregate media exceeds the budget", () => {
+		// Each image is ~4.2 MiB encoded (under the 5 MiB per-image cap),
+		// so two historical images + one new small image exceed the 8 MiB total cap.
+		const oldestImage = imageData(3_150_000, 1);
+		const middleImage = imageData(3_150_000, 2);
+		const latestImage = imageData(16, 3);
+
+		const messages = formatMessagesForAiSdk(undefined, [
+			{
+				role: "user",
+				content: [
+					{
+						type: "tool-result",
+						toolCallId: "call_1",
+						toolName: "read_files",
+						output: [
+							{
+								query: "/tmp/old.png",
+								result: [
+									"Successfully read image",
+									{
+										type: "image",
+										data: oldestImage,
+										mediaType: "image/png",
+									},
+								],
+								success: true,
+							},
+						],
+					},
+				],
+			},
+			{
+				role: "assistant",
+				content: "Inspected old.png",
+			},
+			{
+				role: "user",
+				content: [
+					{
+						type: "tool-result",
+						toolCallId: "call_2",
+						toolName: "read_files",
+						output: [
+							{
+								query: "/tmp/mid.png",
+								result: [
+									"Successfully read image",
+									{
+										type: "image",
+										data: middleImage,
+										mediaType: "image/png",
+									},
+								],
+								success: true,
+							},
+						],
+					},
+				],
+			},
+			{
+				role: "assistant",
+				content: "Inspected mid.png",
+			},
+			{
+				role: "user",
+				content: [
+					{
+						type: "tool-result",
+						toolCallId: "call_3",
+						toolName: "read_files",
+						output: [
+							{
+								query: "/tmp/latest.png",
+								result: [
+									"Successfully read image",
+									{
+										type: "image",
+										data: latestImage,
+										mediaType: "image/png",
+									},
+								],
+								success: true,
+							},
+						],
+					},
+				],
+			},
+		]);
+
+		expect(messages).toHaveLength(5);
+		// Oldest turn's image should be omitted while middle and latest are kept.
+		expect(JSON.stringify(messages[0])).toContain(
+			"[media omitted: invalid or exceeds size limit]",
+		);
+		expect(JSON.stringify(messages[0])).not.toContain(oldestImage);
+		expect(JSON.stringify(messages[2])).toContain(middleImage);
+		expect(JSON.stringify(messages[4])).toContain(latestImage);
+		expect(JSON.stringify(messages[4])).not.toContain(
+			"[media omitted: invalid or exceeds size limit]",
+		);
+	});
 });
