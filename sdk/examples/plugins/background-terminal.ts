@@ -15,6 +15,11 @@ import {
 	type AgentToolContext,
 	createTool,
 } from "@cline/core";
+import {
+	getDefaultShell,
+	getShellInvocation,
+	getShellKind,
+} from "@cline/shared";
 
 /**
  * Background Terminal Plugin Example
@@ -56,7 +61,12 @@ declare global {
 	var __clinePluginHost: ClinePluginHost | undefined;
 }
 
-const DEFAULT_SHELL = process.env.SHELL || "/bin/zsh";
+// Windows has no POSIX login shell: default to the SDK's platform shell
+// (PowerShell) so PowerShell commands issued on Windows run with matching flags.
+const DEFAULT_SHELL =
+	process.platform === "win32"
+		? getDefaultShell(process.platform)
+		: process.env.SHELL || "/bin/zsh";
 const CLINE_DATA_DIR =
 	process.env.CLINE_DATA_DIR || join(homedir(), ".cline", "data");
 const JOBS_DIR = join(CLINE_DATA_DIR, "plugins", "background-shell", "jobs");
@@ -174,6 +184,15 @@ function emitSteer(sessionId: string | undefined, prompt: string) {
 	});
 }
 
+function buildShellInvocation(shell: string, command: string) {
+	// Keep the login-shell flag for POSIX shells so profile-defined PATH entries
+	// (Homebrew, nvm, …) are available to long-running background jobs.
+	if (getShellKind(shell) === "posix") {
+		return { executable: shell, args: ["-lc", command] };
+	}
+	return getShellInvocation(shell, command);
+}
+
 function startCommand(
 	command: string,
 	cwd: string,
@@ -188,14 +207,28 @@ function startCommand(
 	const outPath = stdoutPath(jobId);
 	const errPath = stderrPath(jobId);
 
-	const child = spawn(shell, ["-lc", command], {
+	const invocation = buildShellInvocation(shell, command);
+	// PowerShell receives the script body on stdin (see getShellInvocation);
+	// POSIX and cmd.exe shells keep stdin closed so commands that read stdin
+	// observe EOF instead of hanging on an open pipe.
+	const usesStdin = invocation.input !== undefined;
+	const child = spawn(invocation.executable, invocation.args, {
 		cwd,
-		detached: true,
-		stdio: ["ignore", "pipe", "pipe"],
+		// On Windows, detached: true combined with windowsHide: true makes
+		// PowerShell exit immediately without running the script or emitting
+		// output, so Windows jobs stay attached to the host and are unref'd below.
+		detached: process.platform !== "win32",
+		stdio: [usesStdin ? "pipe" : "ignore", "pipe", "pipe"],
 		env: process.env,
 		// Prevent a console window from flashing on Windows.
 		windowsHide: true,
 	});
+	if (invocation.input !== undefined) {
+		// A failed spawn tears down stdin; ignore its write error and let the
+		// child error/close handlers report the failure.
+		child.stdin?.on("error", () => {});
+		child.stdin?.end(invocation.input);
+	}
 
 	const record: JobRecord = {
 		jobId,
@@ -219,34 +252,36 @@ function startCommand(
 	child.stderr?.on("data", (chunk) => {
 		appendFileSync(errPath, chunk);
 	});
-	child.on("error", (error) => {
-		const current = readJob(jobId);
-		const updated = {
-			...current,
-			status: /** @type {JobStatus} */ ("failed"),
-			completedAt: new Date().toISOString(),
-			exitCode: null,
-			signal: null,
-		};
-		appendFileSync(errPath, `${error.message}\n`);
-		writeJob(updated);
-		if (updated.notifyParent) {
-			emitSteer(updated.sessionId, formatCompletionMessage(updated));
+	// A failed spawn emits both `error` and `close`; finalize once so each job
+	// writes its terminal state and notifies the parent exactly one time.
+	let finalized = false;
+	const finalize = (
+		status: JobStatus,
+		exitCode: number | null,
+		signal: NodeJS.Signals | null,
+	) => {
+		if (finalized) {
+			return;
 		}
-	});
-	child.on("close", (code, signal) => {
-		const current = readJob(jobId);
-		const updated = {
-			...current,
-			status: /** @type {JobStatus} */ (code === 0 ? "completed" : "failed"),
+		finalized = true;
+		const updated: JobRecord = {
+			...record,
+			status,
 			completedAt: new Date().toISOString(),
-			exitCode: code,
+			exitCode,
 			signal,
 		};
 		writeJob(updated);
 		if (updated.notifyParent) {
 			emitSteer(updated.sessionId, formatCompletionMessage(updated));
 		}
+	};
+	child.on("error", (error) => {
+		appendFileSync(errPath, `${error.message}\n`);
+		finalize("failed", null, null);
+	});
+	child.on("close", (code, signal) => {
+		finalize(code === 0 ? "completed" : "failed", code, signal);
 	});
 	child.unref();
 
