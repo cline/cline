@@ -984,10 +984,23 @@ export function migrateLegacyProviderSettings(
 	);
 	const modelsState = readModelsFileSync(modelsPath);
 	let addedCustomProviderCount = 0;
+	// Every legacy provider is imported at most once. The import runs on every
+	// ProviderSettingsManager construction, so without this a provider the user
+	// removed (sign out / disconnect) is resurrected from the still-present
+	// legacy files the next time any surface builds a manager. Providers that
+	// already have an entry are recorded too, so removing them later sticks as
+	// well.
+	const migratedLegacyProviders = new Set(existing.migratedLegacyProviders);
+	let recordedProviderCount = 0;
 
 	for (const legacyProviderId of candidates) {
 		const providerId = resolveMigratedProviderId(legacyProviderId);
+		if (migratedLegacyProviders.has(providerId)) {
+			continue;
+		}
 		if (next.providers[providerId]) {
+			migratedLegacyProviders.add(providerId);
+			recordedProviderCount += 1;
 			continue;
 		}
 		// A provider selected only in the non-current mode must be read through
@@ -1011,6 +1024,7 @@ export function migrateLegacyProviderSettings(
 			updatedAt: now,
 			tokenSource: "migration",
 		};
+		migratedLegacyProviders.add(providerId);
 		addedProviderCount += 1;
 		const registration = resolveLegacyCustomProviderRegistration(
 			providerId,
@@ -1025,6 +1039,10 @@ export function migrateLegacyProviderSettings(
 		}
 	}
 
+	if (migratedLegacyProviders.size > 0) {
+		next.migratedLegacyProviders = [...migratedLegacyProviders];
+	}
+
 	const repairedBedrockProfile = backfillMigratedBedrockProfile(
 		next,
 		globalState,
@@ -1036,6 +1054,9 @@ export function migrateLegacyProviderSettings(
 		addedCustomProviderCount === 0 &&
 		!repairedBedrockProfile
 	) {
+		if (recordedProviderCount > 0) {
+			options.providerSettingsManager.write(next);
+		}
 		return {
 			migrated: false,
 			providerCount: Object.keys(existing.providers).length,
