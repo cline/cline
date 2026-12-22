@@ -1367,4 +1367,278 @@ describe("runAgent", () => {
 			expect.any(Object),
 		);
 	});
+
+	it("prints the full result text in text mode when a run completes via submit_and_exit", async () => {
+		const startedAt = new Date("2026-03-22T00:00:00.000Z");
+		const endedAt = new Date("2026-03-22T00:00:01.000Z");
+		const fullAnswer =
+			"Submission recorded (verified): /work/orders.csv is a small CSV with a header row (order,amount) and four rows: 2001 (12.50), 2002 (8O.00 — note the letter O instead of zero), 2003 (45.25), and 2004 (19.99).";
+		sessionManagerMocks.start.mockImplementation(async () => {
+			sessionEventsMocks.listener?.({
+				type: "content_end",
+				contentType: "tool",
+				toolName: "submit_and_exit",
+				output: fullAnswer,
+			});
+			return {
+				sessionId: "session-1",
+				manifestPath: "/tmp/manifest.json",
+				messagesPath: "/tmp/messages.json",
+				manifest: { session_id: "session-1" },
+				result: {
+					text: fullAnswer,
+					usage: {
+						inputTokens: 10,
+						outputTokens: 20,
+						cacheReadTokens: 0,
+						cacheWriteTokens: 0,
+						totalCost: 0,
+					},
+					messages: [],
+					toolCalls: [
+						{
+							id: "call-1",
+							name: "submit_and_exit",
+							input: { summary: fullAnswer, verified: true },
+							output: fullAnswer,
+							durationMs: 1,
+							timestamp: endedAt,
+						},
+					],
+					iterations: 1,
+					finishReason: "completed",
+					model: {
+						id: "claude-sonnet-5-5",
+						provider: "anthropic",
+						info: {},
+					},
+					startedAt,
+					endedAt,
+					durationMs: 1000,
+				},
+			};
+		});
+		sessionManagerMocks.getAccumulatedUsage.mockResolvedValue(undefined);
+
+		const { runAgent } = await import("./run-agent");
+
+		await expect(
+			runAgent("Explain orders.csv", {
+				cwd: process.cwd(),
+				enableAgentTeams: false,
+				enableSpawnAgent: false,
+				enableTools: [],
+				execution: { maxConsecutiveMistakes: 3 },
+				logger: undefined,
+				mode: "yolo",
+				modelId: "claude-sonnet-5-5",
+				outputMode: "text",
+				providerId: "anthropic",
+				systemPrompt: "system",
+				thinking: false,
+				toolPolicies: { "*": { autoApprove: true } },
+				verbose: false,
+				workspaceRoot: process.cwd(),
+			} as never),
+		).resolves.toBeUndefined();
+
+		expect(outputMocks.writeln).toHaveBeenCalledWith(fullAnswer);
+	});
+
+	it("prints the full result text when submit_and_exit appears in result.toolCalls without a streamed event", async () => {
+		const startedAt = new Date("2026-03-22T00:00:00.000Z");
+		const endedAt = new Date("2026-03-22T00:00:01.000Z");
+		const fullAnswer =
+			"Submission recorded (verified): Detailed multi-line answer exceeding one hundred characters so the full summary is preserved.\nSecond line with warning.";
+		sessionManagerMocks.start.mockResolvedValue({
+			sessionId: "session-1",
+			manifestPath: "/tmp/manifest.json",
+			messagesPath: "/tmp/messages.json",
+			manifest: { session_id: "session-1" },
+			result: {
+				text: `${fullAnswer}\n`,
+				usage: {
+					inputTokens: 10,
+					outputTokens: 20,
+					cacheReadTokens: 0,
+					cacheWriteTokens: 0,
+					totalCost: 0,
+				},
+				messages: [],
+				toolCalls: [
+					{
+						id: "call-1",
+						name: "submit_and_exit",
+						input: { summary: fullAnswer, verified: true },
+						output: fullAnswer,
+						durationMs: 1,
+						timestamp: endedAt,
+					},
+				],
+				iterations: 1,
+				finishReason: "completed",
+				model: {
+					id: "claude-sonnet-5-5",
+					provider: "anthropic",
+					info: {},
+				},
+				startedAt,
+				endedAt,
+				durationMs: 1000,
+			},
+		});
+		sessionManagerMocks.getAccumulatedUsage.mockResolvedValue(undefined);
+
+		const { runAgent } = await import("./run-agent");
+
+		await expect(
+			runAgent("Explain orders.csv", {
+				cwd: process.cwd(),
+				enableAgentTeams: false,
+				enableSpawnAgent: false,
+				enableTools: [],
+				execution: { maxConsecutiveMistakes: 3 },
+				logger: undefined,
+				mode: "yolo",
+				modelId: "claude-sonnet-5-5",
+				outputMode: "text",
+				providerId: "anthropic",
+				systemPrompt: "system",
+				thinking: false,
+				toolPolicies: { "*": { autoApprove: true } },
+				verbose: false,
+				workspaceRoot: process.cwd(),
+			} as never),
+		).resolves.toBeUndefined();
+
+		expect(outputMocks.writeln).toHaveBeenCalledWith(fullAnswer);
+	});
+
+	it("does not print result.text again for runs without a successful submit_and_exit or in json mode", async () => {
+		const startedAt = new Date("2026-03-22T00:00:00.000Z");
+		const endedAt = new Date("2026-03-22T00:00:01.000Z");
+		sessionManagerMocks.start.mockResolvedValue({
+			sessionId: "session-1",
+			manifestPath: "/tmp/manifest.json",
+			messagesPath: "/tmp/messages.json",
+			manifest: { session_id: "session-1" },
+			result: {
+				text: "Streamed answer already printed",
+				usage: {
+					inputTokens: 1,
+					outputTokens: 1,
+					cacheReadTokens: 0,
+					cacheWriteTokens: 0,
+					totalCost: 0,
+				},
+				messages: [],
+				toolCalls: [
+					{
+						id: "call-1",
+						name: "submit_and_exit",
+						input: { summary: "bad", verified: false },
+						output: undefined,
+						error: "tool rejected",
+						durationMs: 1,
+						timestamp: endedAt,
+					},
+				],
+				iterations: 1,
+				finishReason: "completed",
+				model: {
+					id: "claude-sonnet-5-5",
+					provider: "anthropic",
+					info: {},
+				},
+				startedAt,
+				endedAt,
+				durationMs: 1000,
+			},
+		});
+		sessionManagerMocks.getAccumulatedUsage.mockResolvedValue(undefined);
+
+		const { runAgent } = await import("./run-agent");
+
+		await expect(
+			runAgent("test prompt", {
+				cwd: process.cwd(),
+				enableAgentTeams: false,
+				enableSpawnAgent: false,
+				enableTools: [],
+				execution: { maxConsecutiveMistakes: 3 },
+				logger: undefined,
+				mode: "act",
+				modelId: "claude-sonnet-5-5",
+				outputMode: "text",
+				providerId: "anthropic",
+				systemPrompt: "system",
+				thinking: false,
+				toolPolicies: { "*": { autoApprove: true } },
+				verbose: false,
+				workspaceRoot: process.cwd(),
+			} as never),
+		).resolves.toBeUndefined();
+
+		expect(outputMocks.writeln).not.toHaveBeenCalled();
+
+		sessionManagerMocks.start.mockResolvedValue({
+			sessionId: "session-2",
+			manifestPath: "/tmp/manifest.json",
+			messagesPath: "/tmp/messages.json",
+			manifest: { session_id: "session-2" },
+			result: {
+				text: "Submission recorded (verified): json mode answer",
+				usage: {
+					inputTokens: 1,
+					outputTokens: 1,
+					cacheReadTokens: 0,
+					cacheWriteTokens: 0,
+					totalCost: 0,
+				},
+				messages: [],
+				toolCalls: [
+					{
+						id: "call-2",
+						name: "submit_and_exit",
+						input: { summary: "json mode answer", verified: true },
+						output: "Submission recorded (verified): json mode answer",
+						durationMs: 1,
+						timestamp: endedAt,
+					},
+				],
+				iterations: 1,
+				finishReason: "completed",
+				model: {
+					id: "claude-sonnet-5-5",
+					provider: "anthropic",
+					info: {},
+				},
+				startedAt,
+				endedAt,
+				durationMs: 1000,
+			},
+		});
+
+		await expect(
+			runAgent("test prompt", {
+				cwd: process.cwd(),
+				enableAgentTeams: false,
+				enableSpawnAgent: false,
+				enableTools: [],
+				execution: { maxConsecutiveMistakes: 3 },
+				logger: undefined,
+				mode: "yolo",
+				modelId: "claude-sonnet-5-5",
+				outputMode: "json",
+				providerId: "anthropic",
+				systemPrompt: "system",
+				thinking: false,
+				toolPolicies: { "*": { autoApprove: true } },
+				verbose: false,
+				workspaceRoot: process.cwd(),
+			} as never),
+		).resolves.toBeUndefined();
+
+		expect(outputMocks.writeln).not.toHaveBeenCalled();
+	});
 });

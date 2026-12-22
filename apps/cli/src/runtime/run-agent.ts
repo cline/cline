@@ -190,6 +190,7 @@ export async function runAgent(
 
 	let reasoningChunkCount = 0;
 	let redactedReasoningChunkCount = 0;
+	let completedViaSubmitAndExit = false;
 	const displayedErrorMessages = new Set<string>();
 	const shouldZeroCost = await shouldZeroClineFreeModelCost(config);
 
@@ -200,6 +201,14 @@ export async function runAgent(
 			if (event.redacted) {
 				redactedReasoningChunkCount += 1;
 			}
+		}
+		if (
+			event.type === "content_end" &&
+			event.contentType === "tool" &&
+			event.toolName === "submit_and_exit" &&
+			!event.error
+		) {
+			completedViaSubmitAndExit = true;
 		}
 		if (
 			event.type === "error" &&
@@ -422,6 +431,19 @@ export async function runAgent(
 			}
 			process.exitCode = 1;
 			return;
+		}
+
+		const endedThroughSubmitAndExit =
+			completedViaSubmitAndExit ||
+			(Array.isArray(result.toolCalls) &&
+				result.toolCalls.some(
+					(call) => call.name === "submit_and_exit" && !call.error,
+				));
+		if (config.outputMode === "text" && endedThroughSubmitAndExit) {
+			const finalText = result.text.trimEnd();
+			if (finalText.trim().length > 0) {
+				writeln(finalText);
+			}
 		}
 
 		printRunStats(
