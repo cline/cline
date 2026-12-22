@@ -40,6 +40,8 @@ import {
 	formatUserCommandBlock,
 	type SessionPluginIssue,
 } from "@cline/shared";
+import { isWorkspaceTrusted } from "@cline/shared/storage";
+import { assertClineProviderAvailable } from "../webview/lib/cline-provider-stage";
 import {
 	deleteMaterializedAttachments,
 	discardAllTrackedAttachments,
@@ -68,7 +70,10 @@ import {
 	requestSidecarAskQuestion,
 	sendEvent,
 } from "./context";
-import { isCloudAgentsEnabled } from "./feature-flags";
+import {
+	isCloudAgentsEnabled,
+	refreshDesktopFeatureFlags,
+} from "./feature-flags";
 import { readSessionManifest, sharedSessionDataDir } from "./paths";
 import { runPluginSlashCommand } from "./plugin-commands";
 import {
@@ -86,6 +91,21 @@ import type {
 	SessionRuntimeBinding,
 	SidecarContext,
 } from "./types";
+
+/** readConfig runs only in the removed stage, so other stages skip its lookups. */
+async function assertLocalProviderAvailable(
+	ctx: SidecarContext,
+	readConfig: () => JsonRecord | Promise<JsonRecord>,
+): Promise<void> {
+	const { clineProviderStage } = await refreshDesktopFeatureFlags({
+		logger: ctx.logger,
+		telemetry: ctx.telemetry,
+	});
+	assertClineProviderAvailable(
+		clineProviderStage,
+		readAliasedString(await readConfig(), "provider", "providerId"),
+	);
+}
 
 type SessionConnectionUpdate = Parameters<
 	ClineCore["updateSessionConnection"]
@@ -1001,6 +1021,27 @@ function getSessionManager(
 		.sessionManager;
 }
 
+/**
+ * The webview shows the trust prompt, but only in the chat pane. This keeps a
+ * session from starting in an untrusted local folder from anywhere else.
+ */
+function assertWorkspaceTrusted(
+	binding: Pick<SessionRuntimeBinding, "kind">,
+	config: JsonRecord,
+): void {
+	if (binding.kind !== "local") return;
+	for (const value of [
+		config.cwd,
+		config.workspaceRoot,
+		config.workspace_root,
+	]) {
+		const workspacePath = typeof value === "string" ? value.trim() : "";
+		if (workspacePath && !isWorkspaceTrusted(workspacePath)) {
+			throw new Error(`Workspace is not trusted: ${workspacePath}`);
+		}
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Chat session action handlers
 // ---------------------------------------------------------------------------
@@ -1010,12 +1051,15 @@ async function handleStart(
 	request: ChatSessionCommandRequest,
 ): Promise<unknown> {
 	if (!request.config) throw new Error("config is required");
+	const startConfig = request.config;
+	await assertLocalProviderAvailable(ctx, () => startConfig);
 	const binding = getSessionRuntimeBinding(
 		ctx,
 		undefined,
 		readEnvironmentId(request.config),
 	);
 	const manager = binding.sessionManager;
+	assertWorkspaceTrusted(binding, request.config);
 	const config =
 		binding.kind === "ssh"
 			? await withRemoteProviderCredentials(request.config)
@@ -1616,6 +1660,15 @@ async function handleSendOnce(
 		readEnvironmentId(request.config),
 	);
 	const manager = binding.sessionManager;
+	// Before any provider switch tears down the running session.
+	await assertLocalProviderAvailable(ctx, async () =>
+		mergeSessionConfig(
+			session?.config ?? {
+				provider: (await manager.get(sessionId))?.provider,
+			},
+			request.config ?? {},
+		),
+	);
 	const lockedWorkspaceKey = workspacePathKey(
 		session?.config ?? request.config,
 	);
@@ -2133,6 +2186,7 @@ async function handleForkUnlocked(
 			request.config?.cwd ||
 			"",
 	};
+	assertWorkspaceTrusted(binding, baseForkConfig);
 	const forkConfig =
 		binding.kind === "ssh"
 			? await withRemoteProviderCredentials(baseForkConfig)
@@ -2308,11 +2362,13 @@ async function handleRestoreCheckpoint(
 			requestedConfig.workspaceRoot.trim()) ||
 		"";
 	if (!cwd) throw new Error("config.cwd or config.workspaceRoot is required");
+	await assertLocalProviderAvailable(ctx, () => requestedConfig);
 	const binding = getSessionRuntimeBinding(
 		ctx,
 		sourceSessionId,
 		readEnvironmentId(requestedConfig),
 	);
+	assertWorkspaceTrusted(binding, requestedConfig);
 	const manager = binding.sessionManager;
 	const config =
 		binding.kind === "ssh"
@@ -2671,6 +2727,7 @@ export async function handleChatSessionCommand(
 		switch (request.operation) {
 			case "prepare":
 				return handlePrepareHandoff(ctx, request, async (messages, config) => {
+					await assertLocalProviderAvailable(ctx, () => config);
 					const connection = buildSessionConnectionUpdate(
 						await withRemoteProviderCredentials(config),
 					);

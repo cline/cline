@@ -1,6 +1,7 @@
 import type { ProviderSettingsManager } from "@cline/core";
 import { loginAndSaveProviderOAuthCredentials } from "@cline/core";
 import { getPersistedProviderApiKey } from "../commands/auth";
+import { isClineProviderRemoved } from "../utils/cline-provider-stage";
 import { writeDiagnostic } from "../utils/output";
 
 /**
@@ -18,7 +19,12 @@ export const ACP_AUTH_METHODS = [
 export type AcpAuthMethodId = (typeof ACP_AUTH_METHODS)[number]["id"];
 
 export function isAcpAuthMethodId(id: string): id is AcpAuthMethodId {
-	return ACP_AUTH_METHODS.some((m) => m.id === id);
+	return getAcpAuthMethods().some((m) => m.id === id);
+}
+
+/** Auth methods offered right now; removed Cline providers drop out. */
+export function getAcpAuthMethods() {
+	return ACP_AUTH_METHODS.filter((m) => !isClineProviderRemoved(m.id));
 }
 
 /**

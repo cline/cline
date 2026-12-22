@@ -104,13 +104,10 @@ describe("interleaved reasoning history", () => {
 		expect(assistant).not.toHaveProperty("reasoning_content");
 	});
 
-	it.each([
-		"reflection/beam-free",
-		"reflection/beam-1.0-501b-a23b",
-	])("fills for %s on the built-in Cline provider", async (modelId) => {
+	it("fills for Beam on the built-in Cline provider", async () => {
 		const assistant = await assistantWire({
 			providerId: "cline",
-			modelId,
+			modelId: "reflection/beam-1.0-501b-a23b",
 			assistant: text,
 		});
 		expect(assistant.reasoning_content).toBe(" ");

@@ -138,7 +138,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		modelsProviderId: "agnes",
 		defaultModelId: "agnes-3.0-flash",
 		apiKeyEnv: ["AGNES_API_KEY"],
-		docsUrl: "https://agnes-ai.com/doc",
+		docsUrl: "https://agnes-ai.com/en/docs/overview",
 		defaults: {
 			baseUrl: "https://apihub.agnes-ai.com/v1",
 		},
@@ -158,27 +158,13 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		},
 	},
 	{
-		id: "ai21",
-		name: "AI21 Labs",
-		description: "AI21 Labs model provider from models.dev",
-		family: "openai-compatible",
-		capabilities: ["tools"],
-		modelsProviderId: "ai21",
-		defaultModelId: "jamba-mini",
-		apiKeyEnv: ["AI21_API_KEY"],
-		docsUrl: "https://docs.ai21.com/docs/jamba-foundation-models",
-		defaults: {
-			baseUrl: "https://api.ai21.com/studio/v1",
-		},
-	},
-	{
 		id: "aiand",
 		name: "ai&",
 		description: "ai& model provider from models.dev",
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "aiand",
-		defaultModelId: "moonshotai/kimi-k3.1-pro",
+		defaultModelId: "deepseek-ai/deepseek-v4.1-flash-1214",
 		apiKeyEnv: ["AIAND_API_KEY"],
 		docsUrl: "https://docs.aiand.com/",
 		defaults: {
@@ -192,7 +178,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "aigrow",
-		defaultModelId: "claude-fable-5.2",
+		defaultModelId: "gemini-4-neon",
 		apiKeyEnv: ["AIGROW_API_KEY"],
 		docsUrl: "https://aigrow.gg/ai-api/guide",
 		defaults: {
@@ -206,7 +192,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "aihubmix",
-		defaultModelId: "gemini-4-argon",
+		defaultModelId: "gemini-4-neon",
 		apiKeyEnv: ["AIHUBMIX_API_KEY"],
 		docsUrl: "https://docs.aihubmix.com",
 	},
@@ -273,7 +259,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "aixy",
-		defaultModelId: "gemini/gemini-4-argon",
+		defaultModelId: "alibaba/qwen4-35b-a3b",
 		apiKeyEnv: ["AIXY_API_KEY"],
 		docsUrl: "https://docs.aixy-gateway.com/integrations/overview",
 		defaults: {
@@ -301,7 +287,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "alibaba",
-		defaultModelId: "qwen3.8-omni-flash",
+		defaultModelId: "deepseek-v4.1-flash-1214",
 		apiKeyEnv: ["DASHSCOPE_API_KEY"],
 		docsUrl: "https://www.alibabacloud.com/help/en/model-studio/models",
 		defaults: {
@@ -315,7 +301,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "alibaba-cn",
-		defaultModelId: "qwen3.8-omni-flash",
+		defaultModelId: "qwen4-35b-a3b",
 		apiKeyEnv: ["DASHSCOPE_API_KEY"],
 		docsUrl: "https://www.alibabacloud.com/help/en/model-studio/models",
 		defaults: {
@@ -357,13 +343,12 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning"],
 		modelsProviderId: "alibaba-token-plan",
-		defaultModelId: "deepseek-v4.1-flash-1017",
+		defaultModelId: "deepseek-v4.1-flash-1214",
 		apiKeyEnv: ["ALIBABA_TOKEN_PLAN_API_KEY"],
 		docsUrl:
 			"https://www.alibabacloud.com/help/en/model-studio/token-plan-overview",
 		defaults: {
-			baseUrl:
-				"https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+			baseUrl: "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1",
 		},
 	},
 	{
@@ -373,13 +358,12 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning"],
 		modelsProviderId: "alibaba-token-plan-cn",
-		defaultModelId: "deepseek-v4.1-flash-1017",
+		defaultModelId: "deepseek-v4.1-flash-1214",
 		apiKeyEnv: ["ALIBABA_TOKEN_PLAN_API_KEY"],
 		docsUrl:
 			"https://www.alibabacloud.com/help/zh/model-studio/token-plan-overview",
 		defaults: {
-			baseUrl:
-				"https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+			baseUrl: "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
 		},
 	},
 	{
@@ -389,7 +373,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "ambient",
-		defaultModelId: "deepseek/deepseek-v4.1-flash-1017",
+		defaultModelId: "ambient/large",
 		apiKeyEnv: ["AMBIENT_API_KEY"],
 		docsUrl: "https://ambient.xyz",
 		defaults: {
@@ -398,16 +382,30 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 	},
 	{
 		id: "amd",
-		name: "AMD",
-		description: "AMD model provider from models.dev",
+		name: "AMD Token Factory (China)",
+		description: "AMD Token Factory (China) model provider from models.dev",
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning"],
 		modelsProviderId: "amd",
-		defaultModelId: "DeepSeek-V4.1-Flash",
+		defaultModelId: "Hy4-flash",
 		apiKeyEnv: ["AMD_API_KEY"],
 		docsUrl: "https://developer.amd.com.cn/radeon/tokenfactory",
 		defaults: {
 			baseUrl: "https://developer.amd.com.cn/radeon/api/v1",
+		},
+	},
+	{
+		id: "amd-tokenlab",
+		name: "AMD Token Lab (Global)",
+		description: "AMD Token Lab (Global) model provider from models.dev",
+		family: "openai-compatible",
+		capabilities: ["tools", "reasoning"],
+		modelsProviderId: "amd-tokenlab",
+		defaultModelId: "DeepSeek-V4.1-Flash",
+		apiKeyEnv: ["AMD_TOKENLAB_API_KEY"],
+		docsUrl: "https://notebooks.amd.com/tokenlab",
+		defaults: {
+			baseUrl: "https://api.tokenlab.amd.com/v1",
 		},
 	},
 	{
@@ -470,7 +468,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "arcee",
-		defaultModelId: "deepseek/deepseek-v4.1-flash-1017",
+		defaultModelId: "moonshotai/kimi-k3.1-pro",
 		apiKeyEnv: ["ARCEE_API_KEY"],
 		docsUrl: "https://docs.arcee.ai",
 		defaults: {
@@ -552,7 +550,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "baseten",
-		defaultModelId: "moonshotai/Kimi-K3.1-Pro",
+		defaultModelId: "deepseek-ai/DeepSeek-V4.1-Flash-1214",
 		apiKeyEnv: ["BASETEN_API_KEY"],
 		docsUrl: "https://docs.baseten.co/inference/model-apis/overview",
 		defaults: {
@@ -566,7 +564,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "bedrock",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "bedrock",
-		defaultModelId: "global.openai.gpt-6.2-astra",
+		defaultModelId: "global.openai.gpt-6.3-astra",
 		apiKeyEnv: [
 			"AWS_ACCESS_KEY_ID",
 			"AWS_SECRET_ACCESS_KEY",
@@ -597,7 +595,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "berget",
-		defaultModelId: "zai-org/GLM-5.3-Flash",
+		defaultModelId: "moonshotai/Kimi-K3.1-Pro",
 		apiKeyEnv: ["BERGET_API_KEY"],
 		docsUrl: "https://api.berget.ai",
 		defaults: {
@@ -695,7 +693,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "cerebras",
-		defaultModelId: "qwen-3.8-27b",
+		defaultModelId: "inkling-2-small",
 		apiKeyEnv: ["CEREBRAS_API_KEY"],
 		docsUrl: "https://inference-docs.cerebras.ai/models/overview",
 	},
@@ -748,25 +746,11 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "chutes",
-		defaultModelId: "tencent/Hy4",
+		defaultModelId: "deepseek-ai/DeepSeek-V4.1-Flash-1214-TEE",
 		apiKeyEnv: ["CHUTES_API_KEY"],
 		docsUrl: "https://llm.chutes.ai/v1/models",
 		defaults: {
 			baseUrl: "https://llm.chutes.ai/v1",
-		},
-	},
-	{
-		id: "clarifai",
-		name: "Clarifai",
-		description: "Clarifai model provider from models.dev",
-		family: "openai-compatible",
-		capabilities: ["tools", "reasoning"],
-		modelsProviderId: "clarifai",
-		defaultModelId: "moonshotai/chat-completion/models/Kimi-K2_6",
-		apiKeyEnv: ["CLARIFAI_PAT"],
-		docsUrl: "https://docs.clarifai.com/compute/inference/",
-		defaults: {
-			baseUrl: "https://api.clarifai.com/v2/ext/openai/v1",
 		},
 	},
 	{
@@ -776,7 +760,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "claudinio",
-		defaultModelId: "claudinio",
+		defaultModelId: "deepseek-v4.1-flash",
 		apiKeyEnv: ["CLAUDINIO_API_KEY"],
 		docsUrl: "https://claudin.io",
 		defaults: {
@@ -804,7 +788,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "cloudcode",
-		defaultModelId: "mistral-large-4",
+		defaultModelId: "kimi-k3.1-pro",
 		apiKeyEnv: ["CLOUDCODE_API_KEY"],
 		docsUrl: "https://cloudcode.one",
 		defaults: {
@@ -820,7 +804,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		modelsProviderId: "cloudferro-sherlock",
 		defaultModelId: "zai-org/GLM-5.3",
 		apiKeyEnv: ["CLOUDFERRO_SHERLOCK_API_KEY"],
-		docsUrl: "https://docs.sherlock.cloudferro.com/",
+		docsUrl: "https://docs.cloudferro.com/en/latest/sherlock/sherlock.html",
 		defaults: {
 			baseUrl: "https://api-sherlock.cloudferro.com/openai/v1",
 		},
@@ -832,7 +816,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "cloudflare-workers-ai",
-		defaultModelId: "@cf/thinkingmachines/inkling-2-small",
+		defaultModelId: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
 		apiKeyEnv: ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_KEY"],
 		docsUrl: "https://developers.cloudflare.com/workers-ai/models/",
 		defaults: {
@@ -847,11 +831,25 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "commandcode",
-		defaultModelId: "gpt-6.1-terra",
+		defaultModelId: "meta/muse-ember-1.1",
 		apiKeyEnv: ["CMD_API_KEY"],
 		docsUrl: "https://commandcode.ai/docs/provider",
 		defaults: {
 			baseUrl: "https://api.commandcode.ai/provider/v1",
+		},
+	},
+	{
+		id: "concentrate",
+		name: "Concentrate",
+		description: "Concentrate model provider from models.dev",
+		family: "openai",
+		capabilities: ["tools", "reasoning", "prompt-cache"],
+		modelsProviderId: "concentrate",
+		defaultModelId: "deepseek-v4-1-flash-1214",
+		apiKeyEnv: ["CONCENTRATE_API_KEY"],
+		docsUrl: "https://concentrate.ai/docs",
+		defaults: {
+			baseUrl: "https://api.concentrate.ai/v1",
 		},
 	},
 	{
@@ -875,7 +873,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "coralbricks",
-		defaultModelId: "deepseek-v4.1-flash-fast",
+		defaultModelId: "amazon-ergo-1.0-value",
 		apiKeyEnv: ["CORAL_API_KEY"],
 		docsUrl: "https://www.coralbricks.ai/docs",
 		defaults: {
@@ -889,7 +887,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "cortecs",
-		defaultModelId: "gemini-4-neon",
+		defaultModelId: "deepseek-v4.1-flash-1214",
 		apiKeyEnv: ["CORTECS_API_KEY"],
 		docsUrl: "https://api.cortecs.ai/v1/models",
 		defaults: {
@@ -903,7 +901,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "crossmodel",
-		defaultModelId: "gemini/gemini-4-neon",
+		defaultModelId: "openai/gpt-6.3-astra",
 		apiKeyEnv: ["CROSSMODEL_API_KEY"],
 		docsUrl: "https://www.crossmodel.ai/docs",
 		defaults: {
@@ -917,9 +915,9 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "crusoe",
-		defaultModelId: "nvidia/Nemotron-3-Nano-Omni-Reasoning-30B-A3B",
+		defaultModelId: "deepseek-ai/DeepSeek-V4.1-Flash",
 		apiKeyEnv: ["CRUSOE_API_KEY"],
-		docsUrl: "https://docs.crusoecloud.com/managed-inference/overview",
+		docsUrl: "https://docs.crusoe.ai/serverless-inference/overview/index.html",
 		defaults: {
 			baseUrl: "https://api.inference.crusoecloud.com/v1",
 		},
@@ -945,7 +943,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "databricks",
-		defaultModelId: "databricks-gpt-5-6-luna",
+		defaultModelId: "databricks-glm-5-4",
 		apiKeyEnv: ["DATABRICKS_HOST", "DATABRICKS_TOKEN"],
 		docsUrl:
 			"https://docs.databricks.com/aws/en/machine-learning/foundation-models/",
@@ -974,7 +972,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "digitalocean",
-		defaultModelId: "openai-gpt-6.2-astra",
+		defaultModelId: "openai-gpt-6.3-astra",
 		apiKeyEnv: ["DIGITALOCEAN_ACCESS_TOKEN"],
 		docsUrl:
 			"https://docs.digitalocean.com/products/gradient-ai-platform/details/models/",
@@ -1061,7 +1059,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		modelsProviderId: "echo",
 		defaultModelId: "echo",
 		apiKeyEnv: ["ECHO_API_KEY"],
-		docsUrl: "https://echo.tracerml.ai/docs/api",
+		docsUrl: "https://app.tracerml.ai/docs",
 		defaults: {
 			baseUrl: "https://echo.tracerml.ai/v1",
 		},
@@ -1073,7 +1071,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "edenai",
-		defaultModelId: "google/gemini-4-neon",
+		defaultModelId: "~deepseek-flash-latest",
 		apiKeyEnv: ["EDENAI_API_KEY"],
 		docsUrl: "https://docs.edenai.co",
 		defaults: {
@@ -1087,7 +1085,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "empiriolabs",
-		defaultModelId: "qwen4-max",
+		defaultModelId: "deepseek-v4-1-flash-1214",
 		apiKeyEnv: ["EMPIRIOLABS_API_KEY"],
 		docsUrl: "https://docs.empiriolabs.ai",
 		defaults: {
@@ -1101,7 +1099,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "engy",
-		defaultModelId: "kimi-k3.1-pro",
+		defaultModelId: "deepseek-v4.1-flash-1214",
 		apiKeyEnv: ["ENGY_API_KEY"],
 		docsUrl: "https://engy.ai/pricing",
 		defaults: {
@@ -1131,7 +1129,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		modelsProviderId: "evroc",
 		defaultModelId: "Qwen/Qwen3.8-27B",
 		apiKeyEnv: ["EVROC_API_KEY"],
-		docsUrl: "https://docs.evroc.com/products/think/overview.html",
+		docsUrl: "https://docs.evroc.com/products/think/think.html",
 		defaults: {
 			baseUrl: "https://models.think.evroc.com/v1",
 		},
@@ -1157,7 +1155,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "fastrouter",
-		defaultModelId: "anthropic/claude-sonnet-5.5",
+		defaultModelId: "anthropic/claude-fable-5.2",
 		apiKeyEnv: ["FASTROUTER_API_KEY"],
 		docsUrl: "https://fastrouter.ai/models",
 		defaults: {
@@ -1185,7 +1183,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "fireworks",
-		defaultModelId: "accounts/fireworks/models/kimi-k3p1-pro",
+		defaultModelId: "accounts/fireworks/models/deepseek-v4p1-flash-1214",
 		apiKeyEnv: ["FIREWORKS_API_KEY"],
 		docsUrl: "https://fireworks.ai/docs/",
 		defaults: {
@@ -1199,7 +1197,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "fortytwo",
-		defaultModelId: "qwen/qwen3.8-27b",
+		defaultModelId: "nvidia/nemotron-3.5-super-vl",
 		apiKeyEnv: ["FORTYTWO_API_KEY"],
 		docsUrl: "https://docs.fortytwo.network/docs/models",
 		defaults: {
@@ -1213,7 +1211,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "anthropic",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "freemodel",
-		defaultModelId: "claude-fable-5",
+		defaultModelId: "claude-opus-4-8",
 		apiKeyEnv: ["FREEMODEL_API_KEY"],
 		docsUrl: "https://freemodel.dev",
 		defaults: {
@@ -1241,7 +1239,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "friendli",
-		defaultModelId: "zai-org/GLM-5.3-Flash",
+		defaultModelId: "zai-org/GLM-5.4",
 		apiKeyEnv: ["FRIENDLI_TOKEN"],
 		docsUrl:
 			"https://friendli.ai/docs/guides/serverless_endpoints/introduction",
@@ -1299,8 +1297,8 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "github-copilot",
-		defaultModelId: "gemini-4-neon",
-		apiKeyEnv: ["GITHUB_TOKEN"],
+		defaultModelId: "gpt-6.3-astra",
+		apiKeyEnv: ["COPILOT_GITHUB_TOKEN"],
 		docsUrl: "https://docs.github.com/en/copilot",
 		defaults: {
 			baseUrl: "https://api.githubcopilot.com",
@@ -1319,6 +1317,20 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 			"https://docs.gmicloud.ai/inference-engine/api-reference/llm-api-reference",
 		defaults: {
 			baseUrl: "https://api.gmi-serving.com/v1",
+		},
+	},
+	{
+		id: "gnani",
+		name: "Gnani AI",
+		description: "Gnani AI model provider from models.dev",
+		family: "openai-compatible",
+		capabilities: ["tools", "reasoning", "prompt-cache"],
+		modelsProviderId: "gnani",
+		defaultModelId: "evon-v3.5",
+		apiKeyEnv: ["GNANI_API_KEY"],
+		docsUrl: "https://docs.gnani.ai/api/LLM/overview",
+		defaults: {
+			baseUrl: "https://api.vachana.ai/v1",
 		},
 	},
 	{
@@ -1342,7 +1354,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "greenpt",
-		defaultModelId: "deepseek-v4.1-flash-1017",
+		defaultModelId: "kimi-k3.1-pro",
 		apiKeyEnv: ["GREENPT_API_KEY"],
 		docsUrl: "https://docs.greenpt.ai",
 		defaults: {
@@ -1365,9 +1377,9 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		name: "Helicone",
 		description: "Helicone model provider from models.dev",
 		family: "openai-compatible",
-		capabilities: ["tools", "prompt-cache", "reasoning"],
+		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "helicone",
-		defaultModelId: "grok-4-fast-non-reasoning",
+		defaultModelId: "deepseek-v3.2",
 		apiKeyEnv: ["HELICONE_API_KEY"],
 		docsUrl: "https://helicone.ai/models",
 		defaults: {
@@ -1379,11 +1391,11 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		name: "Hetzner",
 		description: "Hetzner model provider from models.dev",
 		family: "openai-compatible",
-		capabilities: ["tools", "reasoning"],
+		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "hetzner",
-		defaultModelId: "Qwen3.8-27B",
+		defaultModelId: "Aleph-Alpha/Kolibri-1",
 		apiKeyEnv: ["HETZNER_API_KEY"],
-		docsUrl: "https://experiments.hetzner.com/docs/inference",
+		docsUrl: "https://docs.hetzner.com/ai/inference-api/overview",
 		defaults: {
 			baseUrl: "https://inference.hetzner.com/v1",
 		},
@@ -1454,7 +1466,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		modelsProviderId: "hubris",
 		defaultModelId: "anthropic/claude-fable-5.2",
 		apiKeyEnv: ["HUBRIS_API_KEY"],
-		docsUrl: "https://hubris.pw/models",
+		docsUrl: "https://hubris.pro/models",
 		defaults: {
 			baseUrl: "https://api.hubris.pw/v1",
 		},
@@ -1466,7 +1478,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "huggingface",
-		defaultModelId: "tencent/Hy4-flash",
+		defaultModelId: "deepseek-ai/DeepSeek-V4.1-Flash-1214",
 		apiKeyEnv: ["HF_TOKEN"],
 		docsUrl: "https://huggingface.co/docs/inference-providers",
 		defaults: {
@@ -1494,7 +1506,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "hyper",
-		defaultModelId: "qwen4-max",
+		defaultModelId: "deepseek-v4.1-flash-1214",
 		apiKeyEnv: ["HYPER_API_KEY"],
 		docsUrl: "https://hyper.charm.land",
 		defaults: {
@@ -1594,9 +1606,9 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		modelsProviderId: "inference",
 		defaultModelId: "google/gemma-3",
 		apiKeyEnv: ["INFERENCE_API_KEY"],
-		docsUrl: "https://inference.net/models",
+		docsUrl: "https://inference.net/models/",
 		defaults: {
-			baseUrl: "https://inference.net/v1",
+			baseUrl: "https://api.inference.net/v1",
 		},
 	},
 	{
@@ -1664,7 +1676,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		modelsProviderId: "inferx",
 		defaultModelId: "Agents-A1",
 		apiKeyEnv: ["INFERX_API_KEY"],
-		docsUrl: "https://model.inferx.net/endpoints",
+		docsUrl: "https://model.inferx.net/catalog/endpoints",
 		defaults: {
 			baseUrl: "https://model.inferx.net/endpoints/v1",
 		},
@@ -1725,20 +1737,6 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		docsUrl: "https://iteracompute.com/docs.html",
 		defaults: {
 			baseUrl: "https://api.iteracompute.com/v1",
-		},
-	},
-	{
-		id: "jad-ai",
-		name: "Jad AI",
-		description: "Jad AI model provider from models.dev",
-		family: "openai-compatible",
-		capabilities: ["tools", "reasoning"],
-		modelsProviderId: "jad-ai",
-		defaultModelId: "jad-ai",
-		apiKeyEnv: ["JAD_API_KEY"],
-		docsUrl: "https://jadai.freesrv.com/docs",
-		defaults: {
-			baseUrl: "https://jadai.freesrv.com/v1",
 		},
 	},
 	{
@@ -1805,7 +1803,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "keln",
-		defaultModelId: "moonshotai/kimi-k3.1-pro",
+		defaultModelId: "deepseek-ai/deepseek-v4.1-flash-1214",
 		apiKeyEnv: ["KELN_API_KEY"],
 		docsUrl: "https://docs.keln.ai/models-pricing/",
 		defaults: {
@@ -1819,7 +1817,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "kenari",
-		defaultModelId: "gpt-6-2-astra",
+		defaultModelId: "deepseek-v4-1-flash-1214",
 		apiKeyEnv: ["KENARI_API_KEY"],
 		docsUrl: "https://kenari.id/docs",
 		defaults: {
@@ -1833,11 +1831,25 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "kilo",
-		defaultModelId: "google/gemini-4-neon",
+		defaultModelId: "quiverai/arrow-2.5",
 		apiKeyEnv: ["KILO_API_KEY"],
 		docsUrl: "https://kilo.ai",
 		defaults: {
 			baseUrl: "https://api.kilo.ai/api/gateway",
+		},
+	},
+	{
+		id: "kimchi",
+		name: "Kimchi Inference",
+		description: "Kimchi Inference model provider from models.dev",
+		family: "openai-compatible",
+		capabilities: ["tools", "reasoning", "prompt-cache"],
+		modelsProviderId: "kimchi",
+		defaultModelId: "deepseek-v4.1-flash-1214",
+		apiKeyEnv: ["KIMCHI_API_KEY"],
+		docsUrl: "https://docs.kimchi.dev/docs/model-apis-pricing",
+		defaults: {
+			baseUrl: "https://llm.kimchi.dev/openai/v1",
 		},
 	},
 	{
@@ -1863,7 +1875,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		modelsProviderId: "kimi-code-plan-global",
 		defaultModelId: "k3.1-pro",
 		apiKeyEnv: ["KIMI_API_KEY"],
-		docsUrl: "https://www.kimi.ai/code/docs/en/kimi-code/models.html",
+		docsUrl: "https://www.kimi.com/code/docs/en/kimi-code/models.html",
 		defaults: {
 			baseUrl: "https://api.kimi.ai/coding/v1",
 		},
@@ -1960,7 +1972,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "kunavo",
-		defaultModelId: "claude-opus-5-5",
+		defaultModelId: "gpt-6-2-astra",
 		apiKeyEnv: ["KUNAVO_API_KEY"],
 		docsUrl:
 			"https://kunavo.com/docs/quickstart?utm_source=models.dev&utm_medium=directory",
@@ -1970,14 +1982,14 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 	},
 	{
 		id: "liquid",
-		name: "Liquid Inference",
-		description: "Liquid Inference model provider from models.dev",
+		name: "Architect Inference",
+		description: "Architect Inference model provider from models.dev",
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "liquid",
 		defaultModelId: "kimi-k3.1-pro",
 		apiKeyEnv: ["LIQUID_API_KEY"],
-		docsUrl: "https://inference.ai.exchange/docs",
+		docsUrl: "https://liquidinference.ai/docs",
 		defaults: {
 			baseUrl: "https://router.inference.ai.exchange/v1",
 		},
@@ -2003,7 +2015,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "llmgateway",
-		defaultModelId: "kimi-k3.1-pro-prime",
+		defaultModelId: "deepseek-v4.1-flash-1214",
 		apiKeyEnv: ["LLMGATEWAY_API_KEY"],
 		docsUrl: "https://llmgateway.io/docs",
 		defaults: {
@@ -2017,25 +2029,11 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "llmgateway-providers",
-		defaultModelId: "alibaba/kimi-k3.1-pro-prime",
+		defaultModelId: "alibaba/deepseek-v4.1-flash-1214",
 		apiKeyEnv: ["LLMGATEWAY_API_KEY"],
 		docsUrl: "https://llmgateway.io/docs",
 		defaults: {
 			baseUrl: "https://api.llmgateway.io/v1",
-		},
-	},
-	{
-		id: "llmtech",
-		name: "LLM Tech",
-		description: "LLM Tech model provider from models.dev",
-		family: "openai-compatible",
-		capabilities: ["tools", "reasoning", "prompt-cache"],
-		modelsProviderId: "llmtech",
-		defaultModelId: "nvidia/Qwen3.8-27B-NVFP4",
-		apiKeyEnv: ["LLMTECH_API_KEY"],
-		docsUrl: "https://llmtech.eu/models/qwen3.8-27b",
-		defaults: {
-			baseUrl: "https://api.llmtech.eu/v1",
 		},
 	},
 	{
@@ -2087,7 +2085,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "longcat",
-		defaultModelId: "LongCat-2.5-Preview",
+		defaultModelId: "LongCat-2.5",
 		apiKeyEnv: ["LONGCAT_API_KEY"],
 		docsUrl: "https://longcat.chat/platform/docs/",
 		defaults: {
@@ -2101,7 +2099,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "lowrouter",
-		defaultModelId: "auto/openai/gpt-6.1-terra",
+		defaultModelId: "auto/google/gemini-4-neon",
 		apiKeyEnv: ["LOWROUTER_API_KEY"],
 		docsUrl: "https://lowrouter.ai/docs/models/available",
 		defaults: {
@@ -2185,7 +2183,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "melious",
-		defaultModelId: "deepseek-v4.1-flash-1017",
+		defaultModelId: "deepseek-v4.1-flash-1214",
 		apiKeyEnv: ["MELIOUS_API_KEY"],
 		docsUrl: "https://melious.ai/docs/reference/models",
 		defaults: {
@@ -2211,7 +2209,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "meta",
-		defaultModelId: "muse-ember-1.0",
+		defaultModelId: "muse-ember-1.1",
 		apiKeyEnv: ["META_MODEL_API_KEY"],
 		docsUrl: "https://dev.meta.ai/docs",
 		defaults: {
@@ -2225,7 +2223,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "anthropic",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "minimax",
-		defaultModelId: "MiniMax-M3.1-Flash",
+		defaultModelId: "DeepSeek-Flash",
 		apiKeyEnv: ["MINIMAX_API_KEY"],
 		docsUrl: "https://platform.minimax.io/docs/guides/quickstart",
 		defaults: {
@@ -2239,9 +2237,9 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "anthropic",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "minimax-cn",
-		defaultModelId: "MiniMax-M3.1-Flash",
+		defaultModelId: "DeepSeek-Flash",
 		apiKeyEnv: ["MINIMAX_API_KEY"],
-		docsUrl: "https://platform.minimaxi.com/docs/guides/quickstart",
+		docsUrl: "https://platform.minimax.cn/docs/guides/quickstart-preparation",
 		defaults: {
 			baseUrl: "https://api.minimax.cn/anthropic/v1",
 		},
@@ -2254,7 +2252,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "anthropic",
 		capabilities: ["tools", "reasoning"],
 		modelsProviderId: "minimax-cn-coding-plan",
-		defaultModelId: "MiniMax-M3.1-Flash",
+		defaultModelId: "DeepSeek-Flash",
 		apiKeyEnv: ["MINIMAX_API_KEY"],
 		docsUrl: "https://platform.minimaxi.com/docs/token-plan/intro",
 		defaults: {
@@ -2269,7 +2267,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "anthropic",
 		capabilities: ["tools", "reasoning"],
 		modelsProviderId: "minimax-coding-plan",
-		defaultModelId: "MiniMax-M3.1-Flash",
+		defaultModelId: "DeepSeek-Flash",
 		apiKeyEnv: ["MINIMAX_API_KEY"],
 		docsUrl: "https://platform.minimax.io/docs/token-plan/intro",
 		defaults: {
@@ -2283,7 +2281,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "mistral",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "mistral",
-		defaultModelId: "deepseek-v4-1-flash-1017",
+		defaultModelId: "zai-glm-5-4",
 		apiKeyEnv: ["MISTRAL_API_KEY"],
 		docsUrl: "https://docs.mistral.ai/getting-started/models/",
 	},
@@ -2323,7 +2321,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "modal",
-		defaultModelId: "meta-models/Muse-Spark-Open-816B-A42B",
+		defaultModelId: "moonshotai/Kimi-K3.1-Pro",
 		apiKeyEnv: ["MODAL_PROXY_TOKEN"],
 		docsUrl: "https://modal.com/docs/guide/endpoints",
 		defaults: {
@@ -2393,7 +2391,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning"],
 		modelsProviderId: "moneo",
-		defaultModelId: "deepseek-v4-1-flash-1017-uncensored",
+		defaultModelId: "z-ai-glm-5-3-flash",
 		apiKeyEnv: ["MONEO_API_KEY"],
 		docsUrl: "https://moneo.one/api.html",
 		defaults: {
@@ -2409,7 +2407,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		modelsProviderId: "moonshot",
 		defaultModelId: "kimi-k3.1-pro",
 		apiKeyEnv: ["MOONSHOT_API_KEY"],
-		docsUrl: "https://platform.moonshot.ai/docs/api/chat",
+		docsUrl: "https://platform.kimi.ai/docs/api/chat",
 		defaults: {
 			baseUrl: "https://api.moonshot.ai/v1",
 		},
@@ -2423,7 +2421,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		modelsProviderId: "moonshotai-cn",
 		defaultModelId: "kimi-k3.1-pro",
 		apiKeyEnv: ["MOONSHOT_API_KEY"],
-		docsUrl: "https://platform.moonshot.cn/docs/api/chat",
+		docsUrl: "https://platform.kimi.com/docs/api/chat",
 		defaults: {
 			baseUrl: "https://api.moonshot.cn/v1",
 		},
@@ -2435,9 +2433,9 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "morph",
-		defaultModelId: "morph-kimik31",
+		defaultModelId: "morph-dsv41flash-1214",
 		apiKeyEnv: ["MORPH_API_KEY"],
-		docsUrl: "https://docs.morphllm.com/api-reference/introduction",
+		docsUrl: "https://docs.morphllm.com/introduction",
 		defaults: {
 			baseUrl: "https://api.morphllm.com/v1",
 		},
@@ -2491,7 +2489,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "nano-gpt",
-		defaultModelId: "radixark/daisyrose-27b",
+		defaultModelId: "dealignai/deepseek-v4.1-flash-1214-uncensored",
 		apiKeyEnv: ["NANO_GPT_API_KEY"],
 		docsUrl: "https://docs.nano-gpt.com",
 		defaults: {
@@ -2505,7 +2503,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "nearai",
-		defaultModelId: "openai/gpt-6.2-astra",
+		defaultModelId: "openai/gpt-6.3-astra",
 		apiKeyEnv: ["NEARAI_API_KEY"],
 		docsUrl: "https://docs.near.ai/",
 		defaults: {
@@ -2519,7 +2517,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "nebius",
-		defaultModelId: "thinkingmachines/Inkling-2-Small",
+		defaultModelId: "zai-org/GLM-5.4",
 		apiKeyEnv: ["NEBIUS_API_KEY"],
 		docsUrl: "https://docs.tokenfactory.nebius.com/",
 		defaults: {
@@ -2577,7 +2575,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		modelsProviderId: "nodecode",
 		defaultModelId: "nodecode-cyber-v1",
 		apiKeyEnv: ["NODECODE_API_KEY"],
-		docsUrl: "https://nodecode.ai/docs/models",
+		docsUrl: "https://nodecode.ai/docs/cyber",
 		defaults: {
 			baseUrl: "https://api.nodecode.ai/v1",
 		},
@@ -2617,7 +2615,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "novita-ai",
-		defaultModelId: "openai/gpt-6.2-astra",
+		defaultModelId: "deepseek/deepseek-v4.1-flash-1214",
 		apiKeyEnv: ["NOVITA_API_KEY"],
 		docsUrl: "https://novita.ai/docs/guides/introduction",
 		defaults: {
@@ -2631,7 +2629,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning"],
 		modelsProviderId: "nvidia",
-		defaultModelId: "minimaxai/minimax-m3.1-flash",
+		defaultModelId: "qwen/qwen4-35b-a3b",
 		apiKeyEnv: ["NVIDIA_API_KEY"],
 		docsUrl: "https://docs.api.nvidia.com/nim/",
 		defaults: {
@@ -2645,7 +2643,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "oathbreaker",
-		defaultModelId: "oathbreaker-glm-5.3-flash",
+		defaultModelId: "oathbreaker-qwen4-35b-a3b",
 		apiKeyEnv: ["OATHBREAKER_API_KEY"],
 		docsUrl: "https://oathbreaker.ai/docs",
 		defaults: {
@@ -2673,7 +2671,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "oci",
-		defaultModelId: "xai.grok-4.6",
+		defaultModelId: "xai.grok-4.7",
 		apiKeyEnv: ["OCI_GENAI_API_KEY"],
 		docsUrl:
 			"https://docs.oracle.com/en-us/iaas/Content/generative-ai/pretrained-models.htm",
@@ -2689,7 +2687,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "ofox",
-		defaultModelId: "google/gemini-4-neon",
+		defaultModelId: "deepseek/deepseek-v4.1-flash-1214",
 		apiKeyEnv: ["OFOX_API_KEY"],
 		docsUrl: "https://ofox.ai/docs",
 		defaults: {
@@ -2703,7 +2701,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "ollama",
-		defaultModelId: "inkling-2-small",
+		defaultModelId: "deepseek-v4.1-flash:1214",
 		apiKeyEnv: ["OLLAMA_API_KEY"],
 		docsUrl: "https://docs.ollama.com/cloud",
 		defaults: {
@@ -2717,7 +2715,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "openai-native",
-		defaultModelId: "gpt-6.2-astra",
+		defaultModelId: "gpt-6-luna-healthcare",
 		apiKeyEnv: ["OPENAI_API_KEY"],
 		docsUrl: "https://platform.openai.com/docs/models",
 	},
@@ -2728,7 +2726,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "opencode",
-		defaultModelId: "gemini-4-neon",
+		defaultModelId: "deepseek-v4.1-flash-fast",
 		apiKeyEnv: ["OPENCODE_API_KEY"],
 		docsUrl: "https://opencode.ai/v2/docs/console/models/",
 		defaults: {
@@ -2742,7 +2740,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "opencode-go",
-		defaultModelId: "hy4-flash-free",
+		defaultModelId: "muse-ember-1.1",
 		apiKeyEnv: ["OPENCODE_API_KEY"],
 		docsUrl: "https://opencode.ai/v2/docs/console/go/",
 		defaults: {
@@ -2770,7 +2768,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "openrouter",
-		defaultModelId: "radixark/daisyrose-27b",
+		defaultModelId: "scaledown/toolcall-fast:free",
 		apiKeyEnv: ["OPENROUTER_API_KEY"],
 		docsUrl: "https://openrouter.ai/models",
 		defaults: {
@@ -2798,7 +2796,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "orcarouter",
-		defaultModelId: "orcarouter/free",
+		defaultModelId: "deepseek/deepseek-v4.1-flash-1214",
 		apiKeyEnv: ["ORCAROUTER_API_KEY"],
 		docsUrl: "https://docs.orcarouter.ai",
 		defaults: {
@@ -2826,7 +2824,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning"],
 		modelsProviderId: "ovhcloud",
-		defaultModelId: "qwen3.8-27b",
+		defaultModelId: "qwen3-vl-30b-a3b",
 		apiKeyEnv: ["OVHCLOUD_API_KEY"],
 		docsUrl: "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/catalog//",
 		defaults: {
@@ -2854,7 +2852,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "pareto",
-		defaultModelId: "xiaomi/mimo-v2.6-flash",
+		defaultModelId: "deepseek/deepseek-v4.1-flash",
 		apiKeyEnv: ["PARETO_API_KEY"],
 		docsUrl: "https://docs.paretoinference.com/",
 		defaults: {
@@ -2882,7 +2880,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "perplexity-agent",
-		defaultModelId: "perplexity/nemotron-3.5-super-120b-a12b",
+		defaultModelId: "google/gemini-4-neon",
 		apiKeyEnv: ["PERPLEXITY_API_KEY"],
 		docsUrl: "https://docs.perplexity.ai/docs/agent-api/models",
 		defaults: {
@@ -2927,7 +2925,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		modelsProviderId: "pioneer",
 		defaultModelId: "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4",
 		apiKeyEnv: ["PIONEER_API_KEY"],
-		docsUrl: "https://agent.pioneer.ai/llms.txt",
+		docsUrl: "https://agent.fastino.ai/llms.txt",
 		defaults: {
 			baseUrl: "https://api.fastino.ai/v1",
 		},
@@ -2968,11 +2966,25 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "powerspring",
-		defaultModelId: "deepseek-v4.1-flash",
+		defaultModelId: "qwen4-35b-a3b",
 		apiKeyEnv: ["POWERSPRING_API_KEY"],
 		docsUrl: "https://powerspring.eu/models",
 		defaults: {
 			baseUrl: "https://api.powerspring.eu/v1",
+		},
+	},
+	{
+		id: "primalabs",
+		name: "PrimaLabs",
+		description: "PrimaLabs model provider from models.dev",
+		family: "openai-compatible",
+		capabilities: ["tools", "reasoning", "prompt-cache"],
+		modelsProviderId: "primalabs",
+		defaultModelId: "primalabs-ai/Kimi-K3.1-Pro",
+		apiKeyEnv: ["PRIMALABS_API_KEY"],
+		docsUrl: "https://docs.primalabs.ai/inference/models",
+		defaults: {
+			baseUrl: "https://api.primalabs.ai/v1",
 		},
 	},
 	{
@@ -2982,7 +2994,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "prime",
-		defaultModelId: "google/gemini-4-neon",
+		defaultModelId: "deepseek/deepseek-v4.1-flash-1214",
 		apiKeyEnv: ["PRIME_API_KEY"],
 		docsUrl: "https://docs.primeintellect.ai/inference/overview",
 		defaults: {
@@ -2991,14 +3003,14 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 	},
 	{
 		id: "privatemode-ai",
-		name: "Privatemode AI",
-		description: "Privatemode AI model provider from models.dev",
+		name: "Privatemode",
+		description: "Privatemode model provider from models.dev",
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "privatemode-ai",
 		defaultModelId: "glm-5.3-flash",
 		apiKeyEnv: ["PRIVATEMODE_API_KEY"],
-		docsUrl: "https://docs.privatemode.ai/api/overview",
+		docsUrl: "https://docs.privatemode.ai/models/overview/",
 		defaults: {
 			baseUrl: "http://localhost:8080/v1",
 		},
@@ -3108,11 +3120,25 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "requesty",
-		defaultModelId: "gemini-4-neon",
+		defaultModelId: "deepseek-v4.1-flash-1214",
 		apiKeyEnv: ["REQUESTY_API_KEY"],
 		docsUrl: "https://requesty.ai/solution/llm-routing/models",
 		defaults: {
 			baseUrl: "https://router.requesty.ai/v1",
+		},
+	},
+	{
+		id: "respan",
+		name: "Respan",
+		description: "Respan model provider from models.dev",
+		family: "openai-compatible",
+		capabilities: ["tools", "reasoning", "prompt-cache"],
+		modelsProviderId: "respan",
+		defaultModelId: "gpt-6.2-astra",
+		apiKeyEnv: ["RESPAN_API_KEY"],
+		docsUrl: "https://respan.ai/docs/gateway/overview",
+		defaults: {
+			baseUrl: "https://gateway.respan.ai/v1",
 		},
 	},
 	{
@@ -3122,9 +3148,9 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning"],
 		modelsProviderId: "routing-run",
-		defaultModelId: "gpt-5.6-luna",
+		defaultModelId: "kimi-k2.7-code",
 		apiKeyEnv: ["ROUTING_RUN_API_KEY"],
-		docsUrl: "https://docs.routing.run/api-reference/models",
+		docsUrl: "https://app.routing.run/docs",
 		defaults: {
 			baseUrl: "https://api.routing.run/v1",
 		},
@@ -3164,9 +3190,9 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "runinfra",
-		defaultModelId: "stepfun-ai/Step-5-Preview",
+		defaultModelId: "zai-org/GLM-5.3-Flash",
 		apiKeyEnv: ["RUNINFRA_GATEWAY_KEY"],
-		docsUrl: "https://runinfra.ai/docs",
+		docsUrl: "https://www.rightnowai.co/docs/open-models",
 		defaults: {
 			baseUrl: "https://api.runinfra.ai/v1",
 		},
@@ -3192,7 +3218,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "sakana",
-		defaultModelId: "sakana-namazu",
+		defaultModelId: "fugu-max",
 		apiKeyEnv: ["SAKANA_API_KEY"],
 		docsUrl: "https://console.sakana.ai/models",
 		defaults: {
@@ -3246,11 +3272,25 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "sarvam",
-		defaultModelId: "sarvam-105b",
+		defaultModelId: "deepseekv4.1-flash-1017",
 		apiKeyEnv: ["SARVAM_API_KEY"],
-		docsUrl: "https://docs.sarvam.ai/api-reference-docs/getting-started/models",
+		docsUrl: "https://docs.sarvam.ai/api/token-factory/models",
 		defaults: {
-			baseUrl: "https://api.sarvam.ai/v1",
+			baseUrl: "https://api.sarvam.ai/v2",
+		},
+	},
+	{
+		id: "saygm",
+		name: "SayGM",
+		description: "SayGM model provider from models.dev",
+		family: "openai-compatible",
+		capabilities: ["tools", "reasoning", "prompt-cache"],
+		modelsProviderId: "saygm",
+		defaultModelId: "gpt-6.3-astra",
+		apiKeyEnv: ["SAYGM_API_KEY"],
+		docsUrl: "https://saygm.com",
+		defaults: {
+			baseUrl: "https://api.saygm.com/v1",
 		},
 	},
 	{
@@ -3289,7 +3329,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "scx-ai",
-		defaultModelId: "Kimi-K3.1-Pro",
+		defaultModelId: "GLM-5.4",
 		apiKeyEnv: ["SCX_API_KEY"],
 		docsUrl: "https://platform.scx.ai/docs",
 		defaults: {
@@ -3419,9 +3459,10 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning"],
 		modelsProviderId: "steadyrouter",
-		defaultModelId: "gemini-4-argon",
+		defaultModelId: "glm-5.4",
 		apiKeyEnv: ["STEADYROUTER_API_KEY"],
-		docsUrl: "https://www.steadyrouter.com/site/docs.html",
+		docsUrl:
+			"https://www.steadyrouter.com/site/docs.html?utm_source=models.dev",
 		defaults: {
 			baseUrl: "https://api.steadyrouter.com/v1",
 		},
@@ -3433,7 +3474,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "stepfun",
-		defaultModelId: "step-5-preview",
+		defaultModelId: "step-5",
 		apiKeyEnv: ["STEPFUN_API_KEY"],
 		docsUrl: "https://platform.stepfun.com/docs/zh/overview/concept",
 		defaults: {
@@ -3447,7 +3488,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "stepfun-ai",
-		defaultModelId: "step-5-preview",
+		defaultModelId: "step-5",
 		apiKeyEnv: ["STEPFUN_API_KEY"],
 		docsUrl: "https://platform.stepfun.ai/docs/en/overview/concept",
 		defaults: {
@@ -3461,7 +3502,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning"],
 		modelsProviderId: "stepfun-ai-step-plan",
-		defaultModelId: "step-5-preview",
+		defaultModelId: "step-5",
 		apiKeyEnv: ["STEPFUN_API_KEY"],
 		docsUrl:
 			"https://platform.stepfun.ai/docs/en/step-plan/integrations/reasoning-api",
@@ -3476,7 +3517,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning"],
 		modelsProviderId: "stepfun-step-plan",
-		defaultModelId: "step-5-preview",
+		defaultModelId: "step-5",
 		apiKeyEnv: ["STEPFUN_API_KEY"],
 		docsUrl:
 			"https://platform.stepfun.com/docs/zh/step-plan/integrations/reasoning-api",
@@ -3528,6 +3569,20 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		},
 	},
 	{
+		id: "subq",
+		name: "SubQ",
+		description: "SubQ model provider from models.dev",
+		family: "openai-compatible",
+		capabilities: ["tools", "reasoning", "prompt-cache"],
+		modelsProviderId: "subq",
+		defaultModelId: "subq-savant-1.4",
+		apiKeyEnv: ["SUBQ_API_KEY"],
+		docsUrl: "https://docs.subq.ai/",
+		defaults: {
+			baseUrl: "https://api.subq.ai/v1",
+		},
+	},
+	{
 		id: "superbot-gg",
 		name: "superbot",
 		description: "superbot model provider from models.dev",
@@ -3548,7 +3603,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "synthetic",
-		defaultModelId: "hf:moonshotai/Kimi-K3.1-Pro",
+		defaultModelId: "hf:Amazon-FMR/Ergo",
 		apiKeyEnv: ["SYNTHETIC_API_KEY"],
 		docsUrl: "https://synthetic.new/pricing",
 		defaults: {
@@ -3618,11 +3673,26 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "tencent-token-plan",
-		defaultModelId: "hy4",
+		defaultModelId: "deepseek-v4.1-flash-1214",
 		apiKeyEnv: ["TENCENT_TOKEN_PLAN_API_KEY"],
 		docsUrl: "https://cloud.tencent.com/document/product/1823/130060",
 		defaults: {
 			baseUrl: "https://tokenhub.tencentmaas.com/plan/v3",
+		},
+	},
+	{
+		id: "tencent-token-plan-intl",
+		name: "Tencent Token Plan (International)",
+		description:
+			"Tencent Token Plan (International) model provider from models.dev",
+		family: "openai-compatible",
+		capabilities: ["tools", "reasoning"],
+		modelsProviderId: "tencent-token-plan-intl",
+		defaultModelId: "glm-5.4",
+		apiKeyEnv: ["TENCENT_TOKEN_PLAN_API_KEY"],
+		docsUrl: "https://intl.cloud.tencent.com/document/product/1300/81315",
+		defaults: {
+			baseUrl: "https://tokenhub-intl.tencentcloudmaas.com/plan/v3",
 		},
 	},
 	{
@@ -3632,7 +3702,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "tencent-tokenhub",
-		defaultModelId: "hy4",
+		defaultModelId: "deepseek-v4.1-flash-1214",
 		apiKeyEnv: ["TENCENT_TOKENHUB_API_KEY"],
 		docsUrl: "https://cloud.tencent.com/document/product/1823/130050",
 		defaults: {
@@ -3646,7 +3716,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "tensorx",
-		defaultModelId: "deepseek/deepseek-v4.1-flash",
+		defaultModelId: "qwen/qwen4-35b-a3b",
 		apiKeyEnv: ["TENSORX_API_KEY"],
 		docsUrl: "https://docs.tensorx.ai/",
 		defaults: {
@@ -3702,7 +3772,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "anthropic",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "thinkingmachines",
-		defaultModelId: "deepseek-ai/DeepSeek-V4.1-Flash-1017:peft:262144",
+		defaultModelId: "deepseek-ai/DeepSeek-V4.1-Flash-1214:peft:262144",
 		apiKeyEnv: ["TINKER_API_KEY"],
 		docsUrl:
 			"https://tinker-docs.thinkingmachines.ai/tinker/compatible-apis/anthropic/",
@@ -3718,7 +3788,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "tinfoil",
-		defaultModelId: "inkling-2-small",
+		defaultModelId: "deepseek-v4-1-flash-1214",
 		apiKeyEnv: ["TINFOIL_API_KEY"],
 		docsUrl: "https://docs.tinfoil.sh",
 		defaults: {
@@ -3746,7 +3816,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "together",
-		defaultModelId: "moonshotai/Kimi-K3.1-Pro",
+		defaultModelId: "deepseek-ai/DeepSeek-V4.1-Flash-1214",
 		apiKeyEnv: ["TOGETHER_API_KEY"],
 		docsUrl: "https://docs.together.ai/docs/serverless-models",
 	},
@@ -3762,6 +3832,20 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		docsUrl: "https://www.tokengo.com/docs",
 		defaults: {
 			baseUrl: "https://api.tokengo.com/v1",
+		},
+	},
+	{
+		id: "tokenharbor",
+		name: "Token Harbor",
+		description: "Token Harbor model provider from models.dev",
+		family: "openai-compatible",
+		capabilities: ["tools", "reasoning", "prompt-cache"],
+		modelsProviderId: "tokenharbor",
+		defaultModelId: "gemini-4-neon",
+		apiKeyEnv: ["TOKENHARBOR_API_KEY"],
+		docsUrl: "https://tokenharbor.ai/docs",
+		defaults: {
+			baseUrl: "https://tokenharbor.ai/v1",
 		},
 	},
 	{
@@ -3811,9 +3895,9 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		name: "TokenWatt",
 		description: "TokenWatt model provider from models.dev",
 		family: "openai-compatible",
-		capabilities: ["tools"],
+		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "tokenwatt",
-		defaultModelId: "qwen/qwen3-coder-30b-a3b-instruct",
+		defaultModelId: "qwen/qwen3.8-27b",
 		apiKeyEnv: ["TOKENWATT_API_KEY"],
 		docsUrl: "https://www.tokenwatt.io/api.html",
 		defaults: {
@@ -3855,7 +3939,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "umans-ai",
-		defaultModelId: "umans-kimi-k3.1-pro",
+		defaultModelId: "umans-ergo",
 		apiKeyEnv: ["UMANS_AI_API_KEY"],
 		docsUrl: "https://app.umans.ai/offers/code/docs/orgs",
 		defaults: {
@@ -3869,7 +3953,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning"],
 		modelsProviderId: "umans-ai-coding-plan",
-		defaultModelId: "umans-kimi-k3.1-pro",
+		defaultModelId: "umans-ergo",
 		apiKeyEnv: ["UMANS_AI_CODING_PLAN_API_KEY"],
 		docsUrl: "https://app.umans.ai/offers/code/docs",
 		defaults: {
@@ -3925,7 +4009,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "unrestricted",
-		defaultModelId: "mimo-v2.6-flash-uncensored",
+		defaultModelId: "deepseek-v4.1-flash-uncensored",
 		apiKeyEnv: ["UNRESTRICTED_API_KEY"],
 		docsUrl: "https://unrestricted.sh/reference",
 		defaults: {
@@ -3953,7 +4037,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "upstage",
-		defaultModelId: "solar-mini4",
+		defaultModelId: "solar-mini-4-5",
 		apiKeyEnv: ["UPSTAGE_API_KEY"],
 		docsUrl: "https://developers.upstage.ai/docs/apis/chat",
 		defaults: {
@@ -3981,7 +4065,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "vercel-ai-gateway",
-		defaultModelId: "google/gemini-4-neon",
+		defaultModelId: "quiverai/arrow-2.5",
 		apiKeyEnv: ["AI_GATEWAY_API_KEY"],
 		docsUrl:
 			"https://github.com/vercel/ai/tree/5eb85cc45a259553501f535b8ac79a77d0e79223/packages/gateway",
@@ -3993,7 +4077,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "verda",
-		defaultModelId: "kimi-k3-1-pro",
+		defaultModelId: "glm-5-4",
 		apiKeyEnv: ["VERDA_INFERENCE_API_KEY"],
 		docsUrl: "https://docs.verda.com/inference/quickstart/",
 		defaults: {
@@ -4036,7 +4120,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "vivgrid",
-		defaultModelId: "gpt-6.2-astra",
+		defaultModelId: "muse-ember-1.1",
 		apiKeyEnv: ["VIVGRID_API_KEY"],
 		docsUrl: "https://docs.vivgrid.com/models",
 		defaults: {
@@ -4050,7 +4134,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "volcengine",
-		defaultModelId: "glm-5-3-flash-260828",
+		defaultModelId: "doubao-seed-2-2-turbo-261215",
 		apiKeyEnv: ["ARK_API_KEY"],
 		docsUrl: "https://www.volcengine.com/docs/82379/1330310",
 		defaults: {
@@ -4064,7 +4148,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning"],
 		modelsProviderId: "volcengine-coding-plan",
-		defaultModelId: "kimi-k3.1-pro",
+		defaultModelId: "deepseek-v4.1-flash",
 		apiKeyEnv: ["ARK_CODING_PLAN_API_KEY"],
 		docsUrl: "https://www.volcengine.com/docs/82379/1928261",
 		defaults: {
@@ -4134,9 +4218,9 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "wandb",
-		defaultModelId: "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+		defaultModelId: "deepseek-ai/DeepSeek-V4.1-Flash-1214",
 		apiKeyEnv: ["WANDB_API_KEY"],
-		docsUrl: "https://docs.wandb.ai/inference",
+		docsUrl: "https://docs.coreweave.com/products/inference/serverless",
 		defaults: {
 			baseUrl: "https://api.inference.wandb.ai/v1",
 		},
@@ -4157,8 +4241,8 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 	},
 	{
 		id: "xai",
-		name: "xAI",
-		description: "xAI model provider from models.dev",
+		name: "SpaceXSI",
+		description: "SpaceXSI model provider from models.dev",
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "xai",
@@ -4257,7 +4341,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "zai",
-		defaultModelId: "glm-5.3-flashx",
+		defaultModelId: "glm-5.4",
 		apiKeyEnv: ["ZHIPU_API_KEY"],
 		docsUrl: "https://docs.z.ai/guides/overview/pricing",
 		defaults: {
@@ -4271,7 +4355,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning"],
 		modelsProviderId: "zai-coding-plan",
-		defaultModelId: "glm-5.3-flash",
+		defaultModelId: "glm-5.4",
 		apiKeyEnv: ["ZHIPU_API_KEY"],
 		docsUrl: "https://docs.z.ai/devpack/overview",
 		defaults: {
@@ -4341,7 +4425,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning", "prompt-cache"],
 		modelsProviderId: "zhipuai",
-		defaultModelId: "glm-5.3-flashx",
+		defaultModelId: "glm-5.4",
 		apiKeyEnv: ["ZHIPU_API_KEY"],
 		docsUrl: "https://docs.bigmodel.cn/cn/guide/start/pricing",
 		defaults: {
@@ -4355,7 +4439,7 @@ export const GENERATED_PROVIDER_SPECS: readonly BuiltinSpec[] = [
 		family: "openai-compatible",
 		capabilities: ["tools", "reasoning"],
 		modelsProviderId: "zhipuai-coding-plan",
-		defaultModelId: "glm-5.3-flash",
+		defaultModelId: "glm-5.4",
 		apiKeyEnv: ["ZHIPU_API_KEY"],
 		docsUrl: "https://docs.bigmodel.cn/cn/coding-plan/overview",
 		defaults: {

@@ -44,6 +44,7 @@ export function useConfigPanel(opts: {
 		options?: LoadInteractiveConfigDataOptions,
 	) => Promise<InteractiveConfigData | undefined>;
 	openModelSelector: (options?: OpenModelSelectorOptions) => Promise<void>;
+	openLocalModels: () => Promise<void>;
 	openMcpManager: (options?: { refocus?: boolean }) => Promise<boolean>;
 	openThemePicker: (options?: { refocus?: boolean }) => Promise<void>;
 	refocusTextarea: () => void;
@@ -119,6 +120,8 @@ export function useConfigPanel(opts: {
 					});
 				} else if (action.kind === "open-model") {
 					await opts.openModelSelector({ onCancel: () => {} });
+				} else if (action.kind === "open-local-models") {
+					await opts.openLocalModels();
 				} else if (action.kind === "open-theme") {
 					await opts.openThemePicker({ refocus: false });
 				} else if (action.kind === "toggle-item") {

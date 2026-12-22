@@ -11,6 +11,7 @@ import type {
 	UserCurrentPlan,
 } from "@cline/core";
 import {
+	CLINE_CREDIT_PURCHASES_ENDED,
 	getClineEnvironmentConfig,
 	resolveClineAppUrl,
 } from "@cline/shared/browser";
@@ -33,6 +34,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAccount } from "@/contexts/account-context";
 import { useClineSignIn } from "@/hooks/use-cline-sign-in";
+import { useFeatureFlags } from "@/hooks/use-feature-flags";
 import { useOAuthUserCode } from "@/hooks/use-oauth-user-code";
 import { isClineAccountNotAuthenticatedResult } from "@/lib/cline-account-state";
 import { desktopClient, openExternalUrl } from "@/lib/desktop-client";
@@ -193,6 +195,7 @@ async function switchActiveAccount(
 // ---------------------------------------------------------------------------
 
 export function AccountView() {
+	const { canSignUp, canPurchase } = useFeatureFlags().capabilities;
 	const [activeTab, setActiveTab] = useState<"overview" | "usage" | "billing">(
 		"overview",
 	);
@@ -542,19 +545,21 @@ export function AccountView() {
 						)}
 						{signingIn ? "Signing in" : "Sign in"}
 					</button>
-					<button
-						type="button"
-						disabled={cancelling}
-						onClick={() =>
-							void (signingIn
-								? cancelSignIn()
-								: openExternalUrl(CREATE_ACCOUNT_URL))
-						}
-						className="flex items-center gap-2 rounded-lg border border-border px-3.5 py-2 text-sm font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground disabled:opacity-60"
-					>
-						{signingIn ? "Cancel" : "Create account"}
-						{!signingIn && <ExternalLink className="h-4 w-4" />}
-					</button>
+					{signingIn || canSignUp ? (
+						<button
+							type="button"
+							disabled={cancelling}
+							onClick={() =>
+								void (signingIn
+									? cancelSignIn()
+									: openExternalUrl(CREATE_ACCOUNT_URL))
+							}
+							className="flex items-center gap-2 rounded-lg border border-border px-3.5 py-2 text-sm font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground disabled:opacity-60"
+						>
+							{signingIn ? "Cancel" : "Create account"}
+							{!signingIn && <ExternalLink className="h-4 w-4" />}
+						</button>
+					) : null}
 				</div>
 				{signInError && (
 					<p role="alert" className="text-sm text-destructive">
@@ -624,7 +629,7 @@ export function AccountView() {
 		<PageFrame contentClassName="max-w-3xl">
 			<PageHeader
 				description={
-					user
+					user || !canSignUp
 						? undefined
 						: "The latest models from Anthropic, OpenAI, Google, and more with one account. Pay as you go, or subscribe with ClinePass."
 				}
@@ -785,20 +790,26 @@ export function AccountView() {
 													: "Credits Balance"}
 											</h3>
 										</div>
-										<button
-											type="button"
-											onClick={() =>
-												void openExternalUrl(
-													activeOrganization
-														? ORGANIZATION_CREDITS_URL
-														: USER_CREDITS_URL,
-												)
-											}
-											className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground transition-colors"
-										>
-											<Plus className="h-3.5 w-3.5" />
-											Credit
-										</button>
+										{canPurchase ? (
+											<button
+												type="button"
+												onClick={() =>
+													void openExternalUrl(
+														activeOrganization
+															? ORGANIZATION_CREDITS_URL
+															: USER_CREDITS_URL,
+													)
+												}
+												className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground transition-colors"
+											>
+												<Plus className="h-3.5 w-3.5" />
+												Credit
+											</button>
+										) : (
+											<span className="text-xs text-muted-foreground">
+												{CLINE_CREDIT_PURCHASES_ENDED}
+											</span>
+										)}
 									</div>
 									<div className="flex items-baseline gap-2">
 										<span className="text-3xl font-bold text-foreground">
@@ -823,16 +834,18 @@ export function AccountView() {
 											Organizations
 										</h3>
 									</div>
-									<button
-										type="button"
-										onClick={() =>
-											void openExternalUrl(CREATE_ORGANIZATION_URL)
-										}
-										className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground "
-									>
-										<Plus className="h-3.5 w-3.5" />
-										Create
-									</button>
+									{canPurchase && (
+										<button
+											type="button"
+											onClick={() =>
+												void openExternalUrl(CREATE_ORGANIZATION_URL)
+											}
+											className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground "
+										>
+											<Plus className="h-3.5 w-3.5" />
+											Create
+										</button>
+									)}
 								</div>
 								<div className="flex flex-col gap-2">
 									{renderAccountRow({

@@ -32,23 +32,12 @@ sessions, not an active session's commands. Built-in command precedence and
 rendering remain host responsibilities. Preserve the original arguments when
 dispatching.
 
-## Model request retries and Langfuse
+## Model request retries
 
 AI SDK text requests allow three retries after the initial request (four total
 attempts) for retryable request-start failures. Provider errors received after
 streaming starts have a separate budget of three stream retries. Exhausting
 either budget does not trigger another whole-turn retry.
-
-When Langfuse tracing is enabled, each failed request-start or stream attempt
-records its error on its model-call span, including attempts followed by a
-successful retry. Request-start failures close their attempt spans before retry
-backoff begins. A recovered request keeps a successful overall trace; exhausted
-retries mark the overall operation as failed. Span export follows the configured
-telemetry processor's flushing policy.
-
-Caller cancellation closes model-call spans without recording an exception or
-marking a provider failure, including cancellation before the response opens.
-Timeout cancellations remain failures.
 
 ## Oversized tool result recovery
 
@@ -333,6 +322,22 @@ that a provider implements the required transport.
 ElevenLabs credentials. Its shared response includes `transport` and `sampleRate`;
 browser clients must capture PCM at that rate (Google live routes require 16 kHz).
 ElevenLabs exposes batch `scribe_v2` and live `scribe_v2_realtime` separately.
+
+## Local model runtimes
+
+`getLocalModelsStatus(runtime?)` from `@cline/core` reports this machine's
+hardware, whether Ollama and LM Studio are installed and running, and the
+chosen runtime's downloaded and loaded models. Without a runtime it picks
+whichever is running, then whichever is installed. `LOCAL_RUNTIME_BACKENDS`
+starts a runtime and loads, unloads, deletes, and describes its models.
+`startLocalModelPull` downloads a model and reports progress through a
+callback; `cancelLocalModelPull` stops it. Base URLs and API keys come from
+the `ollama` and `lmstudio` provider settings.
+
+`@cline/shared` (also exported for browsers) holds the pieces a UI needs:
+`LOCAL_MODEL_CATALOG`, the curated models with the context window Cline runs
+each at, and `evaluateLocalModelFit` / `getRecommendedLocalModel`, which
+check a model's memory needs against the hardware.
 
 ## SSH remote environments
 
