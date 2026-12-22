@@ -3,9 +3,12 @@ import { AISDKError, APICallError, RetryError, TypeValidationError } from "ai";
 
 /**
  * Provider codes that unambiguously identify a context-window overflow
- * (OpenAI-family `error.code`).
+ * (OpenAI-family `error.code`, llama.cpp `error.type`).
  */
-const CONTEXT_WINDOW_CODES = new Set(["context_length_exceeded"]);
+const CONTEXT_WINDOW_CODES = new Set([
+	"context_length_exceeded",
+	"exceed_context_size_error",
+]);
 
 /**
  * Message shapes providers use for context-window overflow. Sourced from the
@@ -13,9 +16,10 @@ const CONTEXT_WINDOW_CODES = new Set(["context_length_exceeded"]);
  * Cerebras, Bedrock, Vercel gateway / Alibaba Qwen) — the wire messages are
  * provider-authored and identical on the SDK arch; only the surrounding
  * error-object structure changed (handled by the signal walk below).
+ * llama.cpp says "context size" where the others say length, window or limit.
  */
 const CONTEXT_WINDOW_PATTERNS = [
-	/\bcontext\s*(?:length|window|limit)\b/i,
+	/\bcontext\s*(?:length|window|limit|size)\b/i,
 	/\bmaximum\s*context\b/i,
 	/\b(?:input\s*)?tokens?\s+exceeds?\b/i,
 	/\btoo\s*many\s*tokens?\b/i,
