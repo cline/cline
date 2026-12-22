@@ -1,5 +1,22 @@
 # Cline CLI Changelog
 
+## 3.0.77
+
+- New `cline local` command for running models on this machine with Ollama or LM Studio. It shows your hardware, which runtimes are installed and running, your downloaded models, and recommended models with how well each fits. From there you can start the runtime, download, load, unload or delete a model, and switch Cline to it. `--json` or a non-terminal prints the same information
+- The same screen opens from `/settings` → Local models, and from Run local model in the first-run welcome menu
+- Cline now asks before starting in a folder you haven't trusted, since a folder's rules, skills, hooks and plugins load automatically. Non-interactive runs in an untrusted folder exit 1. Set `CLINE_TRUST_WORKSPACE=1` to allow them in CI and scripts
+- Skills: the model now sees each skill's description, and can resolve files a skill refers to relative to the skill's folder
+- Compaction summaries keep the output of `run_commands` and `read_files`. Before, the summarizer saw those results as empty
+- Anthropic and Bedrock: prompt caching now advances through tool loops, so long tool runs no longer re-send every turn uncached
+- Security: `npm install cline` no longer installs `undici` 5.29.0. Dify requests now go through your proxy settings
+- Refreshed the model catalog. Adds 8 providers and drops AI21 Labs, Clarifai, Jad AI and LLM Tech. GitHub Copilot now reads `COPILOT_GITHUB_TOKEN` instead of `GITHUB_TOKEN`. Default models change for 90 providers
+
+## 3.0.76
+
+- The npm package now ships one `THIRD_PARTY_NOTICES.txt` at its root that covers every platform binary
+- Refreshed the bundled model catalog. The OpenAI picker no longer lists ids the upstream catalog marks deprecated, including `gpt-4o`, `gpt-4.1`, `gpt-5`, `gpt-5-mini`, `gpt-5.1`, `gpt-5.3-codex`, `o3` and `o3-pro`. `gpt-5.3-codex-spark` is no longer listed for ChatGPT subscriptions
+- Internal telemetry cleanup
+
 ## 3.0.75
 
 - One-shot runs (a prompt argument or piped stdin) now start in yolo mode instead of act mode, since nobody is at the keyboard to approve tools. Act mode is kept when auto-approve is off (`--auto-approve false` or the saved setting), when a mode flag is passed, when plan mode is saved, or when the prompt is a `/team` prompt. Yolo mode has no team tools, so pass `--act` when you need them

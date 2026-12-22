@@ -23,8 +23,9 @@ The page shows:
 - **Run models with**: whether Cline manages models through Ollama or LM Studio, and whether each one is running.
 - **Setup**: if the runtime you picked isn't installed or running, the page walks you through setting it up.
 - **Loaded in memory**: models that are using memory right now, and how much.
-- **Recommended models**: models picked for agentic coding with Cline, each labeled with how well it fits your machine. The best fit gets a **Recommended for you** badge.
-- **Downloaded models**: every model on your disk, how much space each takes, and how much space is left.
+- **Downloaded models**: every model on your disk, how much space each takes, and how much space is left. This is where you load a model or use it with Cline.
+- **Recommended models**: models picked for agentic coding with Cline that you haven't downloaded yet, each labeled with how well it fits your machine. The best fit gets a **Recommended for you** badge.
+- **Download another model**: download any other model by name or Hugging Face link.
 
 ## Choose Ollama or LM Studio
 
@@ -66,7 +67,7 @@ If Ollama is installed but not running, click **Start Ollama**. Cline launches i
   />
 </Frame>
 
-Cline connects to Ollama at `http://localhost:11434` by default. If your Ollama server runs somewhere else, change the **Base URL** under **Settings → Provider → BYOK → Ollama**. Cline can only start Ollama on your own computer, so for a remote server the page asks you to check that the server is running.
+Cline connects to Ollama at `http://localhost:11434` by default. If your Ollama server runs somewhere else, click **Change** next to **Server** on this page and enter its URL, and its API key if it needs one. Cline can only start Ollama on your own computer, so for a remote server the page asks you to check that the server is running.
 
 ## Set up LM Studio
 
@@ -81,7 +82,7 @@ If LM Studio isn't installed, the page links to the LM Studio download. If you d
 
 Open LM Studio once after installing it. After that, if LM Studio is installed but not running, click **Start LM Studio** and Cline starts its local server for you.
 
-Cline connects to LM Studio at `http://localhost:1234` by default. If your LM Studio server uses another address, change the **Base URL** under **Settings → Provider → BYOK → LM Studio**. If you turned on authentication for the LM Studio server, add the API token there too.
+Cline connects to LM Studio at `http://localhost:1234` by default. If your LM Studio server uses another address, click **Change** next to **Server** on this page and enter its URL. If you turned on authentication for the LM Studio server, add the API token there too.
 
 ## Download a model
 
@@ -91,13 +92,16 @@ The download keeps going if you leave settings or start a session. Reopen the Lo
 
 If a model is bigger than the free space on your disk, its **Download** button is turned off and the page shows how much space is free.
 
+To download a model that isn't recommended, type its name under **Download another model**, or paste a link to its Hugging Face page. Once downloaded, it appears under **Downloaded models**.
+
 ## Use a model with Cline
 
 Click **Use with Cline** on a downloaded model. Cline will:
 
 1. Switch the chat to the **Ollama** or **LM Studio** provider and the model you picked. New sessions use it too.
-2. Save the model's recommended context window to that provider's settings.
-3. Load the model into memory, so your first message doesn't wait for it to load.
+2. Save the context length shown on the model's **Context length** slider to that provider's settings. The slider starts at the recommended length, and larger lengths use more memory.
+3. Unload the local model Cline was using before, so the two don't have to fit in memory together.
+4. Load the model into memory, so your first message doesn't wait for it to load.
 
 The model then shows an **In use** badge. You can switch back to another provider or model from the pickers below the message box at any time.
 
@@ -201,6 +205,7 @@ Each recommended model comes with the context window Cline uses for it.
 | Model | Download | Memory needed | Context window | Good for |
 | --- | --- | --- | --- | --- |
 | Qwen3.8 27B | 18 GB | ~23 GB | 64K | The best all-round local model for agentic coding |
+| Inkling 2 Mini | 19 GB | ~24 GB | 64K | Coding agents and tool use; reads images |
 | Laguna XS 2.1 | 20 GB | ~24 GB | 64K | Long coding sessions; fast for its size |
 | Qwen3.6 35B A3B | 24 GB | ~26 GB | 64K | Speed over depth |
 | Devstral Small 2 | 15 GB | ~21 GB | 32K | Exploring codebases and multi-file edits |
@@ -231,6 +236,7 @@ Ollama and LM Studio name the same models differently. With LM Studio selected, 
 | Model | Ollama tag | LM Studio name |
 | --- | --- | --- |
 | Qwen3.8 27B | `qwen3.8:27b` | `qwen/qwen3.8-27b` |
+| Inkling 2 Mini | `inkling-2-mini` | `thinkingmachines/inkling-2-mini` |
 | Laguna XS 2.1 | `laguna-xs-2.1` | `poolside/laguna-xs-2.1` |
 | Qwen3.6 35B A3B | `qwen3.6:35b-a3b` | `qwen/qwen3.6-35b-a3b` |
 | Devstral Small 2 | `devstral-small-2:24b` | `mistralai/devstral-small-2-2512` |

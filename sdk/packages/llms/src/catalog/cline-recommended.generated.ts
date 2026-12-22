@@ -5,6 +5,13 @@ export const GENERATED_CLINE_RECOMMENDED_MODELS: ClineRecommendedModelsPayload =
 	{
 		recommended: [
 			{
+				id: "moonshotai/kimi-k3",
+				name: "kimi-k3",
+				description:
+					"Kimi K3 is Moonshot AI’s new flagship MoE model for agentic coding",
+				tags: ["NEW"],
+			},
+			{
 				id: "meta/muse-ember",
 				name: "muse-ember",
 				description:
@@ -42,13 +49,6 @@ export const GENERATED_CLINE_RECOMMENDED_MODELS: ClineRecommendedModelsPayload =
 				description: "",
 				tags: ["NEW"],
 			},
-			{
-				id: "moonshotai/kimi-k3",
-				name: "kimi-k3",
-				description:
-					"Kimi K3 is Moonshot AI’s new flagship MoE model for agentic coding",
-				tags: ["NEW"],
-			},
 		],
 		free: [
 			{
@@ -66,40 +66,9 @@ export const GENERATED_CLINE_RECOMMENDED_MODELS: ClineRecommendedModelsPayload =
 		],
 		clinePass: [
 			{
-				id: "cline-pass/deepseek-v4.1-flash-1017",
-				name: "cline-pass/deepseek-v4.1-flash-1017",
-				description: "",
-				tags: [],
-			},
-			{
-				id: "cline-pass/deepseek-v4-pro",
-				name: "cline-pass/deepseek-v4-pro",
-				description: "Frontier reasoning and coding with 1M context window",
-				tags: [],
-			},
-			{
-				id: "cline-pass/glm-5.3",
-				name: "cline-pass/glm-5.3",
-				description: "Z-AI's new top open-weights model",
-				tags: [],
-			},
-			{
-				id: "cline-pass/glm-5.3-flash",
-				name: "cline-pass/glm-5.3-flash",
-				description: "Latest natively multimodal model in the GLM-5 series",
-				tags: [],
-			},
-			{
-				id: "cline-pass/kimi-k3.1-pro",
-				name: "cline-pass/kimi-k3.1-pro",
-				description:
-					"Frontier model from Moonshot AI for complex reasoning, coding, and agentic workflows",
-				tags: [],
-			},
-			{
-				id: "cline-pass/muse-spark-1.3-contributor",
-				name: "cline-pass/muse-spark-1.3-contributor",
-				description: "",
+				id: "cline-pass/minimax-m3.1-flash",
+				name: "cline-pass/minimax-m3.1-flash",
+				description: "Next-generation Flash model",
 				tags: [],
 			},
 			{
@@ -116,9 +85,34 @@ export const GENERATED_CLINE_RECOMMENDED_MODELS: ClineRecommendedModelsPayload =
 				tags: [],
 			},
 			{
-				id: "cline-pass/minimax-m3.1-flash",
-				name: "cline-pass/minimax-m3.1-flash",
-				description: "Next-generation Flash model",
+				id: "cline-pass/kimi-k3.1-pro",
+				name: "cline-pass/kimi-k3.1-pro",
+				description:
+					"Frontier model from Moonshot AI for complex reasoning, coding, and agentic workflows",
+				tags: [],
+			},
+			{
+				id: "cline-pass/deepseek-v4-pro",
+				name: "cline-pass/deepseek-v4-pro",
+				description: "Frontier reasoning and coding with 1M context window",
+				tags: [],
+			},
+			{
+				id: "cline-pass/glm-5.3-flash",
+				name: "cline-pass/glm-5.3-flash",
+				description: "Latest natively multimodal model in the GLM-5 series",
+				tags: [],
+			},
+			{
+				id: "cline-pass/deepseek-v4.1-flash-1017",
+				name: "cline-pass/deepseek-v4.1-flash-1017",
+				description: "",
+				tags: [],
+			},
+			{
+				id: "cline-pass/glm-5.3",
+				name: "cline-pass/glm-5.3",
+				description: "Z-AI's new top open-weights model",
 				tags: [],
 			},
 		],

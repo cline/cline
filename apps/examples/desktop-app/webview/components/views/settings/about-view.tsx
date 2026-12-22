@@ -18,6 +18,7 @@ import {
 	restartToApplyUpdate,
 	useAppUpdateStatus,
 } from "@/hooks/use-app-update";
+import { useFeatureFlags } from "@/hooks/use-feature-flags";
 import { isBetaVersion, productNameForVersion } from "@/lib/app-channel";
 import {
 	CHANGELOG_URL_ON_GITHUB,
@@ -226,7 +227,11 @@ export function AboutContent({
 	const [releases, setReleases] = useState<ChangelogRelease[] | null>(null);
 	const [changelogError, setChangelogError] = useState<string | null>(null);
 	const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-	const whatsNew = latestWhatsNew();
+	const latest = latestWhatsNew();
+	// Skip the connectors spotlight once connectors are turned off.
+	const connectorsRemoved = !useFeatureFlags().capabilities.canUseConnectors;
+	const whatsNew =
+		latest && "spotlight" in latest && connectorsRemoved ? undefined : latest;
 
 	useEffect(() => {
 		let cancelled = false;

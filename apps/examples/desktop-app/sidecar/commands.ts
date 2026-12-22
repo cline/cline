@@ -78,12 +78,22 @@ import {
 	ONE_TIME_SCHEDULE_CRON_PATTERN,
 	ONE_TIME_SCHEDULE_RUN_AT_METADATA_KEY,
 	readHubScheduleMode,
+	type ScheduleRecord,
 } from "@cline/shared";
 import { readFileSyncStrippingUtf8Bom } from "@cline/shared/node";
-import { resolveClineDir } from "@cline/shared/storage";
+import {
+	isWorkspaceTrusted,
+	resolveChatWorkspacePath,
+	resolveClineDir,
+	trustWorkspace,
+} from "@cline/shared/storage";
 import { z } from "zod";
 import packageJson from "../package.json";
 import { CLINE_ACCOUNT_NOT_AUTHENTICATED_RESULT } from "../webview/lib/cline-account-state";
+import {
+	assertClineProviderAvailable,
+	clineProviderCapabilities,
+} from "../webview/lib/cline-provider-stage";
 import { MAX_RECORDED_AUDIO_BYTES } from "../webview/lib/voice-input-limits";
 import { resolveDesktopTelemetryUser } from "./client-context";
 import {
@@ -1296,6 +1306,13 @@ async function handleRoutineScheduleCommand(
 		}
 		return (reply.payload ?? {}) as Record<string, unknown>;
 	};
+	const assertScheduleProviderAvailable = async (providerId: unknown) => {
+		const { clineProviderStage } = await refreshDesktopFeatureFlags({
+			logger: ctx.logger,
+			telemetry: ctx.telemetry,
+		});
+		assertClineProviderAvailable(clineProviderStage, String(providerId ?? ""));
+	};
 	if (command === "list_routine_schedules") {
 		const [schedules, activeExecutions, upcomingRuns, lastExecutions] =
 			await Promise.all([
@@ -1359,12 +1376,14 @@ async function handleRoutineScheduleCommand(
 				"createSchedule requires name, timing, prompt, and workspace_root",
 			);
 		}
+		const providerId = asTrimmedString(args?.provider) ?? "cline";
+		await assertScheduleProviderAvailable(providerId);
 		const created = await clientCommand("schedule.create", {
 			name,
 			...timing,
 			prompt,
 			modelSelection: {
-				providerId: asTrimmedString(args?.provider) ?? "cline",
+				providerId,
 				modelId: asTrimmedString(args?.model) ?? CLINE_DEFAULT_MODEL_ID,
 			},
 			mode: readHubScheduleMode(args, "yolo"),
@@ -1392,13 +1411,15 @@ async function handleRoutineScheduleCommand(
 				"updateSchedule requires schedule_id, name, timing, prompt, and workspace_root",
 			);
 		}
+		const providerId = asTrimmedString(args?.provider) ?? "cline";
+		await assertScheduleProviderAvailable(providerId);
 		const reply = await clientCommand("schedule.update", {
 			scheduleId,
 			name,
 			...timing,
 			prompt,
 			modelSelection: {
-				providerId: asTrimmedString(args?.provider) ?? "cline",
+				providerId,
 				modelId: asTrimmedString(args?.model) ?? CLINE_DEFAULT_MODEL_ID,
 			},
 			...(mode === undefined ? {} : { mode }),
@@ -1425,6 +1446,15 @@ async function handleRoutineScheduleCommand(
 	if (command === "pause_routine_schedule") {
 		const reply = await clientCommand("schedule.disable", { scheduleId });
 		return { schedule: reply.schedule ?? null };
+	}
+	if (
+		command === "resume_routine_schedule" ||
+		command === "trigger_routine_schedule"
+	) {
+		const { schedule } = await clientCommand("schedule.get", { scheduleId });
+		await assertScheduleProviderAvailable(
+			(schedule as ScheduleRecord | undefined)?.modelSelection?.providerId,
+		);
 	}
 	if (command === "resume_routine_schedule") {
 		const reply = await clientCommand("schedule.enable", { scheduleId });
@@ -1492,9 +1522,19 @@ function resolveAgentConfigSearchPaths(workspaceRoot?: string): string[] {
 	return resolveSharedAgentConfigSearchPaths(workspaceRoot);
 }
 
+/**
+ * Workspace for a request that names none. Nobody picked the launch folder,
+ * so until it is trusted the chat workspace stands in for it.
+ */
+function defaultWorkspaceRoot(ctx: SidecarContext): string {
+	return isWorkspaceTrusted(ctx.localWorkspaceRoot)
+		? ctx.localWorkspaceRoot
+		: resolveChatWorkspacePath();
+}
+
 async function listHubSettings(
 	ctx: SidecarContext,
-	workspaceRoot: string = ctx.localWorkspaceRoot,
+	workspaceRoot: string = defaultWorkspaceRoot(ctx),
 ): Promise<CoreSettingsSnapshot> {
 	const hubClient = await ensureSharedHubClient(ctx);
 	const reply = await hubClient.command("settings.list", {
@@ -1521,8 +1561,8 @@ async function toggleHubSetting(
 	const hubClient = await ensureSharedHubClient(ctx);
 	const reply = await hubClient.command("settings.toggle", {
 		...input,
-		workspaceRoot: ctx.localWorkspaceRoot,
-		cwd: ctx.localWorkspaceRoot,
+		workspaceRoot: defaultWorkspaceRoot(ctx),
+		cwd: defaultWorkspaceRoot(ctx),
 	});
 	if (!reply.ok) {
 		throw new Error(
@@ -1535,7 +1575,7 @@ async function toggleHubSetting(
 async function listUserInstructionConfigs(
 	ctx: SidecarContext,
 	settingsSnapshot?: CoreSettingsSnapshot,
-	workspaceRoot: string = ctx.localWorkspaceRoot,
+	workspaceRoot: string = defaultWorkspaceRoot(ctx),
 ): Promise<JsonRecord> {
 	const hubSettings =
 		settingsSnapshot ?? (await listHubSettings(ctx, workspaceRoot));
@@ -2334,6 +2374,8 @@ export async function handleCommand(
 			environmentId: binding.environmentId,
 			workspaceRoot: binding.workspaceRoot,
 			cwd: binding.workspaceRoot,
+			workspaceTrusted:
+				binding.kind !== "local" || isWorkspaceTrusted(binding.workspaceRoot),
 			homeDir: binding.remote?.homeDir ?? homedir(),
 			taskWorktreeRoot:
 				binding.kind === "local" ? taskWorktreesRoot() : undefined,
@@ -2364,6 +2406,12 @@ export async function handleCommand(
 			logger: ctx.logger,
 			telemetry: ctx.telemetry,
 		});
+		if (
+			!clineProviderCapabilities(snapshot.clineProviderStage).canUseConnectors
+		) {
+			// The status check uninstalls saved connectors in this stage.
+			void getComposioStatus({ logger: ctx.logger }).catch(() => undefined);
+		}
 		return {
 			...snapshot,
 			cloudAgents: isCloudAgentsEnabled({
@@ -3717,14 +3765,14 @@ export async function handleCommand(
 		return await listUserInstructionConfigs(
 			ctx,
 			undefined,
-			String(args?.workspacePath ?? "").trim() || ctx.localWorkspaceRoot,
+			String(args?.workspacePath ?? "").trim() || defaultWorkspaceRoot(ctx),
 		);
 	}
 	if (command === "list_plugin_commands") {
 		// Same workspace the session will execute in (handleSend), so the menu
 		// only offers commands that can actually run there.
 		const workspacePath =
-			String(args?.workspacePath ?? "").trim() || ctx.localWorkspaceRoot;
+			String(args?.workspacePath ?? "").trim() || defaultWorkspaceRoot(ctx);
 		return await listPluginCommands(
 			ctx,
 			workspacePath,
@@ -3853,6 +3901,23 @@ export async function handleCommand(
 				path: resolved,
 			};
 		}
+	}
+	if (command === "is_workspace_trusted") {
+		return isWorkspaceTrusted(String(args?.path ?? ""));
+	}
+	if (command === "trust_workspace") {
+		// Trusting a folder is the user's call, so only the desktop UI may make it.
+		if (!options?.connection?.data?.canApproveTools) {
+			throw new Error(
+				"trusting a workspace requires a trusted desktop connection",
+			);
+		}
+		const workspacePath = String(args?.path ?? "").trim();
+		if (!workspacePath) {
+			throw new Error("workspace path is required");
+		}
+		trustWorkspace(workspacePath);
+		return true;
 	}
 	if (command === "pick_workspace_directory") {
 		if (getCommandRuntimeBinding(ctx, args).kind === "ssh") return null;

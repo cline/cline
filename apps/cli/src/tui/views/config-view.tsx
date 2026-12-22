@@ -46,6 +46,7 @@ type ConfigRow =
 	| { kind: "detail"; text: string }
 	| { kind: "provider" }
 	| { kind: "model" }
+	| { kind: "local-models" }
 	| { kind: "toggle"; id: string; label: string }
 	| { kind: "tool-group"; label: string; rightLabel: string; indent?: number }
 	| {
@@ -91,6 +92,7 @@ function isNavigable(row: ConfigRow): boolean {
 	return (
 		row.kind === "provider" ||
 		row.kind === "model" ||
+		row.kind === "local-models" ||
 		row.kind === "toggle" ||
 		row.kind === "ext" ||
 		row.kind === "mcp-manager"
@@ -478,6 +480,7 @@ export function ConfigPanelContent(props: ConfigPanelProps) {
 		if (activeTab === "general") {
 			r.push({ kind: "provider" });
 			r.push({ kind: "model" });
+			r.push({ kind: "local-models" });
 			r.push({ kind: "toggle", id: "mode", label: "Mode" });
 			r.push({ kind: "toggle", id: "theme", label: "Theme" });
 			r.push({ kind: "toggle", id: "compaction", label: "Compaction" });
@@ -620,6 +623,9 @@ export function ConfigPanelContent(props: ConfigPanelProps) {
 				break;
 			case "model":
 				resolve({ kind: "open-model" });
+				break;
+			case "local-models":
+				resolve({ kind: "open-local-models" });
 				break;
 			case "toggle":
 				switch (row.id) {
@@ -835,6 +841,19 @@ export function ConfigPanelContent(props: ConfigPanelProps) {
 							>
 								<text fg={isSel ? palette.act : undefined}>{pfx}Model</text>
 								<text fg="white">{displayName}</text>
+							</box>
+						);
+					case "local-models":
+						return (
+							<box
+								key={absIdx}
+								flexDirection="row"
+								justifyContent="space-between"
+							>
+								<text fg={isSel ? palette.act : undefined}>
+									{pfx}Local models
+								</text>
+								<text fg="gray">Ollama, LM Studio</text>
 							</box>
 						);
 					case "toggle": {

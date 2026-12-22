@@ -35,6 +35,9 @@
 	"fonts": {
 		"family": "Geist Sans"
 	},
+	"banner": {
+		"content": "Cline is joining Replit. Cline credits and ClinePass work until January 15, 2027. [See what's changing and how to keep using Cline](/joining-replit)."
+	},
 	"navbar": {
 		"links": [
 			{
@@ -63,6 +66,7 @@
 					{
 						"group": "Getting Started",
 						"pages": [
+							"joining-replit",
 							"cline-overview",
 							"getting-started/installing-cline",
 							"getting-started/cline-provider",

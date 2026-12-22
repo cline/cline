@@ -15,6 +15,7 @@ import { getClineEnvironmentConfig } from "@cline/shared";
 import type { ChoiceContext } from "@opentui-ui/dialog";
 import { useDialogKeyboard } from "@opentui-ui/dialog/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isClineProviderRemoved } from "../../../utils/cline-provider-stage";
 import {
 	checkLocalCliInstalled,
 	type LocalCliStatus,
@@ -830,6 +831,7 @@ export function OAuthLoginContent(
 							providerId,
 							existing,
 							credentials,
+							{ setLastUsed: !isClineProviderRemoved(providerId) },
 						);
 						resolve(true);
 					})

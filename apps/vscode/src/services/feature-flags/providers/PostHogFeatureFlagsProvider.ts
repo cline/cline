@@ -50,13 +50,14 @@ export class PostHogFeatureFlagsProvider implements IFeatureFlagsProvider {
 			return undefined
 		}
 
-		try {
-			const { distinctId = this.distinctId, ...flagOptions } = options
-			return await this.client.getAllFlagsAndPayloads(distinctId, flagOptions)
-		} catch (error) {
-			Logger.error(`Error getting feature flags`, error)
-			return {}
+		const { distinctId = this.distinctId, ...flagOptions } = options
+		const result = await this.client.getAllFlagsAndPayloads(distinctId, flagOptions)
+		// PostHog reports a failed fetch as empty flags, not an error. Throw so the
+		// service keeps the last good flags instead of caching an empty result.
+		if (!Object.keys(result?.featureFlags ?? {}).length) {
+			throw new Error("Feature flag fetch returned no flags")
 		}
+		return result
 	}
 
 	public isEnabled(): boolean {

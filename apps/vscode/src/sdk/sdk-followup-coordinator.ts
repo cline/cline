@@ -4,6 +4,7 @@ import type { Mode } from "@shared/storage/types"
 import type { ClineAskResponse } from "@shared/WebviewMessage"
 import type { StateManager } from "@/core/storage/StateManager"
 import { Logger } from "@/shared/services/Logger"
+import { ClineProviderRemovedError, taskErrorText } from "./cline-provider-gate"
 import type { SdkInteractionCoordinator } from "./sdk-interaction-coordinator"
 import type { SdkMessageCoordinator } from "./sdk-message-coordinator"
 import type { SdkSessionConfigBuilder } from "./sdk-session-config-builder"
@@ -214,7 +215,22 @@ export class SdkFollowupCoordinator {
 					errorMsg.toLowerCase().includes("missing api key") ||
 					errorMsg.toLowerCase().includes("unauthorized"))
 
-			if (isClineAuth) {
+			if (error instanceof ClineProviderRemovedError) {
+				// Appended to the transcript (not only streamed): the state post below
+				// replaces the webview's rows wholesale and would drop a streamed-only row.
+				this.options.messages.appendAndEmit(
+					[
+						{
+							ts: Date.now(),
+							type: "say",
+							say: "error",
+							text: taskErrorText("Failed to resume task", error),
+							partial: false,
+						},
+					],
+					{ type: "status", payload: { sessionId: task.taskId, status: "error" } },
+				)
+			} else if (isClineAuth) {
 				this.options.emitClineAuthError()
 			} else {
 				this.options.messages.emitSessionEvents(
@@ -223,7 +239,7 @@ export class SdkFollowupCoordinator {
 							ts: Date.now(),
 							type: "say",
 							say: "error",
-							text: `Failed to resume task: ${errorMsg}`,
+							text: taskErrorText("Failed to resume task", error),
 							partial: false,
 						},
 					],

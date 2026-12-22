@@ -6,8 +6,77 @@ import {
 	getPersistedProviderApiKey,
 	normalizeAuthProviderId,
 	parseAuthCommandArgs,
+	runAuthCommand,
 	saveOAuthProviderSettings,
 } from "./auth";
+
+const mockStage = vi.hoisted(() => ({
+	value: undefined as string | undefined,
+}));
+const mockLogin = vi.hoisted(() => vi.fn(async () => ({ auth: {} })));
+vi.mock("@cline/core", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@cline/core")>()),
+	loginAndSaveProviderOAuthCredentials: mockLogin,
+}));
+vi.mock("../utils/telemetry", () => ({ identifyTelemetryAccount: () => {} }));
+vi.mock("../utils/feature-flags", () => ({
+	CLINE_PROVIDER_STAGE_FLAG: "cli-cline-provider-stage",
+	getCliFeatureFlagsService: () => ({
+		getCacheSnapshot: () => ({
+			flagsPayload: {
+				featureFlags: { "cli-cline-provider-stage": mockStage.value },
+			},
+		}),
+	}),
+}));
+
+describe("runAuthCommand with a removed Cline provider", () => {
+	it.each([
+		"cline",
+		"cline-pass",
+	])("rejects %s quick setup, which would make it active", async (provider) => {
+		mockStage.value = "removed";
+		const errors: string[] = [];
+		try {
+			const code = await runAuthCommand({
+				providerSettingsManager: {} as ProviderSettingsManager,
+				io: { writeln: () => {}, writeErr: (text) => errors.push(text) },
+				explicitProvider: provider,
+				apikey: "key",
+				modelid: "model",
+			});
+			expect(code).toBe(1);
+		} finally {
+			mockStage.value = undefined;
+		}
+		expect(errors[0]).toContain("Cline credits and ClinePass ended on");
+	});
+
+	it.each([
+		"cline",
+		"cline-pass",
+	])("signs in to %s without making it the active provider", async (provider) => {
+		mockStage.value = "removed";
+		mockLogin.mockClear();
+		const lines: string[] = [];
+		try {
+			const code = await runAuthCommand({
+				providerSettingsManager: {} as ProviderSettingsManager,
+				io: { writeln: (text) => lines.push(text ?? ""), writeErr: () => {} },
+				explicitProvider: provider,
+			});
+			expect(code).toBe(0);
+		} finally {
+			mockStage.value = undefined;
+		}
+		expect(mockLogin).toHaveBeenCalledWith(
+			expect.anything(),
+			provider,
+			expect.objectContaining({ setLastUsed: false }),
+		);
+		expect(lines.join("\n")).toContain("not made your active provider");
+	});
+});
 
 describe("parseAuthCommandArgs", () => {
 	it("parses Azure API version quick setup option", () => {

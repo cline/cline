@@ -635,7 +635,7 @@ export class TelemetryService {
 	}
 
 	public captureRemoteConfigSessionGate(input: {
-		outcome: "refreshed" | "last_known_good" | "unmanaged" | "blocked"
+		outcome: "refreshed" | "last_known_good" | "unmanaged" | "blocked" | "unverified"
 		durationMs: number
 		managed: boolean
 	}): void {

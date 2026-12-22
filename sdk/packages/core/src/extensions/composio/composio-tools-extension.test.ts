@@ -28,7 +28,7 @@ vi.mock("@cline/llms", () => ({
  */
 const beta = vi.hoisted(() => ({ enabled: true }));
 vi.mock("../../services/feature-flags/cline-account-feature-flags", () => ({
-	isClineAccountFeatureEnabled: async () => beta.enabled,
+	isClineConnectorsEnabled: async () => beta.enabled,
 }));
 
 const auth = vi.hoisted(() => ({

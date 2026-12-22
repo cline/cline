@@ -1,7 +1,10 @@
+import { CLINE_CREDIT_PURCHASES_ENDED } from "@shared/cline-provider-stage"
 import { VSCodeButton } from "@vscode/webview-ui-toolkit/react"
 import React, { useEffect, useMemo, useState } from "react"
 import VSCodeButtonLink from "@/components/common/VSCodeButtonLink"
 import { useClineAuth } from "@/context/ClineAuthContext"
+import { useExtensionState } from "@/context/ExtensionStateContext"
+import { useClineProviderCapabilities } from "@/hooks/useClineProviderCapabilities"
 import { AccountServiceClient } from "@/services/grpc-client"
 
 interface CreditLimitErrorProps {
@@ -27,6 +30,8 @@ const CreditLimitError: React.FC<CreditLimitErrorProps> = ({
 	retryFailedRequest,
 }) => {
 	const { activeOrganization } = useClineAuth()
+	const { navigateToSettings } = useExtensionState()
+	const { canPurchase } = useClineProviderCapabilities()
 	const [fullBuyCreditsUrl, setFullBuyCreditsUrl] = useState<string>("")
 
 	const dashboardUrl = useMemo(() => {
@@ -67,10 +72,21 @@ const CreditLimitError: React.FC<CreditLimitErrorProps> = ({
 				</div>
 			</div>
 
-			<VSCodeButtonLink className="w-full mb-2" href={fullBuyCreditsUrl}>
-				<span className="codicon codicon-credit-card mr-[6px] text-[14px]" />
-				Buy Credits
-			</VSCodeButtonLink>
+			{canPurchase ? (
+				<VSCodeButtonLink className="w-full mb-2" href={fullBuyCreditsUrl}>
+					<span className="codicon codicon-credit-card mr-[6px] text-[14px]" />
+					Buy Credits
+				</VSCodeButtonLink>
+			) : (
+				<>
+					<div className="text-(--vscode-descriptionForeground) text-xs mb-3">
+						{CLINE_CREDIT_PURCHASES_ENDED} Choose another provider to continue.
+					</div>
+					<VSCodeButton className="w-full mb-2" onClick={() => navigateToSettings("api-config")}>
+						Open settings
+					</VSCodeButton>
+				</>
+			)}
 
 			<VSCodeButton
 				appearance="secondary"

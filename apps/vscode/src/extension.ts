@@ -121,6 +121,9 @@ export async function activate(context: vscode.ExtensionContext) {
 		},
 	)
 
+	// A folder added to the window may not be trusted yet, so show the trust view for it.
+	context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => webview.controller.postStateToWebview()))
+
 	context.subscriptions.push(
 		vscode.window.registerWebviewViewProvider(VscodeWebviewProvider.SIDEBAR_ID, webview, {
 			webviewOptions: { retainContextWhenHidden: true },

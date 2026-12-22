@@ -2,12 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
 	buildClinePostHogClient: vi.fn(() => ({ kind: "posthog-client" })),
+	getAllFlagsAndPayloads: vi.fn(
+		async (): Promise<Record<string, unknown>> => ({ featureFlags: {} }),
+	),
 	PostHogFeatureFlagsProvider: vi.fn(function PostHogFeatureFlagsProvider(
 		this: Record<string, unknown>,
 		options: unknown,
 	) {
 		this.kind = "posthog";
+		this.enabled = true;
 		this.options = options;
+		this.getAllFlagsAndPayloads = mocks.getAllFlagsAndPayloads;
 	}),
 	NoOpFeatureFlagsProvider: vi.fn(function NoOpFeatureFlagsProvider(
 		this: Record<string, unknown>,
@@ -20,6 +25,7 @@ const mocks = vi.hoisted(() => ({
 	setContext: vi.fn(),
 	getBooleanFlagEnabled: vi.fn((_flag: unknown): boolean => false),
 	getFlagPayload: vi.fn((_flag: unknown): unknown => undefined),
+	getCacheSnapshot: vi.fn((): Record<string, unknown> => ({})),
 }));
 
 vi.mock("@cline/core", async () => {
@@ -42,6 +48,7 @@ vi.mock("@cline/core", async () => {
 			setContext = mocks.setContext;
 			getBooleanFlagEnabled = mocks.getBooleanFlagEnabled;
 			getFlagPayload = mocks.getFlagPayload;
+			getCacheSnapshot = mocks.getCacheSnapshot;
 		},
 	};
 });
@@ -76,6 +83,7 @@ function accountContextPath(): string {
 beforeEach(() => {
 	vi.clearAllMocks();
 	mocks.getBooleanFlagEnabled.mockReset().mockReturnValue(false);
+	mocks.getCacheSnapshot.mockReset().mockReturnValue({});
 	resetDesktopFeatureFlagsForTesting();
 	delete process.env.IS_TEST;
 	delete process.env.E2E_TEST;
@@ -294,6 +302,82 @@ describe("buildFeatureFlagsSnapshot", () => {
 	});
 });
 
+describe("Cline provider stage", () => {
+	function wrappedProvider() {
+		process.env.TELEMETRY_SERVICE_API_KEY = "phc_key";
+		return (
+			getDesktopFeatureFlagsService() as unknown as {
+				options: {
+					provider: {
+						getAllFlagsAndPayloads(options: {
+							flagKeys?: string[];
+						}): Promise<unknown>;
+					};
+				};
+			}
+		).options.provider;
+	}
+
+	it("requests the stage flag without mutating the shared registry", async () => {
+		const flagKeys = ["ext-cline-pass"];
+		mocks.getAllFlagsAndPayloads.mockResolvedValueOnce({
+			featureFlags: { "ext-cline-pass": true },
+		});
+		await wrappedProvider().getAllFlagsAndPayloads({ flagKeys });
+		expect(mocks.getAllFlagsAndPayloads).toHaveBeenCalledWith({
+			flagKeys: ["ext-cline-pass", "code-cline-provider-stage"],
+		});
+		expect(flagKeys).toEqual(["ext-cline-pass"]);
+	});
+
+	it("throws on an empty PostHog result so the last good cache is kept", async () => {
+		for (const empty of [{}, { featureFlags: {}, featureFlagPayloads: {} }]) {
+			mocks.getAllFlagsAndPayloads.mockResolvedValueOnce(empty);
+			await expect(
+				wrappedProvider().getAllFlagsAndPayloads({ flagKeys: [] }),
+			).rejects.toThrow("no flags");
+		}
+	});
+
+	it("reads the stage from the variant, not the payload", () => {
+		mocks.getCacheSnapshot.mockReturnValue({
+			flagsPayload: {
+				featureFlags: { "code-cline-provider-stage": "paused" },
+			},
+		});
+		expect(
+			buildFeatureFlagsSnapshot(getDesktopFeatureFlagsService())
+				.clineProviderStage,
+		).toEqual({ stage: "paused" });
+
+		mocks.getCacheSnapshot.mockReturnValue({
+			flagsPayload: {
+				featureFlags: { "code-cline-provider-stage": false },
+				featureFlagPayloads: { "code-cline-provider-stage": { any: 1 } },
+			},
+		});
+		expect(
+			buildFeatureFlagsSnapshot(getDesktopFeatureFlagsService())
+				.clineProviderStage,
+		).toBeUndefined();
+	});
+
+	it("passes the variant payload copy through", () => {
+		mocks.getCacheSnapshot.mockReturnValue({
+			flagsPayload: {
+				featureFlags: { "code-cline-provider-stage": "warning" },
+				featureFlagPayloads: {
+					"code-cline-provider-stage": JSON.stringify({ title: "Heads up" }),
+				},
+			},
+		});
+		expect(
+			buildFeatureFlagsSnapshot(getDesktopFeatureFlagsService())
+				.clineProviderStage,
+		).toEqual({ stage: "warning", announcement: { title: "Heads up" } });
+	});
+});
+
 describe("refreshDesktopFeatureFlags", () => {
 	it("polls before returning the snapshot", async () => {
 		mocks.getFlagPayload.mockReturnValue(true);
@@ -366,5 +450,17 @@ describe("cloud agents gate", () => {
 		expect(isCloudAgentsEnabled()).toBe(true);
 		process.env.CLINE_CODE_CLOUD_AGENTS = "0";
 		expect(isCloudAgentsEnabled()).toBe(false);
+	});
+
+	it("is disabled by any Cline provider stage, even with the env override", async () => {
+		const { isCloudAgentsEnabled } = await import("./feature-flags");
+		mocks.getBooleanFlagEnabled.mockReturnValue(true);
+		process.env.CLINE_CODE_CLOUD_AGENTS = "1";
+		for (const stage of ["paused", "warning", "removed", "unknown"]) {
+			mocks.getCacheSnapshot.mockReturnValue({
+				flagsPayload: { featureFlags: { "code-cline-provider-stage": stage } },
+			});
+			expect(isCloudAgentsEnabled()).toBe(false);
+		}
 	});
 });

@@ -59,6 +59,32 @@ service ModelsService {
   rpc writeProviderConfig(WriteProviderConfigRequest) returns (ProviderConfigResponse);
   // Commits a mode-specific model ID with optional user-authored metadata overrides
   rpc commitModelSelection(CommitModelSelectionRequest) returns (Empty);
+  // Reports this machine's hardware, its local runtimes, and one runtime's models, as a JSON LocalModelsStatus.
+  // The request names the runtime ("ollama" or "lmstudio"); empty picks whichever is set up
+  rpc getLocalModelsStatus(StringRequest) returns (String);
+  // Starts a local runtime, or downloads, loads, unloads or deletes one of its models
+  rpc updateLocalModel(UpdateLocalModelRequest) returns (Empty);
+  // Streams the progress of local model downloads as JSON LocalModelPullProgress events
+  rpc subscribeToLocalModelPulls(EmptyRequest) returns (stream String);
+}
+
+enum LocalModelAction {
+  START_LOCAL_RUNTIME = 0;
+  PULL_LOCAL_MODEL = 1;
+  CANCEL_LOCAL_MODEL_PULL = 2;
+  LOAD_LOCAL_MODEL = 3;
+  UNLOAD_LOCAL_MODEL = 4;
+  DELETE_LOCAL_MODEL = 5;
+}
+
+message UpdateLocalModelRequest {
+  // "ollama" or "lmstudio"
+  string runtime = 1;
+  LocalModelAction action = 2;
+  // Unused when starting the runtime
+  string model = 3;
+  // The context window to load the model with
+  int32 context_window = 4;
 }
 
 // List of VS Code LM models
