@@ -1425,9 +1425,15 @@ export class MessageBuilder {
 
 		const state = createMediaBudgetState();
 		let changed = false;
-		const next = messages.map((message) => {
+		const next = new Array<Message>(messages.length);
+		// Reserve aggregate media budget from newest turns to oldest so recent
+		// images (e.g. active read_files results) are kept before older historical
+		// images are evicted, while preserving forward order within each message.
+		for (let i = messages.length - 1; i >= 0; i -= 1) {
+			const message = messages[i];
 			if (!Array.isArray(message.content)) {
-				return message;
+				next[i] = message;
+				continue;
 			}
 			let contentChanged = false;
 			const content = message.content.map((block) => {
@@ -1438,11 +1444,12 @@ export class MessageBuilder {
 				return out;
 			});
 			if (!contentChanged) {
-				return message;
+				next[i] = message;
+				continue;
 			}
 			changed = true;
-			return { ...message, content };
-		});
+			next[i] = { ...message, content };
+		}
 
 		return changed ? next : messages;
 	}

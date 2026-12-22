@@ -1153,6 +1153,90 @@ describe("MessageBuilder with structured ToolOperationResult content", () => {
 		);
 	});
 
+	it("prioritizes newer turns over historical images when enforcing the aggregate media budget", () => {
+		const oldestImage = imageData(48, 1);
+		const middleImage = imageData(48, 2);
+		const latestImage = imageData(16, 3);
+		const builder = new MessageBuilder({
+			maxToolResultChars: 50_000,
+			maxTotalTextBytes: 1_000_000,
+			mediaBudget: {
+				maxImageEncodedBytes: 128,
+				maxImageDecodedBytes: 128,
+				// Fits latest + middle, but not all three.
+				maxTotalMediaBytes:
+					Buffer.byteLength(latestImage, "utf8") +
+					Buffer.byteLength(middleImage, "utf8"),
+			},
+		});
+		const messages: Message[] = [
+			toolUseMessage("call_1", "read_files", {
+				files: [{ path: "/tmp/old.png" }],
+			}),
+			structuredToolResultMessage("call_1", "read_files", [
+				{
+					query: "/tmp/old.png",
+					result: [
+						"Successfully read image",
+						{
+							type: "image",
+							data: oldestImage,
+							mediaType: "image/png",
+						},
+					],
+					success: true,
+				},
+			]),
+			toolUseMessage("call_2", "read_files", {
+				files: [{ path: "/tmp/mid.png" }],
+			}),
+			structuredToolResultMessage("call_2", "read_files", [
+				{
+					query: "/tmp/mid.png",
+					result: [
+						"Successfully read image",
+						{
+							type: "image",
+							data: middleImage,
+							mediaType: "image/png",
+						},
+					],
+					success: true,
+				},
+			]),
+			toolUseMessage("call_3", "read_files", {
+				files: [{ path: "/tmp/latest.png" }],
+			}),
+			structuredToolResultMessage("call_3", "read_files", [
+				{
+					query: "/tmp/latest.png",
+					result: [
+						"Successfully read image",
+						{
+							type: "image",
+							data: latestImage,
+							mediaType: "image/png",
+						},
+					],
+					success: true,
+				},
+			]),
+		];
+		const originalSnapshot = structuredClone(messages);
+
+		const result = builder.buildForApi(messages);
+		const serialized = JSON.stringify(result);
+
+		expect(serialized).toContain(latestImage);
+		expect(serialized).toContain(middleImage);
+		expect(serialized).not.toContain(oldestImage);
+		expect(serialized).toContain(
+			"[media omitted: invalid or exceeds size limit]",
+		);
+		// Original session history must remain untouched.
+		expect(messages).toEqual(originalSnapshot);
+	});
+
 	it("truncates a huge fetch_web_content structured result", () => {
 		// The web-fetch executor allows responses up to 5MB, so this tool must
 		// be covered by the truncation targets like the other bulk-output tools.

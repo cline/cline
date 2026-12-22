@@ -658,13 +658,13 @@ export function formatMessagesForAiSdk(
 		!supportedInputModalities || supportedInputModalities.includes("image");
 	const result: AiSdkMessage[] = [];
 	const mediaState = createMediaBudgetState();
-	const pendingAssistantMedia: Array<
+	type DeferredAssistantMedia =
 		| Extract<AiSdkFormatterPart, { type: "image" }>
-		| Extract<AiSdkFormatterPart, { type: "media" }>
-	> = [];
-	const takePendingAssistantMedia = (): AiSdkMessagePart[] => {
-		const pending = pendingAssistantMedia.splice(0);
-		return pending.map((part) =>
+		| Extract<AiSdkFormatterPart, { type: "media" }>;
+	const formatDeferredAssistantMedia = (
+		pending: readonly DeferredAssistantMedia[],
+	): AiSdkMessagePart[] =>
+		pending.map((part) =>
 			part.type === "image"
 				? supportsImages
 					? toUserImagePart(part, mediaState)
@@ -675,7 +675,6 @@ export function formatMessagesForAiSdk(
 						supportedInputModalities,
 					),
 		);
-	};
 
 	if (
 		(typeof systemContent === "string" && systemContent.trim().length > 0) ||
@@ -690,55 +689,169 @@ export function formatMessagesForAiSdk(
 		});
 	}
 
+	type PlannedMessage =
+		| { kind: "raw"; message: AiSdkMessage }
+		| {
+				kind: "string-with-media";
+				role: AiSdkFormatterMessage["role"];
+				text: string;
+				moved: DeferredAssistantMedia[];
+		  }
+		| {
+				kind: "array";
+				role: AiSdkFormatterMessage["role"];
+				contentParts: readonly AiSdkFormatterPart[];
+				moved: DeferredAssistantMedia[];
+		  }
+		| {
+				kind: "synthetic-media";
+				moved: DeferredAssistantMedia[];
+		  };
+
+	const pendingAssistantMedia: DeferredAssistantMedia[] = [];
+	const planned: PlannedMessage[] = [];
+
+	// Pass 1 (chronological): determine message structure and where deferred
+	// assistant-generated media attaches before reserving aggregate media budget.
 	for (const message of messages) {
 		const contentParts = message.content;
 
 		if (typeof contentParts === "string") {
-			const movedAssistantMedia =
+			const moved =
 				message.role === "user" && pendingAssistantMedia.length > 0
-					? takePendingAssistantMedia()
+					? pendingAssistantMedia.splice(0)
 					: [];
-			if (movedAssistantMedia.length > 0) {
-				result.push({
+			if (moved.length > 0) {
+				planned.push({
+					kind: "string-with-media",
 					role: message.role,
-					content: [
-						{
-							type: "text",
-							text:
-								contentParts.trim().length > 0
-									? sanitizeSurrogates(contentParts)
-									: EMPTY_CONTENT_TEXT,
-						},
-						...movedAssistantMedia,
-					],
+					text:
+						contentParts.trim().length > 0
+							? sanitizeSurrogates(contentParts)
+							: EMPTY_CONTENT_TEXT,
+					moved,
 				});
 				continue;
 			}
 			if (contentParts.trim().length === 0) {
-				result.push({
-					role: message.role,
-					content: [{ type: "text", text: EMPTY_CONTENT_TEXT }],
+				planned.push({
+					kind: "raw",
+					message: {
+						role: message.role,
+						content: [{ type: "text", text: EMPTY_CONTENT_TEXT }],
+					},
 				});
 				continue;
 			}
-			result.push({
-				role: message.role,
-				content: sanitizeSurrogates(contentParts),
+			planned.push({
+				kind: "raw",
+				message: {
+					role: message.role,
+					content: sanitizeSurrogates(contentParts),
+				},
 			});
+			continue;
+		}
+
+		if (contentParts.length === 0) {
+			planned.push({
+				kind: "raw",
+				message: {
+					role: message.role,
+					content: [{ type: "text", text: EMPTY_CONTENT_TEXT }],
+				},
+			});
+			continue;
+		}
+
+		let hasToolResults = false;
+		for (const part of contentParts) {
+			if (
+				message.role === "assistant" &&
+				(part.type === "image" || part.type === "media")
+			) {
+				// AI SDK ModelMessage only accepts generated media as an
+				// assistant `file` part, but common provider wire formats
+				// (including Anthropic and OpenAI chat) only accept images on
+				// user turns. Preserve the assistant output marker and move the
+				// validated image to the following user turn so vision models
+				// can reliably inspect generated images in conversation history.
+				pendingAssistantMedia.push(part);
+			} else if (part.type === "tool-result") {
+				hasToolResults = true;
+			}
+		}
+
+		const moved =
+			message.role === "user" &&
+			!hasToolResults &&
+			pendingAssistantMedia.length > 0
+				? pendingAssistantMedia.splice(0)
+				: [];
+
+		planned.push({
+			kind: "array",
+			role: message.role,
+			contentParts,
+			moved,
+		});
+	}
+
+	if (pendingAssistantMedia.length > 0) {
+		// Tool results must stay contiguous with their assistant tool calls. If
+		// there was no later user turn to receive generated images, append one
+		// synthetic user turn after the complete tool-result sequence.
+		planned.push({
+			kind: "synthetic-media",
+			moved: pendingAssistantMedia.splice(0),
+		});
+	}
+
+	type BuiltEntry = {
+		merge: boolean;
+		messages: AiSdkMessage[];
+	};
+	const built = new Array<BuiltEntry>(planned.length);
+
+	// Pass 2 (newest turn to oldest): reserve aggregate media budget for recent
+	// turns first while preserving forward part order within each turn.
+	for (let i = planned.length - 1; i >= 0; i -= 1) {
+		const entry = planned[i];
+		if (entry.kind === "raw") {
+			built[i] = { merge: false, messages: [entry.message] };
+			continue;
+		}
+		if (entry.kind === "string-with-media") {
+			built[i] = {
+				merge: false,
+				messages: [
+					{
+						role: entry.role,
+						content: [
+							{ type: "text", text: entry.text },
+							...formatDeferredAssistantMedia(entry.moved),
+						],
+					},
+				],
+			};
+			continue;
+		}
+		if (entry.kind === "synthetic-media") {
+			built[i] = {
+				merge: true,
+				messages: [
+					{
+						role: "user",
+						content: formatDeferredAssistantMedia(entry.moved),
+					},
+				],
+			};
 			continue;
 		}
 
 		const messageParts: AiSdkMessagePart[] = [];
 		const toolResultParts: AiSdkMessagePart[] = [];
-		if (contentParts.length === 0) {
-			result.push({
-				role: message.role,
-				content: [{ type: "text", text: EMPTY_CONTENT_TEXT }],
-			});
-			continue;
-		}
-
-		for (const part of contentParts) {
+		for (const part of entry.contentParts) {
 			switch (part.type) {
 				case "text":
 					messageParts.push({
@@ -759,14 +872,7 @@ export function formatMessagesForAiSdk(
 					});
 					break;
 				case "image":
-					if (message.role === "assistant") {
-						// AI SDK ModelMessage only accepts generated media as an
-						// assistant `file` part, but common provider wire formats
-						// (including Anthropic and OpenAI chat) only accept images on
-						// user turns. Preserve the assistant output marker and move the
-						// validated image to the following user turn so vision models
-						// can reliably inspect generated images in conversation history.
-						pendingAssistantMedia.push(part);
+					if (entry.role === "assistant") {
 						messageParts.push({
 							type: "text",
 							text: GENERATED_IMAGE_TEXT,
@@ -780,8 +886,7 @@ export function formatMessagesForAiSdk(
 					}
 					break;
 				case "media":
-					if (message.role === "assistant") {
-						pendingAssistantMedia.push(part);
+					if (entry.role === "assistant") {
 						messageParts.push({
 							type: "text",
 							text: generatedMediaText(part.media.modality),
@@ -806,7 +911,7 @@ export function formatMessagesForAiSdk(
 					});
 					break;
 				case "tool-call":
-					if (message.role === "assistant") {
+					if (entry.role === "assistant") {
 						messageParts.push({
 							type: "tool-call",
 							toolCallId: part.toolCallId,
@@ -835,13 +940,8 @@ export function formatMessagesForAiSdk(
 			}
 		}
 
-		const hasToolResults = toolResultParts.length > 0;
-		if (
-			message.role === "user" &&
-			!hasToolResults &&
-			pendingAssistantMedia.length > 0
-		) {
-			messageParts.push(...takePendingAssistantMedia());
+		if (entry.moved.length > 0) {
+			messageParts.push(...formatDeferredAssistantMedia(entry.moved));
 		}
 
 		// A message whose parts are all empty text is effectively empty: the AI SDK
@@ -861,22 +961,26 @@ export function formatMessagesForAiSdk(
 				text: EMPTY_CONTENT_TEXT,
 			});
 		}
+
+		const outMessages: AiSdkMessage[] = [];
 		if (messageParts.length > 0) {
-			pushAiSdkMessage(result, { role: message.role, content: messageParts });
+			outMessages.push({ role: entry.role, content: messageParts });
 		}
-		if (hasToolResults) {
-			pushAiSdkMessage(result, { role: "tool", content: toolResultParts });
+		if (toolResultParts.length > 0) {
+			outMessages.push({ role: "tool", content: toolResultParts });
 		}
+		built[i] = { merge: true, messages: outMessages };
 	}
 
-	if (pendingAssistantMedia.length > 0) {
-		// Tool results must stay contiguous with their assistant tool calls. If
-		// there was no later user turn to receive generated images, append one
-		// synthetic user turn after the complete tool-result sequence.
-		pushAiSdkMessage(result, {
-			role: "user",
-			content: takePendingAssistantMedia(),
-		});
+	// Pass 3 (chronological): emit formatted messages in original conversation order.
+	for (const entry of built) {
+		for (const msg of entry.messages) {
+			if (entry.merge) {
+				pushAiSdkMessage(result, msg);
+			} else {
+				result.push(msg);
+			}
+		}
 	}
 
 	return result;
