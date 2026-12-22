@@ -24,9 +24,10 @@ import {
 /**
  * Background Terminal Plugin Example
  *
- * Starts shell commands in detached background processes, stores stdout/stderr
- * under Cline's data directory, and optionally steers a completion summary back
- * into the current session when the command exits.
+ * Starts shell commands in background processes (detached on POSIX, attached to
+ * the host on Windows), stores stdout/stderr under Cline's data directory, and
+ * optionally steers a completion summary back into the current session when the
+ * command exits.
  *
  * CLI usage:
  *   cline plugin install https://github.com/cline/cline/blob/main/sdk/examples/plugins/background-terminal.ts --cwd .

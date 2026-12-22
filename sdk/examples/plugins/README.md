@@ -212,8 +212,10 @@ Reach for `beforeModel` only when you need the runtime snapshot or want to mutat
 
 | Tool | Purpose |
 | ---- | ------- |
-| `start_background_command` | starts a detached shell command, returns a job id immediately, captures stdout/stderr under Cline's data directory |
+| `start_background_command` | starts a background shell command (detached on POSIX, attached to the Cline host on Windows), returns a job id immediately, captures stdout/stderr under Cline's data directory |
 | `get_background_command` | reads job status plus recent stdout/stderr tails |
 | `delete_background_command` | deletes saved job metadata, optionally deletes captured logs |
 
 When `notifyParent` is true (the default), the plugin emits a `steer_message` through the host bridge after the command exits, pushing a completion summary back into the active session — so the agent can react to long-running commands without blocking the original tool call.
+
+The plugin uses the Cline SDK's platform shell defaults: `$SHELL` (falling back to `/bin/zsh`) with login `-lc` flags on POSIX, and PowerShell on Windows with the script sent over stdin. Windows jobs stay attached to the host process rather than detached, so they are not guaranteed to outlive the Cline host exiting.
