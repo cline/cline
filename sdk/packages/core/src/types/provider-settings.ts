@@ -55,6 +55,13 @@ export interface StoredProviderSettings {
 	modes: StoredProviderModes;
 	repairs?: StoredProviderRepairs;
 	providers: Record<string, StoredProviderSettingsEntry>;
+	/**
+	 * Provider ids the legacy globalState.json/secrets.json import has already
+	 * handled. Each legacy provider is imported at most once, so removing a
+	 * provider afterwards (sign out / disconnect) is not undone by the next
+	 * import while the legacy credentials are still on disk.
+	 */
+	migratedLegacyProviders?: string[];
 }
 
 export const StoredProviderModesSchema: z.ZodType<StoredProviderModes> =
@@ -81,6 +88,7 @@ export const StoredProviderSettingsSchema: z.ZodType<StoredProviderSettings> =
 		modes: StoredProviderModesSchema.default({}),
 		repairs: StoredProviderRepairsSchema.optional(),
 		providers: z.record(z.string(), StoredProviderSettingsEntrySchema),
+		migratedLegacyProviders: z.array(z.string().min(1)).optional(),
 	});
 
 export function emptyStoredProviderSettings(): StoredProviderSettings {
