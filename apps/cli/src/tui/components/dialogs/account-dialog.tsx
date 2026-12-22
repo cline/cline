@@ -3,6 +3,8 @@ import type { ClineAccountOrganization } from "@cline/core";
 import type { ChoiceContext } from "@opentui-ui/dialog";
 import { useDialogKeyboard } from "@opentui-ui/dialog/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getClineProviderCapabilities } from "../../../utils/cline-provider-stage";
+import open from "../../../utils/open";
 import {
 	type ClineAccountSnapshot,
 	formatClineCredits,
@@ -38,7 +40,8 @@ interface AccountAction {
 		| "change-account"
 		| "change-provider"
 		| "learn-more"
-		| "login";
+		| "login"
+		| "privacy-settings";
 	label: string;
 	description: string;
 	enabled: boolean;
@@ -79,6 +82,16 @@ const UNAUTHENTICATED_ACTIONS: AccountAction[] = [
 		enabled: true,
 	},
 ];
+
+export function getUnauthenticatedActions(
+	signInOnly: boolean,
+): AccountAction[] {
+	return UNAUTHENTICATED_ACTIONS.map((action) =>
+		signInOnly && action.id === "login"
+			? { ...action, label: "Sign in to Cline" }
+			: action,
+	);
+}
 
 function clampIndex(index: number, total: number): number {
 	if (total <= 0) return 0;
@@ -202,8 +215,15 @@ function OrganizationRow(props: {
 	);
 }
 
+/** A retired Cline provider has no models to pick, so "Change model" goes. */
+function loadedActions(): AccountAction[] {
+	return getClineProviderCapabilities().canUseClineProvider
+		? LOADED_ACTIONS
+		: LOADED_ACTIONS.filter((action) => action.id !== "change-model");
+}
+
 function accountActions(snapshot: ClineAccountSnapshot): AccountAction[] {
-	return LOADED_ACTIONS.map((action) => {
+	const actions = loadedActions().map((action) => {
 		if (action.id !== "change-account") {
 			return action;
 		}
@@ -214,6 +234,15 @@ function accountActions(snapshot: ClineAccountSnapshot): AccountAction[] {
 				Boolean(snapshot.activeOrganization),
 		};
 	});
+	if (snapshot.privacySettingsUrl) {
+		actions.push({
+			id: "privacy-settings",
+			label: "Privacy settings",
+			description: "Manage data sharing in the Cline web app",
+			enabled: true,
+		});
+	}
+	return actions;
 }
 
 function organizationDescription(org: ClineAccountOrganization): string {
@@ -241,6 +270,9 @@ export function AccountDialogContent(
 		status: "loading",
 		message: "Loading account details...",
 	});
+	const [signInOnly] = useState(
+		() => !getClineProviderCapabilities().canSignUp,
+	);
 	const [view, setView] = useState<AccountView>("overview");
 	const [selectedAction, setSelectedAction] = useState(0);
 	const [selectedOrganization, setSelectedOrganization] = useState(0);
@@ -280,9 +312,9 @@ export function AccountDialogContent(
 			snapshot
 				? accountActions(snapshot)
 				: state.status === "unauthenticated"
-					? UNAUTHENTICATED_ACTIONS
-					: LOADED_ACTIONS,
-		[snapshot, state.status],
+					? getUnauthenticatedActions(signInOnly)
+					: loadedActions(),
+		[snapshot, state.status, signInOnly],
 	);
 	const orgRows = useMemo(() => {
 		if (!snapshot) {
@@ -365,11 +397,15 @@ export function AccountDialogContent(
 				resolve("change-provider");
 				return;
 			}
+			if (action.id === "privacy-settings" && snapshot?.privacySettingsUrl) {
+				void open(snapshot.privacySettingsUrl, { wait: false }).catch(() => {});
+				return;
+			}
 			if (action.id === "change-account") {
 				openOrganizationView();
 			}
 		},
-		[openOrganizationView, resolve],
+		[openOrganizationView, resolve, snapshot],
 	);
 
 	const runSelectedAction = useCallback(() => {
@@ -448,11 +484,17 @@ export function AccountDialogContent(
 		return (
 			<box flexDirection="column" paddingX={1} gap={1}>
 				<text fg={palette.act}>Cline Account</text>
-				<text>Sign in or create a Cline account.</text>
-				<text fg="gray">
-					Get access to the latest models with regular free promos and
-					discounts.
+				<text>
+					{signInOnly
+						? "Sign in to your Cline account."
+						: "Sign in or create a Cline account."}
 				</text>
+				{!signInOnly && (
+					<text fg="gray">
+						Get access to the latest models with regular free promos and
+						discounts.
+					</text>
+				)}
 
 				<box flexDirection="column">
 					{actions.map((action, index) => (

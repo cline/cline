@@ -6,6 +6,7 @@
 
 import {
 	type ApplyPatchExecutor,
+	type AskQuestionExecutor,
 	ClineCore,
 	type ClineCoreListHistoryOptions,
 	type ClineCoreStartInput,
@@ -31,14 +32,10 @@ import {
 	type StartSessionInput,
 	type StartSessionResult,
 	type ToolExecutors,
+	toClineCoreStartInput,
 } from "@cline/core"
-import {
-	type AgentToolContext,
-	RUNTIME_CONFIG_EXTENSION_KINDS,
-	type ToolApprovalRequest,
-	type ToolApprovalResult,
-	type ToolPolicy,
-} from "@cline/shared"
+import { RUNTIME_CONFIG_EXTENSION_KINDS, type ToolApprovalRequest, type ToolApprovalResult, type ToolPolicy } from "@cline/shared"
+import { isWorkspaceTrusted } from "@cline/shared/storage"
 import { StateManager } from "@/core/storage/StateManager"
 import type { VscodeTerminalManager } from "@/hosts/vscode/terminal/VscodeTerminalManager"
 import { getDistinctId } from "@/services/logging/distinctId"
@@ -61,7 +58,7 @@ export interface VscodeSessionHostOptions {
 		policy: { enabled: boolean; autoApprove: boolean }
 	}) => Promise<{ approved: boolean; reason?: string }>
 	/** Executor for the SDK's built-in ask_question tool (equivalent to classic ask_followup_question). */
-	askQuestion?: (question: string, options: string[], context: AgentToolContext) => Promise<string>
+	askQuestion?: AskQuestionExecutor
 	/**
 	 * Custom `editor` tool executor (diff-view edit pipeline). Fully replaces the SDK's
 	 * default disk-writing executor.
@@ -98,11 +95,11 @@ export interface VscodeSessionHostOptions {
 export class VscodeSessionHost implements SdkSessionHost {
 	readonly runtimeAddress: string | undefined
 	private readonly inner: ClineCore
-	private readonly prepareStartSessionInput?: (input: ClineCoreStartInput) => Promise<ClineCoreStartInput>
+	private readonly prepareStartSessionInput: (input: ClineCoreStartInput) => Promise<ClineCoreStartInput>
 
 	private constructor(
 		inner: ClineCore,
-		prepareStartSessionInput?: (input: ClineCoreStartInput) => Promise<ClineCoreStartInput>,
+		prepareStartSessionInput: (input: ClineCoreStartInput) => Promise<ClineCoreStartInput>,
 	) {
 		this.inner = inner
 		this.runtimeAddress = inner.runtimeAddress
@@ -137,12 +134,14 @@ export class VscodeSessionHost implements SdkSessionHost {
 			;(toolExecutors as Record<string, unknown>).bash = undefined
 		}
 
-		// Single funnel for session-start preparation: waits on the remote-config
-		// readiness/policy gate, applies the remote-config integration, and adds
-		// the VSCode extra tools. Used by ClineCore's prepare hook for normal
-		// starts AND by restore() for checkpoint-restore replacement sessions,
-		// which ClineCore starts without running the prepare hook.
+		// Both start and checkpoint restore use the same input preparation.
 		const prepareStartSessionInput = async (input: ClineCoreStartInput): Promise<ClineCoreStartInput> => {
+			// The trust view only covers the open folders. A task resumed from
+			// History runs in the folder it was saved with, which may be another.
+			const { cwd } = input.config
+			if (cwd && !isWorkspaceTrusted(cwd)) {
+				throw new Error(`${cwd} is not a trusted folder. Open it in VS Code and trust it first.`)
+			}
 			await options.beforeStartSession?.()
 			// Read only after the readiness gate: it may have atomically replaced
 			// the integration that must be captured by this session.
@@ -153,10 +152,16 @@ export class VscodeSessionHost implements SdkSessionHost {
 			const requestedTerminalExecutionMode = StateManager.get().getGlobalStateKey("vscodeTerminalExecutionMode")
 			const extraTools = await createVscodeExtraTools(options.mcpHub, {
 				cwd: inputWithRemoteConfig.config.cwd,
+				mode: inputWithRemoteConfig.config.mode,
 				getTerminalManager: options.getTerminalManager,
 				vscodeTerminalExecutionMode: getEffectiveTerminalExecutionMode(requestedTerminalExecutionMode),
 				foregroundCommands: options.foregroundCommands,
 			})
+			const config: ClineCoreStartInput["config"] = {
+				...inputWithRemoteConfig.config,
+				telemetry: inputWithRemoteConfig.config.telemetry ?? options.telemetry,
+				extraTools: [...(inputWithRemoteConfig.config.extraTools ?? []), ...extraTools],
+			}
 			return {
 				...inputWithRemoteConfig,
 				source: inputWithRemoteConfig.source ?? "vscode",
@@ -166,15 +171,12 @@ export class VscodeSessionHost implements SdkSessionHost {
 				// would execute twice per event.
 				localRuntime: {
 					...(inputWithRemoteConfig.localRuntime ?? {}),
+					hooks: config.hooks,
 					configExtensions: (
 						inputWithRemoteConfig.localRuntime?.configExtensions ?? RUNTIME_CONFIG_EXTENSION_KINDS
 					).filter((kind) => kind !== "hooks"),
 				},
-				config: {
-					...inputWithRemoteConfig.config,
-					telemetry: inputWithRemoteConfig.config.telemetry ?? options.telemetry,
-					extraTools: [...(inputWithRemoteConfig.config.extraTools ?? []), ...extraTools],
-				},
+				config,
 			}
 		}
 
@@ -189,9 +191,6 @@ export class VscodeSessionHost implements SdkSessionHost {
 			toolPolicies: options.toolPolicies,
 			telemetry: options.telemetry,
 			distinctId: getDistinctId() || undefined,
-			prepare: async () => ({
-				applyToStartSessionInput: prepareStartSessionInput,
-			}),
 		})
 
 		Logger.log("[VscodeSessionHost] Initialized with ClineCore + VSCode extra tools")
@@ -204,7 +203,7 @@ export class VscodeSessionHost implements SdkSessionHost {
 	async start(input: StartSessionInput): Promise<StartSessionResult>
 	async start(input: ClineCoreStartInput): Promise<StartSessionResult>
 	async start(input: StartSessionInput | ClineCoreStartInput): Promise<StartSessionResult> {
-		return this.inner.start(input as ClineCoreStartInput)
+		return this.inner.start(await this.prepareStartSessionInput(toClineCoreStartInput(input)))
 	}
 
 	async send(input: SendSessionInput) {
@@ -278,11 +277,9 @@ export class VscodeSessionHost implements SdkSessionHost {
 	}
 
 	async restore(input: RestoreInput): Promise<RestoreResult> {
-		// ClineCore.restore starts the checkpoint-restore replacement session
-		// WITHOUT running the prepare hook, which would bypass the remote-config
-		// session gate and integration. Run the same preparation here.
-		if (input.start && this.prepareStartSessionInput) {
-			input = { ...input, start: await this.prepareStartSessionInput(input.start) }
+		// Apply the same preparation to checkpoint-restore replacement sessions.
+		if (input.start) {
+			input = { ...input, start: await this.prepareStartSessionInput(toClineCoreStartInput(input.start)) }
 		}
 		return this.inner.restore(input)
 	}

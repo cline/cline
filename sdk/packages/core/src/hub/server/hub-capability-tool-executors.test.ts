@@ -1,9 +1,14 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AgentRuntime } from "@cline/agents";
+import type { AgentModel } from "@cline/shared";
 import { describe, expect, it, vi } from "vitest";
 import { handleCapabilityProgress } from "./handlers/capability-handlers";
 import type { HubTransportContext } from "./handlers/context";
 import {
 	createHubClientContributionRuntime,
 	HUB_USER_INSTRUCTIONS_SNAPSHOT_CAPABILITY,
+	parseHubClientContributions,
 } from "./hub-client-contributions";
 
 type ClientContributionRequest = Parameters<
@@ -11,6 +16,111 @@ type ClientContributionRequest = Parameters<
 >[0]["requestCapability"];
 
 describe("hub capability custom tools", () => {
+	it("preserves sequential execution through serialized tool contributions", async () => {
+		const contributions = parseHubClientContributions(
+			JSON.parse(
+				JSON.stringify([
+					{
+						kind: "tool",
+						name: "verifier",
+						description: "Verify using the shared browser",
+						inputSchema: { type: "object" },
+						capabilityName: "custom_tool.verifier",
+						executionMode: "sequential",
+					},
+				]),
+			),
+		);
+		let active = 0;
+		let peak = 0;
+		const requestCapability = vi.fn(async () => {
+			active++;
+			peak = Math.max(peak, active);
+			await new Promise<void>((resolve) => setImmediate(resolve));
+			active--;
+			return { result: "checked" };
+		});
+		const proxy = createHubClientContributionRuntime({
+			sessionId: "session-1",
+			targetClientId: "client-1",
+			contributions,
+			requestCapability,
+		});
+		let turns = 0;
+		const model: AgentModel = {
+			async *stream() {
+				if (turns++ === 0) {
+					for (const toolCallId of ["first", "second"])
+						yield {
+							type: "tool-call-delta",
+							toolCallId,
+							toolName: "verifier",
+							inputText: "{}",
+						};
+					yield { type: "finish", reason: "tool-calls" };
+				} else yield { type: "finish", reason: "stop" };
+			},
+		};
+		await new AgentRuntime({
+			agentId: "lead",
+			model,
+			tools: proxy.localRuntime.extraTools,
+			toolExecution: "parallel",
+		}).run("Verify twice");
+		expect(requestCapability).toHaveBeenCalledTimes(2);
+		expect(peak).toBe(1);
+	});
+
+	it.each([
+		"Keep going.",
+		undefined,
+		42,
+	])("preserves valid success context through parsing and proxy creation: %s", (successContext) => {
+		const contributions = parseHubClientContributions(
+			JSON.parse(
+				JSON.stringify([
+					{
+						kind: "tool",
+						name: "custom_tool",
+						description: "Custom tool",
+						inputSchema: { type: "object" },
+						capabilityName: "custom_tool.custom_tool",
+						successContext,
+						policyDependencies: ["delegate_tool"],
+					},
+				]),
+			),
+		);
+		const runtime = createHubClientContributionRuntime({
+			sessionId: "session-1",
+			targetClientId: "client-1",
+			contributions,
+			requestCapability: vi.fn(async () => ({ result: "done" })),
+		});
+		expect(runtime.localRuntime.extraTools).toHaveLength(1);
+		expect(runtime.localRuntime.extraTools?.[0]?.policyDependencies).toEqual([
+			"delegate_tool",
+		]);
+		expect(runtime.localRuntime.extraTools?.[0]?.successContext).toBe(
+			typeof successContext === "string" ? successContext : undefined,
+		);
+	});
+
+	it("rejects malformed policy dependencies instead of dropping restrictions", () => {
+		expect(
+			parseHubClientContributions([
+				{
+					kind: "tool",
+					name: "wrapper",
+					description: "Wrapper",
+					inputSchema: { type: "object" },
+					capabilityName: "custom_tool.wrapper",
+					policyDependencies: ["delegate_tool", 42],
+				},
+			]),
+		).toEqual([]);
+	});
+
 	it("proxies custom tool execution to the owning client", async () => {
 		const request: ClientContributionRequest = vi.fn(
 			async (
@@ -324,6 +434,7 @@ describe("hub client runtime capabilities", () => {
 	});
 
 	it("rebuilds user instruction services from a client snapshot", async () => {
+		const skillDir = join(tmpdir(), "client-skills", "release-notes");
 		const request = vi.fn(async () => ({
 			snapshot: {
 				records: {
@@ -338,7 +449,18 @@ describe("hub client runtime capabilities", () => {
 							},
 						},
 					],
-					skill: [],
+					skill: [
+						{
+							type: "skill",
+							id: "release-notes",
+							filePath: join(skillDir, "SKILL.md"),
+							item: {
+								name: "release-notes",
+								description: "Draft release notes",
+								instructions: "Read references/template.md.",
+							},
+						},
+					],
 					workflow: [],
 				},
 				runtimeCommands: [
@@ -373,6 +495,20 @@ describe("hub client runtime capabilities", () => {
 		const service = runtime.localRuntime.userInstructionService;
 
 		await service?.start();
+		const executor = service?.createSkillsExecutor?.();
+		expect(executor?.configuredSkills).toContainEqual({
+			id: "release-notes",
+			name: "release-notes",
+			description: "Draft release notes",
+			disabled: false,
+		});
+		const skill = await executor?.("release-notes", undefined, {
+			agentId: "agent-1",
+			conversationId: "conversation-1",
+			iteration: 1,
+		});
+		expect(skill).toContain(`<skill-root>${skillDir}</skill-root>`);
+		expect(skill).toContain("Read references/template.md.");
 
 		expect(service?.resolveRuntimeSlashCommand("/ship now")).toBe(
 			"Ship it carefully. now",

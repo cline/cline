@@ -4,6 +4,8 @@ export type ProcessContext = {
 	environmentId: string;
 	workspaceRoot: string;
 	cwd: string;
+	/** False when the launch folder is not on the trusted workspaces allow list. */
+	workspaceTrusted?: boolean;
 	homeDir?: string;
 	/** Where the sidecar creates task worktrees (`<root>/<id>/<repo>`). */
 	taskWorktreeRoot?: string;
@@ -109,6 +111,8 @@ export type ChatApiResult = {
 		totalCost?: number;
 	};
 	iterations?: number;
+	/** The sidecar rebuilt the session after Cline Hub restarted mid-turn. */
+	hubInterrupted?: boolean;
 	finishReason?:
 		| "completed"
 		| "max_iterations"
@@ -133,6 +137,10 @@ export type ChatSessionCommandResponse = {
 	result?: ChatApiResult;
 	ok?: boolean;
 	queued?: boolean;
+	/** A plugin slash command ran in the sidecar and no turn was started. */
+	commandHandled?: boolean;
+	/** One line per plugin the started session could not load. */
+	pluginWarnings?: string[];
 	recoveredAfterDisconnect?: boolean;
 	status?: string;
 	promptsInQueue?: PromptInQueue[];

@@ -542,9 +542,9 @@ interface LiteLlmModelInfoResponse {
 		model?: string;
 	};
 	model_info?: {
-		max_output_tokens?: number;
-		max_tokens?: number;
-		max_input_tokens?: number;
+		max_output_tokens?: number | null;
+		max_tokens?: number | null;
+		max_input_tokens?: number | null;
 		supports_vision?: boolean;
 		supports_prompt_caching?: boolean;
 		supports_reasoning?: boolean;
@@ -610,10 +610,16 @@ async function fetchLiteLlmPrivateModels(
 							continue;
 						}
 						const info = model.model_info;
+						const maxInputTokens =
+							info?.max_input_tokens ??
+							(info?.max_output_tokens == null
+								? (info?.max_tokens ?? undefined)
+								: undefined);
 						const converted = buildModelFromPrivateSource(modelId, {
 							name: displayName ?? modelId,
-							maxTokens: info?.max_output_tokens ?? info?.max_tokens,
-							maxInputTokens: info?.max_input_tokens ?? info?.max_tokens,
+							maxTokens:
+								info?.max_output_tokens ?? info?.max_tokens ?? undefined,
+							maxInputTokens,
 							supportsImages: info?.supports_vision,
 							supportsPromptCache: info?.supports_prompt_caching,
 							supportsReasoning: info?.supports_reasoning,
@@ -686,7 +692,7 @@ function resolvePublicCacheKey(
 	providerId: string,
 	config: ProviderConfig,
 ): string {
-	return `${providerId}:${normalizeBaseUrl(config.baseUrl)}`;
+	return `${resolvePrivateCacheKey(providerId, config)}:${fingerprint(JSON.stringify(config.headers ?? {}))}`;
 }
 
 async function getPublicProviderModels(
@@ -705,7 +711,7 @@ async function getPublicProviderModels(
 	}
 	const cacheTtlMs =
 		modelCatalog?.cacheTtlMs ?? DEFAULT_PRIVATE_MODELS_CACHE_TTL_MS;
-	const cacheKey = resolvePublicCacheKey(providerId, config);
+	const cacheKey = `${resolvePublicCacheKey(providerId, config)}:${sourceUrl}`;
 	const now = Date.now();
 
 	const cached = PUBLIC_MODELS_CACHE.get(cacheKey);
@@ -718,7 +724,11 @@ async function getPublicProviderModels(
 		return inFlight;
 	}
 
-	const request = fetchModelIdsFromSource(sourceUrl, providerId)
+	const request = fetchModelIdsFromSource(sourceUrl, providerId, {
+		baseUrl: config.baseUrl ?? collection?.provider.baseUrl,
+		apiKey: resolveAuthToken(config),
+		headers: config.headers,
+	})
 		.then((modelIds) => {
 			const data = Object.fromEntries(
 				modelIds.map((id) => [
@@ -950,12 +960,12 @@ export async function resolveProviderConfig(
 			config && shouldLoadPrivateModels(providerId, modelCatalog, config)
 				? await getPrivateProviderModels(providerId, modelCatalog, config)
 				: {};
-		// Public (keyless) live model sources run whenever `modelsSourceUrl` is
+		// Live model sources (optionally authenticated) run whenever `modelsSourceUrl` is
 		// registered for the provider — even if the caller didn't pass a
 		// `config`. Falls back to the spec's default base URL so a fresh install
-		// still hits the default local model endpoint. Failures are swallowed
-		// below, so an unreachable server just leaves the picker on the bundled
-		// catalog.
+		// still hits the default local model endpoint. Unless the caller opted
+		// into `failOnError`, failures are swallowed below so an unreachable
+		// server just leaves the picker on the bundled catalog.
 		const hasPublicModelSource = Boolean(
 			Llms.MODEL_COLLECTIONS_BY_PROVIDER_ID[providerId]?.provider
 				.modelsSourceUrl,
@@ -972,7 +982,10 @@ export async function resolveProviderConfig(
 					providerId,
 					modelCatalog,
 					publicConfig,
-				).catch(() => ({}))
+				).catch((error: unknown) => {
+					if (modelCatalog?.failOnError) throw error;
+					return {};
+				})
 			: {};
 		const knownModels = await mergeKnownModels(
 			providerId,

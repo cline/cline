@@ -5,12 +5,10 @@ import {
 	type AgentTool,
 	CONFIGURABLE_MODEL_TOOL_NAMES,
 	type ConfigurableModelToolName,
-	type ITelemetryService,
 	type ModelToolSettings,
 } from "@cline/shared";
 import { resolveGlobalSettingsPath } from "@cline/shared/storage";
 import { z } from "zod";
-import { captureTelemetryOptOut } from "./telemetry/core-events";
 
 type AgentExtension = NonNullable<AgentConfig["extensions"]>[number];
 type AgentExtensionApi = Parameters<NonNullable<AgentExtension["setup"]>>[0];
@@ -67,6 +65,7 @@ export const GlobalSettingsSchema = z
 		planActMode: GlobalPlanActModeSchema.optional().catch(undefined),
 		toolAutoApprove: z.boolean().optional().catch(undefined),
 		tuiTheme: z.string().optional().catch(undefined),
+		cloudModelId: z.string().optional().catch(undefined),
 		disabledTools: GlobalSettingsStringListSchema.optional(),
 		tools: ModelToolSettingsSchema,
 		disabledPlugins: GlobalSettingsStringListSchema.optional(),
@@ -82,6 +81,7 @@ export const GlobalSettingsSchema = z
 			planActMode?: GlobalPlanActMode;
 			toolAutoApprove?: boolean;
 			tuiTheme?: string;
+			cloudModelId?: string;
 			disabledTools?: string[];
 			tools?: ModelToolSettings;
 			disabledPlugins?: string[];
@@ -105,6 +105,9 @@ export const GlobalSettingsSchema = z
 		if (settings.tuiTheme?.trim()) {
 			normalized.tuiTheme = settings.tuiTheme.trim();
 		}
+		if (settings.cloudModelId?.trim()) {
+			normalized.cloudModelId = settings.cloudModelId.trim();
+		}
 		if (settings.disabledTools?.length) {
 			normalized.disabledTools = settings.disabledTools;
 		}
@@ -121,10 +124,6 @@ export const GlobalSettingsSchema = z
 	});
 
 export type GlobalSettings = z.infer<typeof GlobalSettingsSchema>;
-
-export interface WriteGlobalSettingsOptions {
-	telemetry?: ITelemetryService;
-}
 
 function defaultGlobalSettings(): GlobalSettings {
 	return GlobalSettingsSchema.parse({});
@@ -219,51 +218,42 @@ export function readGlobalSettings(): GlobalSettings {
 
 export function writeGlobalSettings(
 	settings: z.input<typeof GlobalSettingsSchema>,
-	options: WriteGlobalSettingsOptions = {},
 ): void {
 	const filePath = resolveGlobalSettingsPath();
-	const previous = readGlobalSettings();
 	mkdirSync(dirname(filePath), { recursive: true });
 	const normalized = GlobalSettingsSchema.parse(settings);
-	if (!previous.telemetryOptOut && normalized.telemetryOptOut) {
-		captureTelemetryOptOut(options.telemetry);
-	}
 	writeFileSync(filePath, `${JSON.stringify(normalized, null, 2)}\n`, "utf8");
 	invalidateSettingsCache();
 }
 
+/** The saved setting, or `DO_NOT_TRACK` / `CLINE_TELEMETRY_DISABLED` in the environment. */
 export function isTelemetryOptedOutGlobally(): boolean {
-	return readGlobalSettings().telemetryOptOut;
+	const disabledByEnv = [
+		process.env.DO_NOT_TRACK,
+		process.env.CLINE_TELEMETRY_DISABLED,
+	].some((raw) => {
+		const value = raw?.trim().toLowerCase();
+		return !!value && value !== "0" && value !== "false";
+	});
+	return disabledByEnv || readGlobalSettings().telemetryOptOut;
 }
 
-export function setTelemetryOptOutGlobally(
-	telemetryOptOut: boolean,
-	options: WriteGlobalSettingsOptions = {},
-): void {
-	writeGlobalSettings(
-		{
-			...readGlobalSettings(),
-			telemetryOptOut,
-		},
-		options,
-	);
+export function setTelemetryOptOutGlobally(telemetryOptOut: boolean): void {
+	writeGlobalSettings({
+		...readGlobalSettings(),
+		telemetryOptOut,
+	});
 }
 
 export function isAutoUpdateEnabledGlobally(): boolean {
 	return readGlobalSettings().autoUpdateEnabled;
 }
 
-export function setAutoUpdateEnabledGlobally(
-	autoUpdateEnabled: boolean,
-	options: WriteGlobalSettingsOptions = {},
-): void {
-	writeGlobalSettings(
-		{
-			...readGlobalSettings(),
-			autoUpdateEnabled,
-		},
-		options,
-	);
+export function setAutoUpdateEnabledGlobally(autoUpdateEnabled: boolean): void {
+	writeGlobalSettings({
+		...readGlobalSettings(),
+		autoUpdateEnabled,
+	});
 }
 
 export function readCompactionStrategyGlobally(): GlobalCompactionStrategy {
@@ -327,6 +317,15 @@ export function readTuiThemeGlobally(): string | undefined {
 
 export function setTuiThemeGlobally(tuiTheme: string): void {
 	writeGlobalSettings({ ...readGlobalSettings(), tuiTheme });
+}
+
+/** The cloud session model the user explicitly picked, if any. */
+export function readCloudModelIdGlobally(): string | undefined {
+	return readGlobalSettings().cloudModelId;
+}
+
+export function setCloudModelIdGlobally(cloudModelId: string): void {
+	writeGlobalSettings({ ...readGlobalSettings(), cloudModelId });
 }
 
 export function setToolAutoApproveGlobally(toolAutoApprove: boolean): void {

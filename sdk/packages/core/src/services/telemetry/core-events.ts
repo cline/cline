@@ -1,3 +1,4 @@
+import type { AgentMode } from "@cline/shared";
 import {
 	AGENT_UNEXPECTED_REASONING_TOKENS_EVENT,
 	type CaptureAgentUnexpectedReasoningTokensInput,
@@ -8,6 +9,7 @@ import {
 	SDK_ERROR_TELEMETRY_EVENT,
 	TASK_CANCELLED_EVENT,
 	TASK_FIRST_CHUNK_RECEIVED_EVENT,
+	TASK_MAX_TOKENS_RECOVERY_EVENT,
 	TASK_PROVIDER_REQUEST_STARTED_EVENT,
 	TASK_PROVIDER_STREAM_FAILED_EVENT,
 	TASK_PROVIDER_STREAM_STARTED_EVENT,
@@ -50,6 +52,7 @@ export const CORE_TELEMETRY_EVENTS = {
 	SESSION: {
 		STARTED: "session.started",
 		ENDED: "session.ended",
+		ERROR_RECORDED: "session.error_recorded",
 	},
 	AGENT: {
 		UNEXPECTED_REASONING_TOKENS: AGENT_UNEXPECTED_REASONING_TOKENS_EVENT,
@@ -62,7 +65,6 @@ export const CORE_TELEMETRY_EVENTS = {
 		AUTH_REFRESH_SOFT_FAILURE: "user.auth_refresh_soft_failure",
 		AUTH_RUN_RETRY: "user.auth_run_retry",
 		PROVIDER_CONFIGURED: "user.provider_configured",
-		TELEMETRY_OPT_OUT: "user.opt_out",
 	},
 	TASK: {
 		CREATED: "task.created",
@@ -76,11 +78,14 @@ export const CORE_TELEMETRY_EVENTS = {
 		DIFF_EDIT_FAILED: "task.diff_edit_failed",
 		PROVIDER_API_ERROR: "task.provider_api_error",
 		MISTAKE_LIMIT_REACHED: "task.mistake_limit_reached",
+		CAPABILITY_OWNER_GONE: "task.capability_owner_gone",
 		PROVIDER_REQUEST_STARTED: TASK_PROVIDER_REQUEST_STARTED_EVENT,
 		PROVIDER_STREAM_STARTED: TASK_PROVIDER_STREAM_STARTED_EVENT,
 		FIRST_CHUNK_RECEIVED: TASK_FIRST_CHUNK_RECEIVED_EVENT,
 		PROVIDER_STREAM_FAILED: TASK_PROVIDER_STREAM_FAILED_EVENT,
+		MAX_TOKENS_RECOVERY: TASK_MAX_TOKENS_RECOVERY_EVENT,
 		CANCELLED: TASK_CANCELLED_EVENT,
+		RUN_IDLE: "task.run_idle",
 		MENTION_USED: "task.mention_used",
 		MENTION_FAILED: "task.mention_failed",
 		MENTION_SEARCH_RESULTS: "task.mention_search_results",
@@ -88,12 +93,14 @@ export const CORE_TELEMETRY_EVENTS = {
 		AGENT_TEAM_CREATED: "task.agent_team_created",
 		SUBAGENT_STARTED: "task.subagent_started",
 		SUBAGENT_COMPLETED: "task.subagent_completed",
+		COMPACTION_CANCELLED_TOTAL: "cline.compaction.cancelled.total",
 		COMPACTION_EXECUTED: "task.compaction_executed",
 		COMPACTION_SKIPPED: "task.compaction_skipped",
 		COMPACTION_BUDGET_EMERGENCY: "task.compaction_budget_emergency",
 	},
 	HOOKS: {
 		DISCOVERY_COMPLETED: "hooks.discovery_completed",
+		DETACHED_RUNTIME: "hooks.detached_runtime",
 	},
 	WORKSPACE: {
 		INITIALIZED: "workspace.initialized",
@@ -359,16 +366,6 @@ export function captureProviderConfigured(
 	emit(telemetry, CORE_TELEMETRY_EVENTS.USER.PROVIDER_CONFIGURED, { provider });
 }
 
-export function captureTelemetryOptOut(
-	telemetry: ITelemetryService | undefined,
-	properties?: TelemetryProperties,
-): void {
-	telemetry?.captureRequired(
-		CORE_TELEMETRY_EVENTS.USER.TELEMETRY_OPT_OUT,
-		properties,
-	);
-}
-
 export function identifyAccount(
 	telemetry: ITelemetryService | undefined,
 	account: {
@@ -489,11 +486,14 @@ export function captureTokenUsage(
 		ulid: string;
 		/** Uncached input tokens only — disjoint from the cache buckets. */
 		tokensIn: number;
+		/** Non-reasoning output tokens only — reasoningTokenCount is disjoint from this. */
 		tokensOut: number;
 		cacheWriteTokens?: number;
 		cacheReadTokens?: number;
 		/** This request's cost delta, not a running total. */
 		totalCost?: number;
+		/** Reasoning/thinking tokens for this request, reported separately since they're no longer folded into tokensOut. */
+		reasoningTokenCount?: number;
 		provider?: string;
 		model: string;
 	} & Partial<TelemetryAgentIdentityProperties>,
@@ -518,6 +518,8 @@ export function captureToolUsage(
 		provider?: string;
 		autoApproved?: boolean;
 		success: boolean;
+		/** Session mode at call time; lets plan-mode tool use be measured. */
+		mode?: AgentMode;
 	} & Partial<TelemetryAgentIdentityProperties>,
 ): void {
 	emit(telemetry, CORE_TELEMETRY_EVENTS.TASK.TOOL_USED, properties);
@@ -588,6 +590,46 @@ export function captureMistakeLimitReached(
 		...properties,
 		timestamp: new Date().toISOString(),
 	});
+}
+
+/**
+ * Records when a run's hook, client tool, or other client callback fails
+ * because the app that owns it disconnected or left the task.
+ */
+export function captureCapabilityOwnerGone(
+	telemetry: ITelemetryService | undefined,
+	properties: {
+		sessionId: string;
+		capabilityName: string;
+		/** disconnected / detached: failed before asking; cancelled_while_waiting: the app left mid-request. */
+		reason: "disconnected" | "detached" | "cancelled_while_waiting";
+	},
+): void {
+	emit(telemetry, CORE_TELEMETRY_EVENTS.TASK.CAPABILITY_OWNER_GONE, properties);
+}
+
+/**
+ * At most once per agent run, while it is still running and has emitted no
+ * runtime event (stream deltas included) for `idleMs`. Sent while stuck so
+ * hangs the user escapes by quitting the app are still counted.
+ */
+export function captureRunIdle(
+	telemetry: ITelemetryService | undefined,
+	properties: {
+		ulid?: string;
+		agentId: string;
+		runId: string;
+		idleMs: number;
+		/** Runtime event type that preceded the silence. */
+		lastEventType: string;
+		isSubagent: boolean;
+	},
+): void {
+	emit(
+		telemetry,
+		CORE_TELEMETRY_EVENTS.TASK.RUN_IDLE,
+		stripUndefinedProperties(properties),
+	);
 }
 
 export function captureRunCommandsTimeout(
@@ -753,6 +795,32 @@ export function captureSubagentExecution(
 	);
 }
 
+/**
+ * Records how long a fire-and-forget hook ran. Detached hooks are never
+ * awaited, so their runtime is otherwise invisible — this is the evidence for
+ * whether any of them could safely be made blocking. `exited: false` marks a
+ * censored observation: the hook was still running when the observation
+ * window closed, so treat `durationMs` as a lower bound and count these
+ * separately rather than averaging them in.
+ */
+export function captureDetachedHookRuntime(
+	telemetry: ITelemetryService | undefined,
+	event: {
+		hookName: string;
+		durationMs: number;
+		exitCode: number | null;
+		exited: boolean;
+	},
+): void {
+	emit(telemetry, CORE_TELEMETRY_EVENTS.HOOKS.DETACHED_RUNTIME, {
+		hookName: event.hookName,
+		durationMs: event.durationMs,
+		exitCode: event.exitCode ?? undefined,
+		exited: event.exited,
+		timestamp: new Date().toISOString(),
+	});
+}
+
 export function captureHookDiscovery(
 	telemetry: ITelemetryService | undefined,
 	hookName: string,
@@ -791,6 +859,25 @@ export type TelemetryCompactionStrategy = "basic" | "agentic" | "custom";
  *   the request as exceeding the model's context window.
  */
 export type TelemetryCompactionMode = "auto" | "manual" | "overflow_recovery";
+
+export function recordCompactionCancelled(
+	telemetry: ITelemetryService | undefined,
+	properties: {
+		mode: TelemetryCompactionMode;
+		strategy: TelemetryCompactionStrategy;
+	},
+): void {
+	try {
+		telemetry?.recordCounter(
+			CORE_TELEMETRY_EVENTS.TASK.COMPACTION_CANCELLED_TOTAL,
+			1,
+			properties,
+			"Compaction attempts cancelled via their abort signal",
+		);
+	} catch {
+		// Telemetry must not interrupt cancellation.
+	}
+}
 
 export interface CaptureCompactionExecutedProperties {
 	ulid: string;
@@ -881,6 +968,19 @@ export function captureCompactionBudgetEmergency(
 		...properties,
 		timestamp: new Date().toISOString(),
 	});
+}
+
+/** A terminal failure was recorded as a display-only transcript entry. */
+export function captureSessionErrorRecorded(
+	telemetry: ITelemetryService | undefined,
+	details: {
+		sessionId?: string;
+		provider: string;
+		model: string;
+		source: "result" | "thrown";
+	},
+): void {
+	emit(telemetry, CORE_TELEMETRY_EVENTS.SESSION.ERROR_RECORDED, details);
 }
 
 /** Bounded scheduler diagnostics; never include prompts, paths, or raw errors. */

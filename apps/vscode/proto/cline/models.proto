@@ -29,12 +29,6 @@ service ModelsService {
   rpc refreshRequestyModels(EmptyRequest) returns (OpenRouterCompatibleModelInfo);
   // Refreshes and returns Hicap models
   rpc refreshHicapModels(EmptyRequest) returns (OpenRouterCompatibleModelInfo);
-  // Refreshes and returns LiteLLM models
-  rpc refreshLiteLlmModelsRpc(EmptyRequest) returns (OpenRouterCompatibleModelInfo);
-  // Subscribe to OpenRouter models updates
-  rpc subscribeToOpenRouterModels(EmptyRequest) returns (stream OpenRouterCompatibleModelInfo);
-  // Subscribe to LiteLLM models updates
-  rpc subscribeToLiteLlmModels(EmptyRequest) returns (stream OpenRouterCompatibleModelInfo);
   // Updates API configuration (legacy - uses combined configuration)
   rpc updateApiConfigurationProto(UpdateApiConfigurationRequest) returns (Empty);
   // Updates API configuration (new - uses separate options and secrets)
@@ -65,6 +59,32 @@ service ModelsService {
   rpc writeProviderConfig(WriteProviderConfigRequest) returns (ProviderConfigResponse);
   // Commits a mode-specific model ID with optional user-authored metadata overrides
   rpc commitModelSelection(CommitModelSelectionRequest) returns (Empty);
+  // Reports this machine's hardware, its local runtimes, and one runtime's models, as a JSON LocalModelsStatus.
+  // The request names the runtime ("ollama" or "lmstudio"); empty picks whichever is set up
+  rpc getLocalModelsStatus(StringRequest) returns (String);
+  // Starts a local runtime, or downloads, loads, unloads or deletes one of its models
+  rpc updateLocalModel(UpdateLocalModelRequest) returns (Empty);
+  // Streams the progress of local model downloads as JSON LocalModelPullProgress events
+  rpc subscribeToLocalModelPulls(EmptyRequest) returns (stream String);
+}
+
+enum LocalModelAction {
+  START_LOCAL_RUNTIME = 0;
+  PULL_LOCAL_MODEL = 1;
+  CANCEL_LOCAL_MODEL_PULL = 2;
+  LOAD_LOCAL_MODEL = 3;
+  UNLOAD_LOCAL_MODEL = 4;
+  DELETE_LOCAL_MODEL = 5;
+}
+
+message UpdateLocalModelRequest {
+  // "ollama" or "lmstudio"
+  string runtime = 1;
+  LocalModelAction action = 2;
+  // Unused when starting the runtime
+  string model = 3;
+  // The context window to load the model with
+  int32 context_window = 4;
 }
 
 // List of VS Code LM models
@@ -256,6 +276,10 @@ message ProviderConfigResponse {
   // Provider-level context window (providers.json `contextWindow`). Used by
   // bring-your-own-model providers (e.g. Ollama, where it maps to num_ctx).
   optional int32 context_window = 14;
+  // Reasoning effort a session started now would request: "none" | "low" |
+  // "medium" | "high" | "xhigh". Unset when no level is requested and the
+  // provider or model default applies.
+  optional string reasoning_effort = 15;
 }
 
 message CommittedModelSelection {
@@ -286,6 +310,9 @@ message WriteProviderConfigPatch {
   optional GcpProviderConfig gcp = 12;
   // Provider-level context window; 0 clears the setting.
   optional int32 context_window = 13;
+  // Remove the saved reasoning setting so the provider or model default
+  // applies. Takes precedence over `reasoning`.
+  optional bool clear_reasoning = 14;
 }
 
 message WriteProviderConfigRequest {
@@ -319,6 +346,8 @@ message ClineRecommendedModelsResponse {
   repeated ClineRecommendedModel recommended = 1;
   repeated ClineRecommendedModel free = 2;
   repeated ClineRecommendedModel cline_pass = 3;
+  // Free models offered only to cloud sessions (ClineFree)
+  repeated ClineRecommendedModel cline_cloud = 4;
 }
 
 // Request for fetching OpenAI models

@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { featureFlagsService } from "@/services/feature-flags"
+import { CLINE_PROVIDER_REMOVED_MESSAGE } from "@/shared/cline-provider-stage"
+import { ClineProviderRemovedError } from "./cline-provider-gate"
 import { isAbortError, SdkSessionLifecycle } from "./sdk-session-lifecycle"
 
 type StartInput = Parameters<SdkSessionLifecycle["startNewSession"]>[0]
@@ -14,6 +17,10 @@ vi.mock("@/core/storage/StateManager", () => ({
 	},
 }))
 
+vi.mock("@/services/feature-flags", () => ({
+	featureFlagsService: { getClineProviderStage: vi.fn() },
+}))
+
 vi.mock("./vscode-session-host", () => ({
 	VscodeSessionHost: {
 		create: mockCreateSessionHost,
@@ -23,6 +30,47 @@ vi.mock("./vscode-session-host", () => ({
 describe("SdkSessionLifecycle", () => {
 	beforeEach(() => {
 		mockCreateSessionHost.mockReset()
+		// The real stage is hardcoded to "removed"; default to an open one so unrelated tests keep their Cline fixtures.
+		vi.mocked(featureFlagsService.getClineProviderStage).mockReturnValue({ stage: "paused" })
+	})
+
+	it.each(["cline", "cline-pass"])("blocks every local %s session start after removal", async (providerId) => {
+		vi.mocked(featureFlagsService.getClineProviderStage).mockReturnValue({ stage: "removed" })
+		const lifecycle = makeLifecycle()
+
+		await expect(lifecycle.startNewSession({ config: { providerId, modelId: "model" } } as StartInput)).rejects.toThrow(
+			CLINE_PROVIDER_REMOVED_MESSAGE,
+		)
+		expect(mockCreateSessionHost).not.toHaveBeenCalled()
+	})
+
+	it("keeps the live session when a rebuild would switch to a removed Cline provider", async () => {
+		const sdkHost = makeSdkHost({ startResult: { sessionId: "act-session" } })
+		mockCreateSessionHost.mockResolvedValueOnce(sdkHost)
+		const lifecycle = makeLifecycle()
+		await lifecycle.startNewSession({ config: { providerId: "anthropic", modelId: "model" } } as StartInput)
+		lifecycle.setRunning(false)
+		const expectedSession = lifecycle.getActiveSession()!
+		vi.mocked(featureFlagsService.getClineProviderStage).mockReturnValue({ stage: "removed" })
+
+		await expect(
+			lifecycle.replaceActiveSession({
+				expectedSession,
+				startInput: { config: { providerId: "cline", modelId: "model" } } as StartInput,
+				disposeReason: "modeChange",
+			}),
+		).rejects.toBeInstanceOf(ClineProviderRemovedError)
+		expect(lifecycle.getActiveSession()).toBe(expectedSession)
+		expect(sdkHost.stop).not.toHaveBeenCalled()
+	})
+
+	it("leaves cloud-host starts to the cloud session flow", async () => {
+		vi.mocked(featureFlagsService.getClineProviderStage).mockReturnValue({ stage: "removed" })
+		const sdkHost = makeSdkHost({ startResult: { sessionId: "cloud-session" } })
+		const lifecycle = makeLifecycle()
+
+		await lifecycle.startNewSession({ config: { providerId: "cline", modelId: "model" } } as StartInput, sdkHost as never)
+		expect(sdkHost.start).toHaveBeenCalled()
 	})
 
 	it("starts a session and stores active session state", async () => {
@@ -39,6 +87,68 @@ describe("SdkSessionLifecycle", () => {
 		expect(sdkHost.subscribe).toHaveBeenCalled()
 		expect(lifecycle.getActiveSession()?.sessionId).toBe("session-123")
 		expect(lifecycle.getActiveSession()?.isRunning).toBe(true)
+	})
+
+	it("does not start a host when the caller is superseded", async () => {
+		const sdkHost = makeSdkHost({ startResult: { sessionId: "session-stale" } })
+		const lifecycle = makeLifecycle()
+
+		await expect(lifecycle.startNewSession({} as StartInput, sdkHost as never, () => false)).rejects.toMatchObject({
+			name: "SessionStartSupersededError",
+		})
+
+		expect(sdkHost.start).not.toHaveBeenCalled()
+		expect(lifecycle.getActiveSession()).toBeUndefined()
+	})
+
+	it("records the mode the active session was built for", async () => {
+		const sdkHost = makeSdkHost({ startResult: { sessionId: "session-123" } })
+		mockCreateSessionHost.mockResolvedValueOnce(sdkHost)
+		const lifecycle = makeLifecycle()
+
+		await lifecycle.startNewSession({
+			config: { providerId: "anthropic", modelId: "claude-sonnet-4", mode: "plan" },
+		} as StartInput)
+
+		expect(lifecycle.getActiveSession()?.mode).toBe("plan")
+	})
+
+	it("waits for tracked session starts, including ones that fail", async () => {
+		const lifecycle = makeLifecycle()
+		let finishStart!: () => void
+		const start = lifecycle.trackSessionStart(
+			() =>
+				new Promise<void>((resolve) => {
+					finishStart = resolve
+				}),
+		)
+		let waited = false
+		const waiting = lifecycle.waitForSessionStarts().then(() => {
+			waited = true
+		})
+
+		await new Promise((resolve) => setTimeout(resolve, 0))
+		expect(waited).toBe(false)
+
+		finishStart()
+		await start
+		await waiting
+		expect(waited).toBe(true)
+
+		// A waiter already in place when a start fails is released, not rejected:
+		// a mode toggle waiting on a failed new-task start must still go ahead.
+		let failStart!: (error: Error) => void
+		const failing = lifecycle.trackSessionStart(
+			() =>
+				new Promise<void>((_resolve, reject) => {
+					failStart = reject
+				}),
+		)
+		const waitingOnFailure = lifecycle.waitForSessionStarts()
+		failStart(new Error("start failed"))
+		await expect(failing).rejects.toThrow("start failed")
+		await expect(waitingOnFailure).resolves.toBeUndefined()
+		await expect(lifecycle.waitForSessionStarts()).resolves.toBeUndefined()
 	})
 
 	it("stores the provider and model config used to start the active session", async () => {
@@ -173,6 +283,106 @@ describe("SdkSessionLifecycle", () => {
 		lifecycle.fireAndForgetSend(sdkHost as any, "session-123", "hello")
 		await vi.waitFor(() => expect(onSendComplete).toHaveBeenCalledWith("session-123"))
 
+		expect(lifecycle.getActiveSession()?.isRunning).toBe(false)
+	})
+
+	it("keeps the session running when a send settles after Core started the next queued turn", async () => {
+		const onDidBecomeIdle = vi.fn()
+		let resolveSend: () => void = () => {}
+		const sdkHost = makeSdkHost({
+			send: vi.fn(
+				() =>
+					new Promise<void>((resolve) => {
+						resolveSend = resolve
+					}),
+			),
+		})
+		mockCreateSessionHost.mockResolvedValueOnce(sdkHost)
+		const lifecycle = makeLifecycle({ onDidBecomeIdle })
+		await lifecycle.startNewSession({} as StartInput)
+
+		lifecycle.fireAndForgetSend(sdkHost as any, "session-123", "first")
+		// Core emits idle for the first turn and immediately drains a queued prompt.
+		lifecycle.setRunning(false)
+		lifecycle.setRunning(true)
+		resolveSend()
+		await new Promise((resolve) => setTimeout(resolve, 0))
+
+		expect(lifecycle.getActiveSession()?.isRunning).toBe(true)
+		expect(onDidBecomeIdle).toHaveBeenCalledOnce()
+	})
+
+	it("waits for the active session's turn send to settle, even when it is aborted", async () => {
+		let rejectSend: (error: Error) => void = () => {}
+		const sdkHost = makeSdkHost({
+			send: vi.fn(
+				() =>
+					new Promise<void>((_, reject) => {
+						rejectSend = reject
+					}),
+			),
+		})
+		mockCreateSessionHost.mockResolvedValueOnce(sdkHost)
+		const lifecycle = makeLifecycle()
+		await lifecycle.startNewSession({} as StartInput)
+		const session = lifecycle.getActiveSession() as NonNullable<ReturnType<SdkSessionLifecycle["getActiveSession"]>>
+
+		lifecycle.fireAndForgetSend(sdkHost as unknown as SendHost, "session-123", "first")
+		let settled = false
+		const wait = lifecycle.waitForTurnSend(session).then((result) => {
+			settled = true
+			return result
+		})
+		await new Promise((resolve) => setTimeout(resolve, 0))
+		expect(settled).toBe(false)
+
+		const abortError = new Error("aborted")
+		abortError.name = "AbortError"
+		rejectSend(abortError)
+		await expect(wait).resolves.toBe(true)
+		expect(settled).toBe(true)
+	})
+
+	it("reports a turn send that is still in flight after the timeout", async () => {
+		const sdkHost = makeSdkHost({ send: vi.fn(() => new Promise<void>(() => {})) })
+		mockCreateSessionHost.mockResolvedValueOnce(sdkHost)
+		const lifecycle = makeLifecycle()
+		await lifecycle.startNewSession({} as StartInput)
+		const session = lifecycle.getActiveSession() as NonNullable<ReturnType<SdkSessionLifecycle["getActiveSession"]>>
+
+		lifecycle.fireAndForgetSend(sdkHost as unknown as SendHost, "session-123", "first")
+
+		await expect(lifecycle.waitForTurnSend(session, 10)).resolves.toBe(false)
+	})
+
+	it("treats an emptied prompt queue on an idle session as becoming idle", async () => {
+		const onDidBecomeIdle = vi.fn()
+		const sdkHost = makeSdkHost()
+		mockCreateSessionHost.mockResolvedValueOnce(sdkHost)
+		const lifecycle = makeLifecycle({ onDidBecomeIdle })
+		await lifecycle.startNewSession({} as StartInput)
+
+		lifecycle.setQueuedPromptCount(2)
+		lifecycle.setRunning(false)
+		expect(onDidBecomeIdle).toHaveBeenCalledTimes(1)
+		expect(lifecycle.getActiveSession()?.queuedPromptCount).toBe(2)
+
+		lifecycle.setQueuedPromptCount(0)
+		expect(onDidBecomeIdle).toHaveBeenCalledTimes(2)
+	})
+
+	it("notifies idle listeners after a send fails", async () => {
+		const onDidBecomeIdle = vi.fn()
+		const onSendError = vi.fn()
+		const sdkHost = makeSdkHost({ send: vi.fn().mockRejectedValue(new Error("provider failed")) })
+		mockCreateSessionHost.mockResolvedValueOnce(sdkHost)
+		const lifecycle = makeLifecycle({ onDidBecomeIdle, onSendError })
+		await lifecycle.startNewSession({} as StartInput)
+
+		lifecycle.fireAndForgetSend(sdkHost as any, "session-123", "hello")
+		await vi.waitFor(() => expect(onSendError).toHaveBeenCalledWith(expect.any(Error), "session-123"))
+
+		expect(onDidBecomeIdle).toHaveBeenCalledOnce()
 		expect(lifecycle.getActiveSession()?.isRunning).toBe(false)
 	})
 

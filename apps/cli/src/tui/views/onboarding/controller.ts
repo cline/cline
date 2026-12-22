@@ -17,6 +17,11 @@ import {
 	getIndividualPlanFeatures,
 } from "../../../utils/cline-pass-errors";
 import {
+	clineProviderCapabilities,
+	getClineProviderStage,
+	isClineProviderRemoved,
+} from "../../../utils/cline-provider-stage";
+import {
 	checkLocalCliInstalled,
 	getLocalCliInfo,
 	type LocalCliStatus,
@@ -91,19 +96,23 @@ export function useOnboardingController(props: OnboardingControllerProps) {
 		() => props.providerSettingsManager ?? new ProviderSettingsManager(),
 		[props.providerSettingsManager],
 	);
+	const clineProviderStage = useMemo(() => getClineProviderStage(), []);
 	const menuOptions = useMemo(
 		() =>
 			getMainMenuOptions({
 				isClinePassEnabled: true,
+				clineProviderStage,
 			}),
-		[],
+		[clineProviderStage],
 	);
 	const [step, setStep] = useState<OnboardingStep>("menu");
 	const [menuSelected, setMenuSelected] = useState(0);
+	const [menuNote, setMenuNote] = useState("");
 	const [oauthProvider, setOauthProvider] = useState("");
 	const [authStatus, setAuthStatus] = useState("");
 	const [authUrl, setAuthUrl] = useState("");
 	const [authError, setAuthError] = useState("");
+	const [providerSaveError, setProviderSaveError] = useState("");
 	const [activeProviderId, setActiveProviderId] = useState("");
 	const [activeProviderName, setActiveProviderName] = useState("");
 	const localCli = useMemo(
@@ -146,20 +155,27 @@ export function useOnboardingController(props: OnboardingControllerProps) {
 
 	const providerItems: SearchableItem[] = useMemo(
 		() =>
-			providers.map((p) => ({
-				key: p.id,
-				label: p.name,
-				section: getProviderSection(p),
-				detail: p.isOAuth
-					? "(OAuth)"
-					: p.isLocalAuth
-						? "(local CLI)"
-						: undefined,
-				searchText: `${p.name} ${p.id}`,
-				rightLabel: p.hasAuth ? "\u25cf" : undefined,
-				rightLabelColor: theme.accents.success,
-			})),
-		[providers, theme.accents.success],
+			providers
+				// Still selectable in Settings; not offered as a provider here.
+				.filter(
+					(p) =>
+						clineProviderCapabilities(clineProviderStage).canSignUp ||
+						!isClineProvider(p.id),
+				)
+				.map((p) => ({
+					key: p.id,
+					label: p.name,
+					section: getProviderSection(p),
+					detail: p.isOAuth
+						? "(OAuth)"
+						: p.isLocalAuth
+							? "(local CLI)"
+							: undefined,
+					searchText: `${p.name} ${p.id}`,
+					rightLabel: p.hasAuth ? "\u25cf" : undefined,
+					rightLabelColor: theme.accents.success,
+				})),
+		[providers, clineProviderStage, theme.accents.success],
 	);
 
 	const providerList = useSearchableList(providerItems);
@@ -394,6 +410,13 @@ export function useOnboardingController(props: OnboardingControllerProps) {
 
 	const handleAuthComplete = useCallback(
 		(providerId: OnboardingOAuthProviderId) => {
+			if (isClineProviderRemoved(providerId)) {
+				// Signed in, but the provider itself is retired: pick another one.
+				setMenuNote("Signed in to Cline. Choose another provider to continue.");
+				setMenuSelected(0);
+				setStep("menu");
+				return;
+			}
 			if (providerId === "cline-pass") {
 				transitionToClinePassSubscription();
 				return;
@@ -582,6 +605,7 @@ export function useOnboardingController(props: OnboardingControllerProps) {
 					existing?.sap?.deploymentId?.trim() ?? "";
 			}
 			setByoValues(initialValues);
+			setProviderSaveError("");
 
 			// Focus the first visible field
 			const firstField = FIELD_ORDER.find(
@@ -599,14 +623,21 @@ export function useOnboardingController(props: OnboardingControllerProps) {
 		}
 	}, [localCli, refreshLocalCliStatus]);
 
-	const saveLocalCliConfig = useCallback(() => {
+	const saveLocalCliConfig = useCallback(async () => {
 		if (!canContinueLocalCliSetup(localCli, localCliStatus)) {
 			return;
 		}
-		saveLocalProviderSettings(providerSettingsManager, {
-			providerId: activeProviderId,
-		});
-		transitionToModelPicker(activeProviderId);
+		setProviderSaveError("");
+		try {
+			await saveLocalProviderSettings(providerSettingsManager, {
+				providerId: activeProviderId,
+			});
+			transitionToModelPicker(activeProviderId);
+		} catch (error) {
+			setProviderSaveError(
+				error instanceof Error ? error.message : String(error),
+			);
+		}
 	}, [
 		activeProviderId,
 		localCli,
@@ -615,10 +646,10 @@ export function useOnboardingController(props: OnboardingControllerProps) {
 		transitionToModelPicker,
 	]);
 
-	const saveByoConfig = useCallback(() => {
+	const saveByoConfig = useCallback(async () => {
 		// No required-field validation. If credentials are missing or wrong,
 		// the provider's own auth response is the authoritative error and is
-		// surfaced when the model picker / first turn runs.
+		// surfaced by model discovery or the first turn.
 		const apiKey = byoValues.apiKey?.trim();
 		const awsProfile = byoValues.awsProfile?.trim();
 		const hasAzureFields = byoFields.azureApiVersion;
@@ -630,27 +661,33 @@ export function useOnboardingController(props: OnboardingControllerProps) {
 			byoFields.sapResourceGroup ||
 			byoFields.sapDeploymentId;
 
-		saveLocalProviderSettings(providerSettingsManager, {
-			providerId: activeProviderId,
-			apiKey: byoFields.apiKey ? apiKey : undefined,
-			baseUrl: byoFields.baseUrl ? byoValues.baseUrl?.trim() : undefined,
-			azure: hasAzureFields ? resolveProviderConfigAzure(byoValues) : undefined,
-			aws: hasAwsFields
-				? {
-						region: resolveProviderConfigAwsRegion(byoValues),
-						authentication: apiKey ? "api-key" : "profile",
-						profile: apiKey ? undefined : awsProfile || undefined,
-					}
-				: undefined,
-			sap: hasSapFields ? resolveProviderConfigSap(byoValues) : undefined,
-		});
-		// Emit a single `user.provider_configured` event mirroring the
-		// `{ provider }` payload shape used by the auth funnel. The save above
-		// is synchronous and infallible, so there's no start/fail counterpart;
-		// invalid credentials surface later as `task.provider_api_error` on
-		// the first real API call.
-		captureProviderConfigured(getCliTelemetryService(), activeProviderId);
-		transitionToModelPicker(activeProviderId);
+		setProviderSaveError("");
+		try {
+			await saveLocalProviderSettings(providerSettingsManager, {
+				providerId: activeProviderId,
+				apiKey: byoFields.apiKey ? apiKey : undefined,
+				baseUrl: byoFields.baseUrl ? byoValues.baseUrl?.trim() : undefined,
+				azure: hasAzureFields
+					? resolveProviderConfigAzure(byoValues)
+					: undefined,
+				aws: hasAwsFields
+					? {
+							region: resolveProviderConfigAwsRegion(byoValues),
+							authentication: apiKey ? "api-key" : "profile",
+							profile: apiKey ? undefined : awsProfile || undefined,
+						}
+					: undefined,
+				sap: hasSapFields ? resolveProviderConfigSap(byoValues) : undefined,
+			});
+			// Emit a single `user.provider_configured` event mirroring the
+			// `{ provider }` payload shape used by the auth funnel after saving succeeds.
+			captureProviderConfigured(getCliTelemetryService(), activeProviderId);
+			transitionToModelPicker(activeProviderId);
+		} catch (error) {
+			setProviderSaveError(
+				error instanceof Error ? error.message : String(error),
+			);
+		}
 	}, [
 		byoValues,
 		byoFields,
@@ -833,9 +870,13 @@ export function useOnboardingController(props: OnboardingControllerProps) {
 	});
 
 	return {
+		providerSettingsManager,
+		showMenu: () => setStep("menu"),
+		menuNote,
 		activeProviderName,
 		activeProviderId,
 		authError,
+		providerSaveError,
 		authStatus,
 		authUrl,
 		byoDescription,

@@ -177,16 +177,115 @@ describe("OnboardingView", () => {
 		return button;
 	}
 
-	async function render(onComplete = vi.fn()) {
+	async function render(onComplete = vi.fn(), onOpenLocalModels = vi.fn()) {
 		await act(async () => {
 			root.render(
 				<AccountProvider>
-					<OnboardingView onComplete={onComplete} />
+					<OnboardingView
+						onComplete={onComplete}
+						onOpenLocalModels={onOpenLocalModels}
+					/>
 				</AccountProvider>,
 			);
 		});
 		return onComplete;
 	}
+
+	it("opens local models from the Run local model card", async () => {
+		const onOpenLocalModels = vi.fn();
+		await render(vi.fn(), onOpenLocalModels);
+		await act(async () => {
+			buttonByText("Get started").click();
+		});
+
+		await act(async () => {
+			container
+				.querySelector<HTMLButtonElement>(
+					'button[aria-label="Run local model"]',
+				)
+				?.click();
+		});
+		expect(
+			container
+				.querySelector('[data-onboarding-option="local"]')
+				?.getAttribute("data-selected"),
+		).toBe("true");
+
+		await act(async () => {
+			buttonByText("Choose a local model").click();
+		});
+		expect(onOpenLocalModels).toHaveBeenCalledOnce();
+	});
+
+	it("offers provider setup plus sign-in only when the provider stage is set", async () => {
+		const original = invoke.getMockImplementation();
+		invoke.mockImplementation(async (command: string, ...args: unknown[]) =>
+			command === "get_feature_flags"
+				? { flags: {}, clineProviderStage: { stage: "paused" } }
+				: original?.(command, ...args),
+		);
+		await render();
+		await act(async () => buttonByText("Get started").click());
+
+		const clineOption = container.querySelector(
+			'[data-onboarding-option="cline"]',
+		);
+		expect(clineOption?.textContent).toContain("Sign in to Cline");
+		expect(clineOption?.textContent).toContain(
+			"Use your existing Cline account",
+		);
+		expect(clineOption?.getAttribute("data-selected")).toBe("false");
+		// Sign-in for existing accounts goes last.
+		expect(
+			[...container.querySelectorAll("[data-onboarding-option]")].map(
+				(option) => option.getAttribute("data-onboarding-option"),
+			),
+		).toEqual(["local", "api-key", "cline"]);
+		expect(
+			container
+				.querySelector('[data-onboarding-option="api-key"]')
+				?.getAttribute("data-selected"),
+		).toBe("true");
+		expect(container.textContent).not.toMatch(/sign up|create account/i);
+		expect(container.textContent).not.toContain("ClinePass");
+		// The local model is recommended instead of Cline.
+		expect(
+			container.querySelector('[data-onboarding-option="local"]')?.textContent,
+		).toContain("Recommended");
+		expect(clineOption?.textContent).not.toContain("Recommended");
+
+		await act(async () =>
+			container
+				.querySelector<HTMLButtonElement>(
+					'button[aria-label="Sign in to Cline"]',
+				)
+				?.click(),
+		);
+		expect(buttonByText("Sign in")).toBeDefined();
+	});
+
+	it.each([
+		"warning",
+		"removed",
+	])("offers Cline sign-in in the %s stage", async (stage) => {
+		const original = invoke.getMockImplementation();
+		invoke.mockImplementation(async (command: string, ...args: unknown[]) =>
+			command === "get_feature_flags"
+				? { flags: {}, clineProviderStage: { stage } }
+				: original?.(command, ...args),
+		);
+		await render();
+		await act(async () => buttonByText("Get started").click());
+		expect(
+			container.querySelector('[data-onboarding-option="cline"]'),
+		).not.toBeNull();
+		expect(
+			container
+				.querySelector('[data-onboarding-option="api-key"]')
+				?.getAttribute("data-selected"),
+		).toBe("true");
+		expect(container.textContent).not.toMatch(/sign up|create account/i);
+	});
 
 	it("walks from welcome to the connect step", async () => {
 		await render();
@@ -458,6 +557,39 @@ describe("OnboardingView", () => {
 		).toBe("cline");
 	});
 
+	it("lets a signed-in user stay signed in but requires another provider in the removed stage", async () => {
+		window.localStorage.setItem(
+			MODEL_SELECTION_STORAGE_KEY,
+			JSON.stringify({ lastProvider: "anthropic", lastModelByProvider: {} }),
+		);
+		invoke.mockImplementation(async (command: string) => {
+			if (command === "cline_account") {
+				return { email: "dev@example.com", displayName: "Dev" };
+			}
+			if (command === "list_provider_catalog") {
+				return { providers: [makeProvider()], settingsPath: "/tmp/p.json" };
+			}
+			if (command === "get_feature_flags") {
+				return { flags: {}, clineProviderStage: { stage: "removed" } };
+			}
+			return {};
+		});
+		const onComplete = await render();
+		await act(async () => buttonByText("Get started").click());
+
+		expect(container.textContent).toContain("Signed in as");
+		expect(container.textContent).toContain(
+			"Choose another provider to continue.",
+		);
+		expect(() => buttonByText("Continue")).toThrow();
+		expect(onComplete).not.toHaveBeenCalled();
+		expect(
+			parseModelSelectionStorage(
+				window.localStorage.getItem(MODEL_SELECTION_STORAGE_KEY),
+			).lastProvider,
+		).toBe("anthropic");
+	});
+
 	it("skips the GitHub step silently when the integration is already connected", async () => {
 		invoke.mockImplementation(async (command: string) => {
 			if (command === "cline_account") {
@@ -515,10 +647,16 @@ describe("OnboardingView", () => {
 			buttonByText("Get started").click();
 		});
 
-		// OAuth login that never resolves (browser round-trip abandoned).
+		let rejectLogin!: (error: Error) => void;
 		invoke.mockImplementation(async (command: string) => {
 			if (command === "run_provider_oauth_login") {
-				return await new Promise(() => undefined);
+				return await new Promise((_, reject) => {
+					rejectLogin = reject;
+				});
+			}
+			if (command === "cancel_provider_oauth_login") {
+				rejectLogin(new Error("Sign-in cancelled"));
+				return { cancelled: true };
 			}
 			if (command === "cline_account") {
 				throw new Error("No Cline account auth token found");
@@ -543,6 +681,62 @@ describe("OnboardingView", () => {
 		expect(invoke).toHaveBeenCalledWith("cancel_provider_oauth_login", {
 			provider: "cline",
 		});
+	});
+
+	it("stays on Welcome when sign-in completes after Back", async () => {
+		await render();
+		await act(async () => buttonByText("Get started").click());
+		let finishLogin!: () => void;
+		invoke.mockImplementation(async (command: string) => {
+			if (command === "run_provider_oauth_login") {
+				return await new Promise<void>((resolve) => {
+					finishLogin = resolve;
+				});
+			}
+			if (command === "cline_account") {
+				return { email: "dev@example.com", displayName: "Dev" };
+			}
+			return {};
+		});
+		await act(async () => buttonByText("Sign in").click());
+		await act(async () => {
+			container
+				.querySelector<HTMLButtonElement>('[aria-label="Back"]')
+				?.click();
+		});
+		expect(buttonByText("Get started")).toBeDefined();
+		await act(async () => finishLogin());
+		expect(buttonByText("Get started")).toBeDefined();
+		expect(container.textContent).not.toContain("Connect GitHub");
+		expect(invoke).not.toHaveBeenCalledWith("cancel_provider_oauth_login", {
+			provider: "cline",
+		});
+		await act(async () => buttonByText("Get started").click());
+		expect(container.textContent).toContain("Signed in as");
+	});
+
+	it("keeps sign-in busy during account refresh and does not advance after Cancel", async () => {
+		await render();
+		await act(async () => buttonByText("Get started").click());
+		let finishRefresh!: (user: { email: string; displayName: string }) => void;
+		invoke.mockImplementation(async (command: string) => {
+			if (command === "cline_account") {
+				return await new Promise((resolve) => {
+					finishRefresh = resolve;
+				});
+			}
+			return {};
+		});
+		await act(async () => buttonByText("Sign in").click());
+		expect(buttonByText("Waiting for browser...").disabled).toBe(true);
+		await act(async () => buttonByText("Cancel").click());
+		expect(buttonByText("Waiting for browser...").disabled).toBe(true);
+		await act(async () =>
+			finishRefresh({ email: "dev@example.com", displayName: "Dev" }),
+		);
+		expect(container.textContent).toContain("Signed in as");
+		expect(container.textContent).not.toContain("Connect GitHub");
+		expect(buttonByText("Continue").disabled).toBe(false);
 	});
 
 	it("connects with a Cline API key when OAuth sign-in is not used", async () => {
@@ -603,6 +797,66 @@ describe("OnboardingView", () => {
 			buttonByText("Start building").click();
 		});
 		expect(onComplete).toHaveBeenCalledTimes(1);
+	});
+
+	it("saves a Cline API key in the removed stage without completing onboarding", async () => {
+		const original = invoke.getMockImplementation();
+		invoke.mockImplementation(async (command: string, ...args: unknown[]) =>
+			command === "get_feature_flags"
+				? { flags: {}, clineProviderStage: { stage: "removed" } }
+				: original?.(command, ...args),
+		);
+		const onComplete = await render();
+		await act(async () => buttonByText("Get started").click());
+		await act(async () => buttonByText("Use a Cline API key").click());
+		const keyInput = container.querySelector<HTMLInputElement>(
+			'input[aria-label="Cline API key"]',
+		);
+
+		invoke.mockImplementation(async (command: string) => {
+			if (command === "get_feature_flags") {
+				return { flags: {}, clineProviderStage: { stage: "removed" } };
+			}
+			if (command === "save_provider_settings") {
+				return { providerId: "cline", enabled: true };
+			}
+			if (command === "cline_account") {
+				return { email: "dev@example.com", displayName: "Dev" };
+			}
+			return {};
+		});
+		await act(async () => {
+			const setter = Object.getOwnPropertyDescriptor(
+				window.HTMLInputElement.prototype,
+				"value",
+			)?.set;
+			setter?.call(keyInput, "cline_key_123");
+			keyInput?.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		// The Cline card is last here, after the API key card's own Connect.
+		await act(async () =>
+			[
+				...container.querySelectorAll<HTMLButtonElement>(
+					'[data-onboarding-option="cline"] button',
+				),
+			]
+				.find((button) => button.textContent?.trim() === "Connect")
+				?.click(),
+		);
+
+		expect(container.textContent).toContain("Set up Cline");
+		expect(container.textContent).not.toContain("Connect GitHub");
+		expect(
+			container
+				.querySelector('[data-onboarding-option="api-key"]')
+				?.getAttribute("data-selected"),
+		).toBe("true");
+		expect(onComplete).not.toHaveBeenCalled();
+		expect(
+			parseModelSelectionStorage(
+				window.localStorage.getItem(MODEL_SELECTION_STORAGE_KEY),
+			).lastProvider,
+		).not.toBe("cline");
 	});
 
 	it("rejects an invalid Cline API key and rolls back the saved key", async () => {
@@ -689,9 +943,13 @@ describe("OnboardingView", () => {
 		await act(async () => {
 			buttonByText("Sign in").click();
 		});
-		expect(invoke).toHaveBeenCalledWith("run_provider_oauth_login", {
-			provider: "cline",
-		});
+		expect(invoke).toHaveBeenCalledWith(
+			"run_provider_oauth_login",
+			{ provider: "cline" },
+			// The browser round-trip must get the extended OAuth deadline, not
+			// the default 120s command deadline (cline/cline#14201).
+			{ timeoutMs: 15 * 60_000, signal: expect.any(AbortSignal) },
+		);
 		expect(container.textContent).toContain("Connect GitHub");
 		await act(async () => {
 			buttonByText("Skip for now").click();

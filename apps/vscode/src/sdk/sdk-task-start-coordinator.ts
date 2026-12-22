@@ -8,6 +8,7 @@ import type { Mode } from "@shared/storage/types"
 import type { StateManager } from "@/core/storage/StateManager"
 import { Logger } from "@/shared/services/Logger"
 import { isDirectory } from "@/utils/fs"
+import { ClineProviderRemovedError, isClineProviderRemoved, taskErrorText } from "./cline-provider-gate"
 import { PROVIDER_FAILURE_ERROR_TYPE, PROVIDER_FAILURE_PHASE, type ProviderFailureTelemetry } from "./provider-failure-telemetry"
 import type { SdkMessageCoordinator } from "./sdk-message-coordinator"
 import type { SdkSessionConfigBuilder } from "./sdk-session-config-builder"
@@ -54,6 +55,8 @@ export interface SdkTaskStartCoordinatorOptions {
 	resolveContextMentions: (text: string) => Promise<string>
 	isClineManagedProviderActive: () => boolean
 	emitClineAuthError: (task?: string) => void
+	/** A start was refused before any session existed (retired Cline provider). */
+	onStartBlocked: (task: TaskProxy, input: { prompt: string; images?: string[]; files?: string[] }) => void
 	captureProviderApiError?: (event: ProviderFailureTelemetry) => void
 	postStateToWebview: () => Promise<void>
 }
@@ -75,88 +78,107 @@ export class SdkTaskStartCoordinator {
 		try {
 			await this.options.clearTask()
 
-			const cwd = await this.options.getWorkspaceRoot()
-			const mode = this.getCurrentMode()
-			Logger.log(`[SdkController] Building session config: mode=${mode}, cwd=${cwd}`)
-			const config = await this.options.sessionConfigBuilder.build({
-				prompt,
-				images,
-				files,
-				historyItem,
-				taskSettings,
-				cwd,
-				mode,
-			})
-			providerId = config.providerId
-			modelId = config.modelId
+			// Tracked from the mode read until the first prompt is sent, so a mode
+			// toggle in between waits for this session instead of missing it.
+			return await this.options.sessions.trackSessionStart(async () => {
+				const cwd = await this.options.getWorkspaceRoot()
+				const mode = this.getCurrentMode()
+				Logger.log(`[SdkController] Building session config: mode=${mode}, cwd=${cwd}`)
+				const config = await this.options.sessionConfigBuilder.build({
+					prompt,
+					images,
+					files,
+					historyItem,
+					taskSettings,
+					cwd,
+					mode,
+				})
+				providerId = config.providerId
+				modelId = config.modelId
 
-			Logger.log(
-				`[SdkController] Session config: provider=${config.providerId}, model=${config.modelId}, hasApiKey=${!!config.apiKey}`,
-			)
-
-			if (usesClineAccountAuth(config.providerId) && !config.apiKey) {
-				Logger.warn(
-					`[SdkController] ${config.providerId} provider selected but no Cline auth token — emitting auth error`,
+				Logger.log(
+					`[SdkController] Session config: provider=${config.providerId}, model=${config.modelId}, hasApiKey=${!!config.apiKey}`,
 				)
-				// No task/session id exists yet, so this preflight auth UI path is
-				// intentionally not recorded as task-joinable provider error telemetry.
-				this.options.emitClineAuthError(prompt)
-				return undefined
-			}
 
-			taskSessionId = config.sessionId?.trim() || createSessionId()
-			const configWithSessionId = {
-				...config,
-				sessionId: taskSessionId,
-			}
+				// Runs before the Cline auth check, so a retired provider never prompts for sign-in.
+				if (isClineProviderRemoved(config.providerId)) {
+					// Show the prompt as the task so the error renders as a chat row, not as the task text.
+					const blockedId = createSessionId()
+					const blockedTask = this.createAndSetTask(blockedId)
+					const taskTs = this.emitInitialTaskMessage(blockedId, prompt ?? "", images, files)
+					// The webview keys messages by ts, so the error needs a later one.
+					this.handleInitError(new ClineProviderRemovedError(), blockedId, taskTs + 1)
+					// Nothing is running: settle the streaming phase set for this start, so the
+					// chat offers Retry / Start New Task instead of an endless Thinking + Cancel.
+					this.options.onStartBlocked(blockedTask, { prompt: prompt ?? "", images, files })
+					await this.options.postStateToWebview()
+					return undefined
+				}
 
-			const startInput = this.options.buildStartSessionInput(configWithSessionId, {
-				prompt: prompt,
-				images,
-				files,
-				historyItem,
-				taskSettings,
-				cwd,
-				mode,
-			})
+				if (usesClineAccountAuth(config.providerId) && !config.apiKey) {
+					Logger.warn(
+						`[SdkController] ${config.providerId} provider selected but no Cline auth token — emitting auth error`,
+					)
+					// No task/session id exists yet, so this preflight auth UI path is
+					// intentionally not recorded as task-joinable provider error telemetry.
+					this.options.emitClineAuthError(prompt)
+					return undefined
+				}
 
-			const task = this.createAndSetTask(taskSessionId)
-			this.emitInitialTaskMessage(taskSessionId, prompt ?? "", images, files)
+				taskSessionId = config.sessionId?.trim() || createSessionId()
+				const configWithSessionId = {
+					...config,
+					sessionId: taskSessionId,
+				}
 
-			// The turn phase was already set to "streaming" (in SdkController.initTask), but the
-			// webview only learns the phase through a full state post. Ship one now, in parallel
-			// with the potentially slow session startup below, so the chat shows the thinking
-			// indicator as soon as the task message lands instead of after startNewSession settles.
-			this.options.postStateToWebview().catch((error) => {
-				Logger.error("[SdkController] Failed to post state after emitting initial task message:", error)
-			})
+				const startInput = this.options.buildStartSessionInput(configWithSessionId, {
+					prompt: prompt,
+					images,
+					files,
+					historyItem,
+					taskSettings,
+					cwd,
+					mode,
+				})
 
-			const { startResult, sdkHost } = await this.options.sessions.startNewSession(startInput)
-			if (startResult.sessionId !== taskSessionId) {
-				Logger.warn(
-					`[SdkController] SDK returned session id ${startResult.sessionId} after requested id ${taskSessionId}`,
+				const task = this.createAndSetTask(taskSessionId)
+				this.emitInitialTaskMessage(taskSessionId, prompt ?? "", images, files)
+
+				// The turn phase was already set to "streaming" (in SdkController.initTask), but the
+				// webview only learns the phase through a full state post. Ship one now, in parallel
+				// with the potentially slow session startup below, so the chat shows the thinking
+				// indicator as soon as the task message lands instead of after startNewSession settles.
+				this.options.postStateToWebview().catch((error) => {
+					Logger.error("[SdkController] Failed to post state after emitting initial task message:", error)
+				})
+
+				const { startResult, sdkHost } = await this.options.sessions.startNewSession(startInput)
+				if (startResult.sessionId !== taskSessionId) {
+					Logger.warn(
+						`[SdkController] SDK returned session id ${startResult.sessionId} after requested id ${taskSessionId}`,
+					)
+					task.taskId = startResult.sessionId
+					taskSessionId = startResult.sessionId
+				}
+
+				const newHistoryItem = this.options.createHistoryItemFromSession(
+					taskSessionId,
+					prompt ?? "",
+					configWithSessionId.modelId,
+					cwd,
 				)
-				task.taskId = startResult.sessionId
-				taskSessionId = startResult.sessionId
-			}
+				await this.options.taskHistory.updateTaskHistoryItem(newHistoryItem)
+				await this.options.postStateToWebview()
 
-			const newHistoryItem = this.options.createHistoryItemFromSession(
-				taskSessionId,
-				prompt ?? "",
-				configWithSessionId.modelId,
-				cwd,
-			)
-			await this.options.taskHistory.updateTaskHistoryItem(newHistoryItem)
-			await this.options.postStateToWebview()
+				if (prompt?.trim() || images?.length || files?.length) {
+					Logger.log(`[SdkController] Sending prompt to session: ${taskSessionId}`)
+					const resolvedTask = await this.options.resolveContextMentions(prompt || "")
+					this.options.sessions.fireAndForgetSend(sdkHost, taskSessionId, resolvedTask, images, files)
+				}
 
-			if (prompt?.trim() || images?.length || files?.length) {
-				Logger.log(`[SdkController] Sending prompt to session: ${taskSessionId}`)
-				const resolvedTask = await this.options.resolveContextMentions(prompt || "")
-				this.options.sessions.fireAndForgetSend(sdkHost, taskSessionId, resolvedTask, images, files)
-			}
-
-			Logger.log(`[SdkController] Task initialized: ${taskSessionId}`)
-			return taskSessionId
+				Logger.log(`[SdkController] Task initialized: ${taskSessionId}`)
+				return taskSessionId
+			})
 		} catch (error) {
 			this.options.captureProviderApiError?.({
 				sessionId: taskSessionId,
@@ -230,7 +252,7 @@ export class SdkTaskStartCoordinator {
 		return task
 	}
 
-	private emitInitialTaskMessage(sessionId: string, task: string, images?: string[], files?: string[]): void {
+	private emitInitialTaskMessage(sessionId: string, task: string, images?: string[], files?: string[]): number {
 		// Attachments must ride on the authoritative task message: the webview's
 		// optimistic pending copy is only cleared once an identical message (text
 		// AND images/files) arrives from the extension. Omitting them left the
@@ -249,9 +271,10 @@ export class SdkTaskStartCoordinator {
 			type: "status",
 			payload: { sessionId, status: "running" },
 		})
+		return taskMessage.ts
 	}
 
-	private handleInitError(error: unknown, sessionId?: string): void {
+	private handleInitError(error: unknown, sessionId?: string, ts = Date.now()): void {
 		const errorDetails =
 			error instanceof Error ? `${error.name}: ${error.message}\n${error.stack?.substring(0, 500)}` : String(error)
 		Logger.error(`[SdkController] Failed to init task: ${errorDetails}`)
@@ -260,10 +283,10 @@ export class SdkTaskStartCoordinator {
 		this.options.messages.appendAndEmit(
 			[
 				{
-					ts: Date.now(),
+					ts,
 					type: "say",
 					say: "error",
-					text: `Failed to start task: ${error instanceof Error ? error.message : String(error)}`,
+					text: taskErrorText("Failed to start task", error),
 					partial: false,
 				},
 			],
@@ -292,7 +315,7 @@ export class SdkTaskStartCoordinator {
 					ts: Date.now(),
 					type: "say",
 					say: "error",
-					text: `Failed to resume task: ${reinitErrorMsg}`,
+					text: taskErrorText("Failed to resume task", error),
 					partial: false,
 				},
 			],

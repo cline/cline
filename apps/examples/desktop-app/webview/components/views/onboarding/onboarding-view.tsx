@@ -9,6 +9,7 @@ import {
 	ExternalLink,
 	Import,
 	KeyRound,
+	Laptop,
 	Loader2,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -26,6 +27,7 @@ import {
 import { GitHubConnectStep } from "@/components/views/onboarding/onboarding-github-step";
 import { useAccount } from "@/contexts/account-context";
 import { OAUTH_MANAGED_PROVIDERS } from "@/hooks/chat-session/constants";
+import { useClineSignIn } from "@/hooks/use-cline-sign-in";
 import { isFeatureEnabled, useFeatureFlags } from "@/hooks/use-feature-flags";
 import { useOAuthUserCode } from "@/hooks/use-oauth-user-code";
 import { isClineAccountNotAuthenticatedResult } from "@/lib/cline-account-state";
@@ -78,7 +80,7 @@ type OnboardingConnection =
 	| { kind: "cline" }
 	| { kind: "provider"; providerName: string };
 
-type SetupMethod = "cline" | "api-key";
+type SetupMethod = "cline" | "local" | "api-key";
 
 /**
  * Providers surfaced first in the bring-your-own-key picker. Everything else
@@ -242,7 +244,7 @@ function SetupOptionHeader({
 	title,
 }: {
 	accessory?: React.ReactNode;
-	description: React.ReactNode;
+	description?: React.ReactNode;
 	icon: React.ReactNode;
 	title: string;
 }) {
@@ -253,7 +255,11 @@ function SetupOptionHeader({
 			</span>
 			<div className="min-w-0 mt-1 max-[720px]:col-span-3 max-[720px]:col-start-1 max-[720px]:row-start-2 max-[720px]:mt-0">
 				<h4 className="text-lg font-semibold text-foreground">{title}</h4>
-				<div className="mt-2 text-sm text-muted-foreground">{description}</div>
+				{description ? (
+					<div className="mt-2 text-sm text-muted-foreground">
+						{description}
+					</div>
+				) : null}
 			</div>
 			{accessory ? (
 				<div className="mt-1 max-[720px]:col-start-3 max-[720px]:row-start-1 max-[720px]:mt-0">
@@ -328,82 +334,50 @@ function WelcomeStep({ onContinue }: { onContinue: () => void }) {
 function ConnectStep({
 	onBack,
 	onConnected,
+	onOpenLocalModels,
 	onSkip,
 }: {
 	onBack: () => void;
 	onConnected: (connection: OnboardingConnection) => void;
+	onOpenLocalModels: () => void;
 	onSkip: () => void;
 }) {
 	const { user, refreshAccount } = useAccount();
-	const [signingIn, setSigningIn] = useState(false);
-	const deviceUserCode = useOAuthUserCode(signingIn);
-	const [signInError, setSignInError] = useState<string | null>(null);
-	const [clineApiKey, setClineApiKey] = useState("");
-	const [clineKeySaving, setClineKeySaving] = useState(false);
-	const [clineKeyError, setClineKeyError] = useState<string | null>(null);
-
-	// Increments whenever the user cancels a pending browser sign-in so a
-	// stale OAuth round-trip (which can dangle until the transport timeout)
-	// cannot advance or error the UI after the user has moved on.
-	const signInAttemptRef = useRef(0);
-
-	const signInWithCline = useCallback(async () => {
-		signInAttemptRef.current += 1;
-		const attempt = signInAttemptRef.current;
-		setSigningIn(true);
-		setSignInError(null);
-		try {
-			await desktopClient.invoke("run_provider_oauth_login", {
-				provider: "cline",
-			});
-			if (signInAttemptRef.current !== attempt) {
-				// The sign-in completed after the user cancelled but before the
-				// backend processed the cancellation, so credentials were saved.
-				// Refresh the account so the card reflects the real signed-in
-				// state instead of silently diverging from disk.
+	const { capabilities } = useFeatureFlags();
+	const signUpPaused = !capabilities.canSignUp;
+	const clineRemoved = !capabilities.canUseClineProvider;
+	const [chosenMethod, setSelectedMethod] = useState<SetupMethod>();
+	const selectedMethod = chosenMethod ?? (signUpPaused ? "api-key" : "cline");
+	const [clineKeyFormExpanded, setClineKeyFormExpanded] = useState(false);
+	const {
+		signIn: signInWithCline,
+		cancelSignIn: cancelSignInWithCline,
+		signingIn,
+		cancelling,
+		error: signInError,
+	} = useClineSignIn({
+		onSuccess: async (signal) => {
+			if (signal.aborted) {
+				// Credentials may have been saved before cancellation reached the backend.
 				void refreshAccount();
 				return;
 			}
-			rememberProviderSelection({ id: "cline" });
 			await refreshAccount();
-			onConnected({ kind: "cline" });
-		} catch (error) {
-			if (signInAttemptRef.current !== attempt) {
+			if (signal.aborted) return;
+			// Removed stage: sign-in is allowed, but Cline never becomes the active provider.
+			if (clineRemoved) {
+				setSelectedMethod("api-key");
 				return;
 			}
-			setSignInError(getErrorMessage(error));
-		} finally {
-			// The login may have persisted credentials; drop the short-lived
-			// catalog cache so the app reloads them instead of a pre-save copy.
-			invalidateProviderCatalogCache();
-			if (signInAttemptRef.current === attempt) {
-				setSigningIn(false);
-			}
-		}
-	}, [onConnected, refreshAccount]);
-
-	const cancelSignInWithCline = useCallback(() => {
-		signInAttemptRef.current += 1;
-		setSigningIn(false);
-		// Cancel the backend browser round-trip so a later-completed
-		// authorization in the abandoned tab can never persist credentials.
-		// Retry transient delivery failures; if the transport itself is gone,
-		// the sidecar cancels pending logins when the connection closes.
-		void (async () => {
-			for (let attempt = 0; attempt < 3; attempt++) {
-				try {
-					await desktopClient.invoke("cancel_provider_oauth_login", {
-						provider: "cline",
-					});
-					return;
-				} catch {
-					await new Promise((resolve) =>
-						setTimeout(resolve, 250 * (attempt + 1)),
-					);
-				}
-			}
-		})();
-	}, []);
+			rememberProviderSelection({ id: "cline" });
+			onConnected({ kind: "cline" });
+		},
+		onSettled: invalidateProviderCatalogCache,
+	});
+	const deviceUserCode = useOAuthUserCode(signingIn);
+	const [clineApiKey, setClineApiKey] = useState("");
+	const [clineKeySaving, setClineKeySaving] = useState(false);
+	const [clineKeyError, setClineKeyError] = useState<string | null>(null);
 
 	const connectWithClineApiKey = useCallback(async () => {
 		const key = clineApiKey.trim();
@@ -444,8 +418,13 @@ function ConnectStep({
 					`the key could not be verified (${getErrorMessage(verifyError)})`,
 				);
 			}
-			rememberProviderSelection({ id: "cline" });
 			await refreshAccount();
+			if (clineRemoved) {
+				setClineKeyFormExpanded(false);
+				setSelectedMethod("api-key");
+				return;
+			}
+			rememberProviderSelection({ id: "cline" });
 			onConnected({ kind: "cline" });
 		} catch (error) {
 			setClineKeyError(getErrorMessage(error));
@@ -455,7 +434,7 @@ function ConnectStep({
 			invalidateProviderCatalogCache();
 			setClineKeySaving(false);
 		}
-	}, [clineApiKey, onConnected, refreshAccount]);
+	}, [clineApiKey, clineRemoved, onConnected, refreshAccount]);
 
 	const clineBusy = signingIn || clineKeySaving;
 
@@ -531,8 +510,209 @@ function ConnectStep({
 		}
 	}, [apiKey, onConnected, selectedProvider, selectedProviderId]);
 
-	const [selectedMethod, setSelectedMethod] = useState<SetupMethod>("cline");
-	const [clineKeyFormExpanded, setClineKeyFormExpanded] = useState(false);
+	const recommendedBadge = (
+		<Badge
+			className="-mt-2 rounded-sm border-primary/30 bg-primary/10 px-1.5 !pt-[0.3rem] !pb-[0.2rem] text-primary-emphasis"
+			variant="outline"
+		>
+			Recommended
+		</Badge>
+	);
+	// Without sign-ups, Cline sign-in is for existing accounts and goes last,
+	// and the local model is the recommended start.
+	const clineCard = (
+		<SetupOptionCard
+			id="cline"
+			onSelect={() => setSelectedMethod("cline")}
+			selectLabel={signUpPaused ? "Sign in to Cline" : "Sign in with Cline"}
+			selected={selectedMethod === "cline"}
+		>
+			<SetupOptionHeader
+				accessory={signUpPaused ? null : recommendedBadge}
+				description={
+					signUpPaused ? (
+						"Use your existing Cline account"
+					) : (
+						<ul className="flex flex-col gap-1">
+							{CLINE_SIGN_IN_BENEFITS.map((benefit) => (
+								<li className="flex gap-2" key={benefit}>
+									<Check
+										aria-hidden="true"
+										className="mt-0.5 size-3.5 shrink-0 text-primary"
+									/>
+									<span>{benefit}</span>
+								</li>
+							))}
+						</ul>
+					)
+				}
+				icon={<ClineLogo className="size-5" />}
+				title={signUpPaused ? "Sign in to Cline" : "Sign in with Cline"}
+			/>
+			{user ? (
+				<div className="mt-6 flex flex-wrap items-center justify-end gap-6">
+					<p className="text-sm text-muted-foreground">
+						Signed in as{" "}
+						<span className="font-medium">
+							{user.displayName || user.email}
+						</span>
+					</p>
+					{clineRemoved ? (
+						<p className="text-sm text-muted-foreground">
+							Choose another provider to continue.
+						</p>
+					) : (
+						<Button
+							onClick={() => {
+								rememberProviderSelection({ id: "cline" });
+								onConnected({ kind: "cline" });
+							}}
+							size="md"
+							tone="accent"
+							type="button"
+							variant="fill"
+						>
+							Continue
+						</Button>
+					)}
+				</div>
+			) : (
+				<div className="mt-8 ml-12 flex flex-wrap items-center gap-1 max-[720px]:ml-0">
+					<Button
+						disabled={clineBusy}
+						onClick={() => void signInWithCline()}
+						size="md"
+						tone="accent"
+						type="button"
+						variant="fill"
+					>
+						{signingIn && <Loader2 className="size-4 animate-spin" />}
+						{signingIn ? "Waiting for browser..." : "Sign in"}
+					</Button>
+					{signingIn ? (
+						<Button
+							disabled={cancelling}
+							onClick={() => void cancelSignInWithCline()}
+							size="md"
+							tone="neutral"
+							type="button"
+							variant="ghost"
+						>
+							Cancel
+						</Button>
+					) : signUpPaused ? null : (
+						<Button
+							onClick={() => void openExternalUrl(CREATE_ACCOUNT_URL)}
+							size="md"
+							tone="neutral"
+							type="button"
+							variant="ghost"
+						>
+							Sign up
+						</Button>
+					)}
+				</div>
+			)}
+			{!user && signingIn && deviceUserCode ? (
+				<p className="mt-4 ml-12 text-sm text-muted-foreground max-[720px]:ml-0">
+					Confirm this code in your browser:{" "}
+					<span className="font-mono font-medium text-foreground">
+						{deviceUserCode}
+					</span>
+				</p>
+			) : null}
+			{signInError ? (
+				<p
+					className="mt-6 ml-12 text-xs text-destructive max-[720px]:ml-0"
+					role="alert"
+				>
+					Sign in failed: {signInError}
+				</p>
+			) : null}
+			{!user ? (
+				<div className="mt-6 ml-10 -mb-2 max-[720px]:ml-0">
+					<Button
+						aria-controls="onboarding-cline-key-form"
+						aria-expanded={clineKeyFormExpanded}
+						disabled={clineBusy}
+						onClick={() => {
+							setSelectedMethod("cline");
+							setClineKeyFormExpanded(!clineKeyFormExpanded);
+						}}
+						size="xs"
+						tone="neutral"
+						type="button"
+						variant="ghost"
+					>
+						Use a Cline API key
+						<ChevronDown aria-hidden="true" className="size-3.5" />
+					</Button>
+					<ExpandablePanel
+						data-onboarding-cline-key-form
+						expanded={clineKeyFormExpanded}
+						id="onboarding-cline-key-form"
+					>
+						<div className="flex flex-col gap-2 pt-3 ml-2 max-[720px]:ml-0">
+							<div className="flex flex-wrap items-center gap-2">
+								<Input
+									aria-label="Cline API key"
+									autoComplete="off"
+									className="min-w-52 flex-1 bg-background"
+									disabled={clineKeySaving}
+									onChange={(event) => {
+										setClineApiKey(event.target.value);
+										setClineKeyError(null);
+									}}
+									onKeyDown={(event) => {
+										if (
+											event.key === "Enter" &&
+											clineApiKey.trim() &&
+											!clineKeySaving
+										) {
+											void connectWithClineApiKey();
+										}
+									}}
+									placeholder="Cline API key"
+									type="password"
+									value={clineApiKey}
+								/>
+								<Button
+									disabled={!clineApiKey.trim() || clineKeySaving}
+									onClick={() => void connectWithClineApiKey()}
+									size="md"
+									tone="accent"
+									type="button"
+									variant="fill"
+								>
+									{clineKeySaving ? (
+										<Loader2 className="size-4 animate-spin" />
+									) : null}
+									{clineKeySaving ? "Connecting..." : "Connect"}
+								</Button>
+							</div>
+							<Button
+								className="self-start -ml-1 mt-1"
+								disabled={clineKeySaving}
+								onClick={() => void openExternalUrl(CLINE_DASHBOARD_URL)}
+								size="xs"
+								tone="neutral"
+								type="button"
+								variant="ghost"
+							>
+								Find your key
+								<ExternalLink className="size-3" />
+							</Button>
+							{clineKeyError ? (
+								<p className="text-xs text-destructive" role="alert">
+									Failed to save API key: {clineKeyError}
+								</p>
+							) : null}
+						</div>
+					</ExpandablePanel>
+				</div>
+			) : null}
+		</SetupOptionCard>
+	);
 
 	return (
 		<OnboardingContent surface="panel">
@@ -558,192 +738,35 @@ function ConnectStep({
 			</div>
 
 			<div className="mt-8 flex flex-col gap-3">
+				{signUpPaused ? null : clineCard}
 				<SetupOptionCard
-					id="cline"
-					onSelect={() => setSelectedMethod("cline")}
-					selectLabel="Sign in with Cline"
-					selected={selectedMethod === "cline"}
+					id="local"
+					onSelect={() => {
+						setSelectedMethod("local");
+						setClineKeyFormExpanded(false);
+					}}
+					selectLabel="Run local model"
+					selected={selectedMethod === "local"}
 				>
 					<SetupOptionHeader
-						accessory={
-							<Badge
-								className="-mt-2 rounded-sm border-primary/30 bg-primary/10 px-1.5 !pt-[0.3rem] !pb-[0.2rem] text-primary-emphasis"
-								variant="outline"
-							>
-								Recommended
-							</Badge>
-						}
-						description={
-							<ul className="flex flex-col gap-1">
-								{CLINE_SIGN_IN_BENEFITS.map((benefit) => (
-									<li className="flex gap-2" key={benefit}>
-										<Check
-											aria-hidden="true"
-											className="mt-0.5 size-3.5 shrink-0 text-primary"
-										/>
-										<span>{benefit}</span>
-									</li>
-								))}
-							</ul>
-						}
-						icon={<ClineLogo className="size-5" />}
-						title="Sign in with Cline"
+						accessory={signUpPaused ? recommendedBadge : null}
+						description="An open model runs on your own hardware with Ollama or LM Studio. Free, no account, and your code stays on this machine."
+						icon={<Laptop className="size-4" />}
+						title="Run local model"
 					/>
-					{user ? (
-						<div className="mt-6 flex flex-wrap items-center justify-end gap-6">
-							<p className="text-sm text-muted-foreground">
-								Signed in as{" "}
-								<span className="font-medium">
-									{user.displayName || user.email}
-								</span>
-							</p>
+					<ExpandablePanel expanded={selectedMethod === "local"}>
+						<div className="flex justify-end pt-6">
 							<Button
-								onClick={() => {
-									rememberProviderSelection({ id: "cline" });
-									onConnected({ kind: "cline" });
-								}}
+								onClick={onOpenLocalModels}
 								size="md"
 								tone="accent"
 								type="button"
 								variant="fill"
 							>
-								Continue
+								Choose a local model
 							</Button>
 						</div>
-					) : (
-						<div className="mt-8 ml-12 flex flex-wrap items-center gap-1 max-[720px]:ml-0">
-							<Button
-								disabled={clineBusy}
-								onClick={() => void signInWithCline()}
-								size="md"
-								tone="accent"
-								type="button"
-								variant="fill"
-							>
-								{signingIn && <Loader2 className="size-4 animate-spin" />}
-								{signingIn ? "Waiting for browser..." : "Sign in"}
-							</Button>
-							{signingIn ? (
-								<Button
-									onClick={cancelSignInWithCline}
-									size="md"
-									tone="neutral"
-									type="button"
-									variant="ghost"
-								>
-									Cancel
-								</Button>
-							) : (
-								<Button
-									onClick={() => void openExternalUrl(CREATE_ACCOUNT_URL)}
-									size="md"
-									tone="neutral"
-									type="button"
-									variant="ghost"
-								>
-									Sign up
-								</Button>
-							)}
-						</div>
-					)}
-					{!user && signingIn && deviceUserCode ? (
-						<p className="mt-4 ml-12 text-sm text-muted-foreground max-[720px]:ml-0">
-							Confirm this code in your browser:{" "}
-							<span className="font-mono font-medium text-foreground">
-								{deviceUserCode}
-							</span>
-						</p>
-					) : null}
-					{signInError ? (
-						<p
-							className="mt-6 ml-12 text-xs text-destructive max-[720px]:ml-0"
-							role="alert"
-						>
-							Sign in failed: {signInError}
-						</p>
-					) : null}
-					{!user ? (
-						<div className="mt-6 ml-10 -mb-2 max-[720px]:ml-0">
-							<Button
-								aria-controls="onboarding-cline-key-form"
-								aria-expanded={clineKeyFormExpanded}
-								disabled={clineBusy}
-								onClick={() => {
-									setSelectedMethod("cline");
-									setClineKeyFormExpanded(!clineKeyFormExpanded);
-								}}
-								size="xs"
-								tone="neutral"
-								type="button"
-								variant="ghost"
-							>
-								Use a Cline API key
-								<ChevronDown aria-hidden="true" className="size-3.5" />
-							</Button>
-							<ExpandablePanel
-								data-onboarding-cline-key-form
-								expanded={clineKeyFormExpanded}
-								id="onboarding-cline-key-form"
-							>
-								<div className="flex flex-col gap-2 pt-3 ml-2 max-[720px]:ml-0">
-									<div className="flex flex-wrap items-center gap-2">
-										<Input
-											aria-label="Cline API key"
-											autoComplete="off"
-											className="min-w-52 flex-1 bg-background"
-											disabled={clineKeySaving}
-											onChange={(event) => {
-												setClineApiKey(event.target.value);
-												setClineKeyError(null);
-											}}
-											onKeyDown={(event) => {
-												if (
-													event.key === "Enter" &&
-													clineApiKey.trim() &&
-													!clineKeySaving
-												) {
-													void connectWithClineApiKey();
-												}
-											}}
-											placeholder="Cline API key"
-											type="password"
-											value={clineApiKey}
-										/>
-										<Button
-											disabled={!clineApiKey.trim() || clineKeySaving}
-											onClick={() => void connectWithClineApiKey()}
-											size="md"
-											tone="accent"
-											type="button"
-											variant="fill"
-										>
-											{clineKeySaving ? (
-												<Loader2 className="size-4 animate-spin" />
-											) : null}
-											{clineKeySaving ? "Connecting..." : "Connect"}
-										</Button>
-									</div>
-									<Button
-										className="self-start -ml-1 mt-1"
-										disabled={clineKeySaving}
-										onClick={() => void openExternalUrl(CLINE_DASHBOARD_URL)}
-										size="xs"
-										tone="neutral"
-										type="button"
-										variant="ghost"
-									>
-										Find your key
-										<ExternalLink className="size-3" />
-									</Button>
-									{clineKeyError ? (
-										<p className="text-xs text-destructive" role="alert">
-											Failed to save API key: {clineKeyError}
-										</p>
-									) : null}
-								</div>
-							</ExpandablePanel>
-						</div>
-					) : null}
+					</ExpandablePanel>
 				</SetupOptionCard>
 				<SetupOptionCard
 					id="api-key"
@@ -851,6 +874,7 @@ function ConnectStep({
 						</div>
 					</ExpandablePanel>
 				</SetupOptionCard>
+				{signUpPaused ? clineCard : null}
 			</div>
 
 			<div className="mt-5 flex justify-center">
@@ -1024,6 +1048,7 @@ function ImportHistoryStep({
  * the composer.
  */
 function ClineModelsSummary() {
+	const { capabilities } = useFeatureFlags();
 	const [freeModels, setFreeModels] = useState<
 		NonNullable<ClineRecommendedModelsResponse["free"]>
 	>([]);
@@ -1045,6 +1070,7 @@ function ClineModelsSummary() {
 		};
 	}, []);
 
+	if (!capabilities.canSignUp) return null;
 	return (
 		<div
 			className="mt-6 w-full rounded-xl border border-border bg-background p-5 text-left"
@@ -1128,9 +1154,12 @@ function DoneStep({
 
 export function OnboardingView({
 	onComplete,
+	onOpenLocalModels,
 	initialStep = "welcome",
 }: {
 	onComplete: () => void;
+	/** Finishes setup and opens the Local Models page, which has the rest. */
+	onOpenLocalModels: () => void;
 	initialStep?: OnboardingStep;
 }) {
 	const [step, setStep] = useState<OnboardingStep>(initialStep);
@@ -1175,6 +1204,7 @@ export function OnboardingView({
 									: "import",
 							);
 						}}
+						onOpenLocalModels={onOpenLocalModels}
 						onSkip={onComplete}
 					/>
 				) : step === "github" ? (

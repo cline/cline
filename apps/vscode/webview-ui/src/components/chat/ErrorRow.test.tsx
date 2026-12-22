@@ -1,3 +1,4 @@
+import { CLINE_PROVIDER_REMOVED_MESSAGE, clineProviderRemovedMessage } from "@shared/cline-provider-stage"
 import type { ClineMessage } from "@shared/ExtensionMessage"
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
@@ -6,6 +7,7 @@ import ErrorRow from "./ErrorRow"
 const mockSetUserOrganization = vi.hoisted(() => vi.fn())
 const mockUpdateApiConfigurationProto = vi.hoisted(() => vi.fn())
 const mockNavigateToSettingsModelPicker = vi.hoisted(() => vi.fn())
+const mockNavigateToSettings = vi.hoisted(() => vi.fn())
 const mockApiConfiguration = vi.hoisted(() => ({
 	planModeApiProvider: "cline-pass",
 	actModeApiProvider: "cline-pass",
@@ -17,6 +19,8 @@ const mockApiConfiguration = vi.hoisted(() => ({
 vi.mock("@/context/ClineAuthContext", () => ({
 	useClineAuth: () => ({
 		clineUser: null,
+		switchOrganization: mockSetUserOrganization,
+		accountSwitch: null,
 	}),
 	useClineSignIn: () => ({
 		isLoginLoading: false,
@@ -32,6 +36,7 @@ vi.mock("@/context/ExtensionStateContext", () => ({
 		startProviderModelsRequest: vi.fn(),
 		applyProviderModelsResponse: vi.fn(),
 		navigateToSettingsModelPicker: mockNavigateToSettingsModelPicker,
+		navigateToSettings: mockNavigateToSettings,
 	}),
 }))
 
@@ -71,7 +76,9 @@ vi.mock("../../../../src/services/error/ClineError", () => ({
 		ClineFreeModelLimit: "clineFreeModelLimit",
 		ClineFreePromotionEnded: "clineFreePromotionEnded",
 		QuotaExceeded: "quotaExceeded",
+		NotFound: "notFound",
 	},
+	MODEL_NOT_FOUND_GUIDANCE: "Check the model ID and base URL in API Configuration settings.",
 }))
 
 describe("ErrorRow", () => {
@@ -84,7 +91,7 @@ describe("ErrorRow", () => {
 
 	beforeEach(() => {
 		vi.clearAllMocks()
-		mockSetUserOrganization.mockResolvedValue({})
+		mockSetUserOrganization.mockResolvedValue(true)
 		mockUpdateApiConfigurationProto.mockResolvedValue({})
 	})
 
@@ -92,6 +99,26 @@ describe("ErrorRow", () => {
 		render(<ErrorRow errorType="error" message={mockMessage} />)
 
 		expect(screen.getByText("Test error message")).toBeInTheDocument()
+	})
+
+	it("shows a blocked task after the Cline provider removal as guidance with Open settings", () => {
+		render(<ErrorRow errorType="error" message={{ ...mockMessage, text: CLINE_PROVIDER_REMOVED_MESSAGE }} />)
+
+		const text = screen.getByText(CLINE_PROVIDER_REMOVED_MESSAGE)
+		expect(text).not.toHaveClass("text-error")
+		fireEvent.click(screen.getByRole("button", { name: "Open settings" }))
+		expect(mockNavigateToSettings).toHaveBeenCalledWith("api-config")
+	})
+
+	it("treats a removed message led by the PostHog title the same way", () => {
+		const text = clineProviderRemovedMessage({
+			stage: "removed",
+			announcement: { title: "Cline credits and ClinePass ended on May 1, 2027" },
+		})
+		expect(text.startsWith("Cline credits and ClinePass ended on May 1, 2027. ")).toBe(true)
+		render(<ErrorRow errorType="error" message={{ ...mockMessage, text }} />)
+		expect(screen.getByText(text)).not.toHaveClass("text-error")
+		expect(screen.getByRole("button", { name: "Open settings" })).toBeInTheDocument()
 	})
 
 	it("renders mistake limit reached error", () => {
@@ -261,7 +288,7 @@ describe("ErrorRow", () => {
 
 			fireEvent.click(screen.getByText("Switch to personal account"))
 
-			await waitFor(() => expect(mockSetUserOrganization).toHaveBeenCalledWith({}))
+			await waitFor(() => expect(mockSetUserOrganization).toHaveBeenCalledWith())
 			expect(screen.getByText("Switched to personal account")).toBeInTheDocument()
 		})
 
@@ -379,6 +406,64 @@ describe("ErrorRow", () => {
 			expect(screen.queryByText("Authentication failed")).not.toBeInTheDocument()
 			expect(screen.getByText(/Whoops looks like you're logged out/)).toBeInTheDocument()
 			expect(screen.getByText("Sign in to Cline")).toBeInTheDocument()
+		})
+
+		it("renders a 404 as the real message plus model/endpoint guidance, never the sign-in prompt", async () => {
+			const rawMessage = 'model "qwen3-coder" not found'
+			const mockClineError = {
+				message: rawMessage,
+				isErrorType: vi.fn((type) => type === "notFound"),
+				providerId: "openai-compatible",
+				_error: { message: rawMessage, status: 404 },
+			}
+
+			const { ClineError } = await import("../../../../src/services/error/ClineError")
+			vi.mocked(ClineError.parse).mockReturnValue(mockClineError as any)
+
+			render(<ErrorRow apiRequestFailedMessage={rawMessage} errorType="error" message={mockMessage} />)
+
+			expect(screen.getByText(rawMessage)).toBeInTheDocument()
+			expect(screen.getByText(/The model or endpoint was not found/)).toBeInTheDocument()
+			expect(screen.getByText(/Check the model ID and base URL/)).toBeInTheDocument()
+			expect(screen.queryByText(/logged out/)).not.toBeInTheDocument()
+			expect(screen.queryByText("Sign in to Cline")).not.toBeInTheDocument()
+		})
+
+		it("does not repeat guidance the host already appended to a not-found message", async () => {
+			const rawMessage = "Model not found Check the model ID and base URL in API Configuration settings."
+			const mockClineError = {
+				message: rawMessage,
+				isErrorType: vi.fn((type) => type === "notFound"),
+				providerId: "cline",
+				_error: { message: rawMessage, status: 404 },
+			}
+
+			const { ClineError } = await import("../../../../src/services/error/ClineError")
+			vi.mocked(ClineError.parse).mockReturnValue(mockClineError as any)
+
+			render(<ErrorRow apiRequestFailedMessage={rawMessage} errorType="error" message={mockMessage} />)
+
+			expect(screen.getAllByText(/Check the model ID and base URL/)).toHaveLength(1)
+			expect(screen.queryByText(/The model or endpoint was not found/)).not.toBeInTheDocument()
+		})
+
+		it("renders a 404 from the cline provider as the real message, not the logged-out card", async () => {
+			const rawMessage = "Error 404: Model not found"
+			const mockClineError = {
+				message: rawMessage,
+				isErrorType: vi.fn((type) => type === "notFound"),
+				providerId: "cline",
+				_error: { message: rawMessage, status: 404 },
+			}
+
+			const { ClineError } = await import("../../../../src/services/error/ClineError")
+			vi.mocked(ClineError.parse).mockReturnValue(mockClineError as any)
+
+			render(<ErrorRow apiRequestFailedMessage={rawMessage} errorType="error" message={mockMessage} />)
+
+			expect(screen.getByText(rawMessage)).toBeInTheDocument()
+			expect(screen.queryByText(/logged out/)).not.toBeInTheDocument()
+			expect(screen.queryByText("Sign in to Cline")).not.toBeInTheDocument()
 		})
 
 		it("renders PowerShell troubleshooting link when error mentions PowerShell", async () => {

@@ -7,10 +7,13 @@ import MarketplaceView from "./components/marketplace/MarketplaceView"
 import McpView from "./components/mcp/configuration/McpConfigurationView"
 import { openClinePassSubscriptionIfPending } from "./components/onboarding/clinePassSubscribe"
 import OnboardingView from "./components/onboarding/OnboardingView"
+import ProviderSetupView from "./components/onboarding/ProviderSetupView"
 import SettingsView from "./components/settings/SettingsView"
+import WorkspaceTrustView from "./components/welcome/WorkspaceTrustView"
 import WorktreesView from "./components/worktrees/WorktreesView"
 import { useClineAuth } from "./context/ClineAuthContext"
 import { useExtensionState } from "./context/ExtensionStateContext"
+import { useClineProviderCapabilities } from "./hooks/useClineProviderCapabilities"
 import { Providers } from "./Providers"
 import { UiServiceClient } from "./services/grpc-client"
 
@@ -18,12 +21,13 @@ const AppContent = () => {
 	const {
 		didHydrateState,
 		showWelcome,
+		untrustedWorkspacePath,
 		shouldShowAnnouncement,
 		showMarketplace,
 		showMcp,
 		mcpTab,
 		showSettings,
-		settingsTargetSection,
+		settingsNavigationRequest,
 		showHistory,
 		showAccount,
 		showWorktrees,
@@ -39,8 +43,9 @@ const AppContent = () => {
 		closeMarketplaceView,
 		hideAnnouncement,
 	} = useExtensionState()
+	const { canSignUp } = useClineProviderCapabilities()
 
-	const { clineUser, organizations, activeOrganization } = useClineAuth()
+	const { clineUser, organizations, activeOrganization, accountSwitch, accountSwitchError } = useClineAuth()
 
 	const showUpdateAnnouncementModal = useCallback(() => {
 		setShowAnnouncement(true)
@@ -73,12 +78,25 @@ const AppContent = () => {
 	}
 
 	if (showWelcome) {
-		return <OnboardingView />
+		return canSignUp ? <OnboardingView /> : <ProviderSetupView />
+	}
+
+	if (untrustedWorkspacePath) {
+		return <WorkspaceTrustView path={untrustedWorkspacePath} />
 	}
 
 	return (
 		<div className="flex h-screen w-full flex-col">
-			{showSettings && <SettingsView onDone={hideSettings} targetSection={settingsTargetSection} />}
+			{(accountSwitch || accountSwitchError) && !showAccount && (
+				<div className="z-50 bg-editor-background p-2 text-xs" role="status">
+					{accountSwitch
+						? accountSwitch.slow
+							? "Account switch is still pending. You can navigate while it finishes."
+							: "Switching account…"
+						: `Could not confirm account switch: ${accountSwitchError}`}
+				</div>
+			)}
+			{showSettings && <SettingsView navigationRequest={settingsNavigationRequest} onDone={hideSettings} />}
 			{showHistory && <HistoryView onDone={hideHistory} />}
 			{showMarketplace && <MarketplaceView initialType={mcpTab ? "mcp" : undefined} onDone={closeMarketplaceView} />}
 			{showMcp && <McpView initialTab={mcpTab} onDone={closeMcpView} />}

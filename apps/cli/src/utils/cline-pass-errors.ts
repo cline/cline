@@ -14,7 +14,11 @@ import {
 	isClinePassLimitMessage,
 } from "@cline/core";
 
-import { getClineEnvironmentConfig } from "@cline/shared";
+import { CLINE_PASS_CLOSED, getClineEnvironmentConfig } from "@cline/shared";
+import {
+	CHOOSE_ANOTHER_PROVIDER,
+	getClineProviderCapabilities,
+} from "./cline-provider-stage";
 
 export { getClineOrgIndividualInferenceSubscriptionMessage };
 
@@ -25,7 +29,12 @@ export function getCliSubscriptionUrl(): string {
 	).toString();
 }
 
-export function getCliNotSubscribedMessage(): string {
+export const CLI_CLINE_PASS_SUBSCRIBERS_ONLY_MESSAGE = `${CLINE_PASS_CLOSED} ${CHOOSE_ANOTHER_PROVIDER} to continue.`;
+
+export function getCliNotSubscribedMessage(
+	{ canPurchase } = getClineProviderCapabilities(),
+): string {
+	if (!canPurchase) return CLI_CLINE_PASS_SUBSCRIBERS_ONLY_MESSAGE;
 	return `No access to ClinePass subscription models yet. Subscribe to ClinePass, the low cost open weights model coding plan: ${getCliSubscriptionUrl()}`;
 }
 
@@ -77,8 +86,9 @@ export function getIndividualPlanFeatures(
 function isFormattedClinePassSubscriptionMessage(message: string): boolean {
 	const normalized = message.trim().toLowerCase();
 	return (
-		normalized.includes("no access to clinepass subscription models yet") &&
-		normalized.includes("subscribe to clinepass")
+		message.trim() === CLI_CLINE_PASS_SUBSCRIBERS_ONLY_MESSAGE ||
+		(normalized.includes("no access to clinepass subscription models yet") &&
+			normalized.includes("subscribe to clinepass"))
 	);
 }
 

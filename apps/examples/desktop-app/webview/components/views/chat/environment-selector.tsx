@@ -11,6 +11,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useFeatureFlags } from "@/hooks/use-feature-flags";
 import type { RemoteEnvironmentProfile } from "@/lib/remote-environments";
 import { LOCAL_WORKSPACE_ENVIRONMENT_ID } from "@/lib/workspace-paths";
 
@@ -98,6 +99,7 @@ export function EnvironmentSelector({
 	const pendingEnvironmentId = switchingEnvironmentId ?? internalSwitchingId;
 	const busy = loading || pendingEnvironmentId !== null;
 	const cloudSelected = executionTarget === "cloud";
+	const { capabilities } = useFeatureFlags();
 	const activeLabel = cloudSelected ? "Cloud" : model.activeLabel;
 	const ActiveIcon = cloudSelected
 		? Cloud
@@ -106,14 +108,22 @@ export function EnvironmentSelector({
 			: Laptop;
 
 	const selectEnvironment = async (environmentId: string) => {
-		if (busy || (!cloudSelected && environmentId === activeEnvironmentId))
+		// Clicking Local must save the choice even after an automatic fallback.
+		if (
+			busy ||
+			(!cloudSelected &&
+				environmentId === activeEnvironmentId &&
+				environmentId !== LOCAL_WORKSPACE_ENVIRONMENT_ID)
+		)
 			return;
 		setInternalSwitchingId(environmentId);
 		try {
-			if (cloudSelected) onSelectExecutionTarget?.("local");
 			if (environmentId !== activeEnvironmentId) {
 				await onSelectEnvironment(environmentId);
 			}
+			// Persist the choice only after a successful environment switch.
+			if (cloudSelected || environmentId === LOCAL_WORKSPACE_ENVIRONMENT_ID)
+				onSelectExecutionTarget?.("local");
 		} catch {
 			// The parent owns connection errors and their user-facing presentation;
 			// reopen so the failed choice does not strand the user at a closed menu.
@@ -170,25 +180,30 @@ export function EnvironmentSelector({
 					) : null}
 				</DropdownMenuItem>
 
-				<DropdownMenuSeparator />
-				<DropdownMenuItem
-					aria-current={cloudSelected ? "true" : undefined}
-					className="aria-current:bg-purple-500/20 aria-current:focus:bg-purple-500/25"
-					disabled={!cloudEnabled || busy}
-					onSelect={() => {
-						if (!cloudSelected) onSelectExecutionTarget?.("cloud");
-					}}
-				>
-					<Cloud className="size-4" />
-					<span className="uppercase">Cloud</span>
-					{!cloudEnabled ? (
-						<span className="ml-auto rounded bg-muted px-1.5 py-0.5 text-[10px] font-normal normal-case tracking-normal text-muted-foreground">
-							Coming soon
-						</span>
-					) : cloudSelected ? (
-						<Check className="ml-auto" />
-					) : null}
-				</DropdownMenuItem>
+				{/* Hide Cloud entirely, not "Coming soon", once new Cloud tasks stop. */}
+				{!capabilities.canStartCloud ? null : (
+					<>
+						<DropdownMenuSeparator />
+						<DropdownMenuItem
+							aria-current={cloudSelected ? "true" : undefined}
+							className="aria-current:bg-purple-500/20 aria-current:focus:bg-purple-500/25"
+							disabled={!cloudEnabled || busy}
+							onSelect={() => {
+								if (!cloudSelected) onSelectExecutionTarget?.("cloud");
+							}}
+						>
+							<Cloud className="size-4" />
+							<span className="uppercase">Cloud</span>
+							{!cloudEnabled ? (
+								<span className="ml-auto rounded bg-muted px-1.5 py-0.5 text-[10px] font-normal normal-case tracking-normal text-muted-foreground">
+									Coming soon
+								</span>
+							) : cloudSelected ? (
+								<Check className="ml-auto" />
+							) : null}
+						</DropdownMenuItem>
+					</>
+				)}
 
 				<DropdownMenuSeparator />
 				<div className="flex items-center justify-between">

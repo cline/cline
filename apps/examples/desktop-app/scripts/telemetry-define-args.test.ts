@@ -46,6 +46,7 @@ describe("telemetryDefineArgs", () => {
 		const defines = defineMap(telemetryDefineArgs({}));
 		expect(defines["process.env.OTEL_TELEMETRY_ENABLED"]).toBe('""');
 		expect(defines["process.env.OTEL_EXPORTER_OTLP_ENDPOINT"]).toBe('""');
+		expect(defines["process.env.OTEL_TRACES_EXPORTER"]).toBe('""');
 	});
 
 	it("includes API key defines only when the vars are set", () => {

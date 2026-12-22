@@ -8,6 +8,7 @@ import {
 	startClineDeviceAuth,
 } from "@cline/core";
 import { getClineEnvironmentConfig } from "@cline/shared";
+import { isClineProviderRemoved } from "../../../utils/cline-provider-stage";
 import { identifyFeatureFlagsAccount } from "../../../utils/feature-flags";
 import open from "../../../utils/open";
 
@@ -60,6 +61,8 @@ export function runOAuthAuthFlow(input: {
 				input.providerId,
 				existing,
 				credentials,
+				// A removed Cline provider can sign in but must not become the active provider.
+				{ setLastUsed: !isClineProviderRemoved(input.providerId) },
 			);
 			if (isClineAccountOAuthProvider(input.providerId)) {
 				void identifyFeatureFlagsAccount({
@@ -128,6 +131,7 @@ export function runDeviceCodeAuthFlow(input: {
 						input.providerId,
 						existing,
 						credentials,
+						{ setLastUsed: !isClineProviderRemoved(input.providerId) },
 					);
 					if (isClineAccountOAuthProvider(input.providerId)) {
 						void identifyFeatureFlagsAccount({

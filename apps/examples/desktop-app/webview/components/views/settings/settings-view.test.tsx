@@ -40,9 +40,11 @@ beforeEach(() => {
 	document.documentElement.style.removeProperty("font-size");
 	delete document.documentElement.dataset.clineFontSize;
 	invoke.mockReset();
-	invoke.mockResolvedValue({
-		telemetryOptOut: false,
-		autoUpdateEnabled: true,
+	invoke.mockImplementation(async (command: string) => {
+		if (command === "get_hub_status") {
+			return { url: "ws://127.0.0.1:1234", clients: [], events: [] };
+		}
+		return { telemetryOptOut: false, autoUpdateEnabled: true };
 	});
 	container = document.createElement("div");
 	document.body.appendChild(container);
@@ -60,7 +62,11 @@ describe("SettingsView font size", () => {
 
 		await act(async () => {
 			root.render(
-				<SettingsView onNavigateSection={vi.fn()} section="General" />,
+				<SettingsView
+					onExportDiagnostics={vi.fn()}
+					onNavigateSection={vi.fn()}
+					section="General"
+				/>,
 			);
 		});
 
@@ -109,47 +115,47 @@ describe("SettingsView font size", () => {
 	});
 });
 
-describe("SettingsView cloud sessions rollout", () => {
-	it.each([
-		{
-			caseName: "the rollout explicitly enables it",
-			featureFlags: { cloudAgents: false, cloudAgentsAvailable: true },
-			visible: true,
-		},
-		{
-			caseName: "feature flags are unavailable",
-			featureFlags: new Error("feature flags unavailable"),
-			visible: false,
-		},
-	])("shows the preview setting only when $caseName", async ({
-		featureFlags,
-		visible,
-	}) => {
+describe("SettingsView providers in the removed stage", () => {
+	it("hides Cline providers without changing saved settings", async () => {
+		const provider = {
+			models: 1,
+			color: "#000",
+			letter: "A",
+			enabled: true,
+		};
 		invoke.mockImplementation(async (command: string) => {
 			if (command === "get_feature_flags") {
-				if (featureFlags instanceof Error) throw featureFlags;
-				return featureFlags;
+				return { flags: {}, clineProviderStage: { stage: "removed" } };
 			}
-			if (command === "get_desktop_settings") {
-				return { cloudSessionsEnabled: false };
+			if (command === "list_provider_catalog") {
+				return {
+					providers: [
+						{ ...provider, id: "anthropic", name: "Anthropic" },
+						{ ...provider, id: "cline", name: "Cline Usage-Billing" },
+						{ ...provider, id: "cline-pass", name: "ClinePass" },
+					],
+					settingsPath: "/tmp/providers.json",
+				};
 			}
-			return {
-				telemetryOptOut: false,
-				autoUpdateEnabled: true,
-			};
+			return { models: [] };
 		});
-
 		await act(async () => {
 			root.render(
-				<SettingsView onNavigateSection={vi.fn()} section="General" />,
+				<SettingsView
+					onExportDiagnostics={vi.fn()}
+					onNavigateSection={vi.fn()}
+					section="Providers"
+				/>,
 			);
 		});
-		await vi.waitFor(() =>
-			expect(
-				container.querySelector(
-					'[role="switch"][aria-label="Cloud sessions"]',
-				) !== null,
-			).toBe(visible),
-		);
+		await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+		expect(container.textContent).toContain("Anthropic");
+		expect(container.textContent).not.toContain("Cline Usage-Billing");
+		expect(container.textContent).not.toContain("ClinePass");
+		expect(
+			invoke.mock.calls.some(
+				([command]) => command === "save_provider_settings",
+			),
+		).toBe(false);
 	});
 });

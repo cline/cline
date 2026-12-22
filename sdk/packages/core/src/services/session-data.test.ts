@@ -1,7 +1,12 @@
 import type { MessageWithMetadata } from "@cline/llms";
 import type { AgentResult } from "@cline/shared";
-import { formatModeSwitchNotice, formatUserInputBlock } from "@cline/shared";
+import {
+	formatModeSwitchNotice,
+	formatUserCommandBlock,
+	formatUserInputBlock,
+} from "@cline/shared";
 import { describe, expect, it } from "vitest";
+import { formatSkillRoot } from "../extensions/config/skill-root";
 import { withSessionHistoryOriginMetadata } from "../session/history-origin";
 import { makeSubSessionId } from "../session/models/session-graph";
 import type { SessionRow } from "../session/models/session-row";
@@ -98,6 +103,14 @@ describe("deriveTitleFromPrompt", () => {
 			"how should we refactor this?",
 		);
 	});
+
+	it("skips the skill root of an expanded skill command", () => {
+		const prompt = `${formatSkillRoot("/home/me/.cline/skills/ship/SKILL.md")}\nShip the release. now`;
+		expect(deriveTitleFromPrompt(prompt)).toBe("Ship the release. now");
+		expect(deriveTitleFromPrompt(formatUserCommandBlock(prompt, "ship"))).toBe(
+			"Ship the release. now",
+		);
+	});
 });
 
 describe("messages file provenance", () => {
@@ -170,6 +183,21 @@ describe("messages file provenance", () => {
 });
 
 describe("withLatestAssistantTurnMetadata", () => {
+	it("does not attach assistant usage to display-only errors", () => {
+		const persisted = withLatestAssistantTurnMetadata(
+			[
+				{ role: "assistant", content: "partial answer" },
+				{
+					role: "assistant",
+					content: "Provider unavailable",
+					metadata: { displayOnly: true, displayRole: "error" },
+				},
+			] as Parameters<typeof withLatestAssistantTurnMetadata>[0],
+			createResult(),
+		);
+		expect(persisted[0]?.metrics).toBeDefined();
+		expect(persisted[1]?.metrics).toBeUndefined();
+	});
 	it("normalizes legacy stored provider/model fields into modelInfo", () => {
 		const messages = [
 			{ role: "user", content: "hello" },

@@ -26,8 +26,13 @@ import type {
 	ChatCommandState,
 	ForkSessionResult,
 } from "../../utils/chat-commands";
+import {
+	assertClineProviderAvailable,
+	isClineProviderRemoved,
+} from "../../utils/cline-provider-stage";
 import { createRuntimeHooks } from "../../utils/hooks";
 import { setActiveCliSession } from "../../utils/output";
+import { formatPluginIssueWarnings } from "../../utils/plugin-issues";
 import { loadInteractiveResumeMessages } from "../../utils/resume";
 import type { Config } from "../../utils/types";
 import { markAbortInProgress } from "../active-runtime";
@@ -110,8 +115,10 @@ export function createInteractiveSessionRuntime(input: {
 	onTeamEvent: (event: TeamEvent) => void;
 	onPendingPrompts: (event: PendingPromptSnapshot) => void;
 	onPendingPromptSubmitted: (event: PendingPromptSubmittedEvent) => void;
+	onActiveSessionChange?: () => void;
 }) {
 	let sessionManager: CliCore | undefined;
+	let sessionManagerPromise: Promise<CliCore> | undefined;
 	let runtimeHooks: RuntimeHooks | undefined;
 	let unsubscribeAgent = () => {};
 	let unsubscribePendingPrompts = () => {};
@@ -133,6 +140,7 @@ export function createInteractiveSessionRuntime(input: {
 	const clearActiveSession = (): void => {
 		activeSessionId = "";
 		setActiveCliSession(undefined);
+		input.onActiveSessionChange?.();
 	};
 
 	const applyStartedSession = (started: StartedSession): void => {
@@ -140,12 +148,18 @@ export function createInteractiveSessionRuntime(input: {
 			manifest: started.manifest,
 		});
 		activeSessionId = started.sessionId;
+		input.onActiveSessionChange?.();
+		for (const message of formatPluginIssueWarnings(started.pluginIssues)) {
+			input.onAgentEvent({
+				type: "notice",
+				noticeType: "status",
+				displayRole: "status",
+				message,
+			});
+		}
 	};
 
-	const ensureSessionManager = async (): Promise<CliCore> => {
-		if (sessionManager) {
-			return sessionManager;
-		}
+	const createSessionManager = async (): Promise<CliCore> => {
 		const manager = await createCliCore({
 			// Interactive startup must never wait for a detached hub daemon to boot.
 			// `auto` uses an already-compatible hub when one is immediately available,
@@ -196,7 +210,22 @@ export function createInteractiveSessionRuntime(input: {
 		return manager;
 	};
 
+	const ensureSessionManager = (): Promise<CliCore> => {
+		if (sessionManager) return Promise.resolve(sessionManager);
+		if (shutdownRequested)
+			return Promise.reject(
+				new Error("interactive runtime shutdown requested"),
+			);
+		if (!sessionManagerPromise) {
+			sessionManagerPromise = createSessionManager().finally(() => {
+				sessionManagerPromise = undefined;
+			});
+		}
+		return sessionManagerPromise;
+	};
+
 	const buildSessionConfig = (): Config => {
+		assertClineProviderAvailable(input.config.providerId);
 		if (!runtimeHooks) {
 			throw new Error("interactive runtime hooks are unavailable");
 		}
@@ -278,6 +307,8 @@ export function createInteractiveSessionRuntime(input: {
 		if (startupPromise) {
 			return await startupPromise;
 		}
+		// Throw before caching startup, so a later provider change can start.
+		assertClineProviderAvailable(input.config.providerId);
 		startupPromise = (async () => {
 			const manager = await ensureSessionManager();
 			const resumeSessionId = pendingResumeSessionId;
@@ -443,6 +474,8 @@ export function createInteractiveSessionRuntime(input: {
 		initialCompactionState?: SessionCompactionState,
 		options?: { preserveSessionId?: boolean },
 	): Promise<void> => {
+		// Check before teardown, so a blocked restart keeps the live session.
+		assertClineProviderAvailable(input.config.providerId);
 		// Config-only restarts (model/mode/account changes) continue the same
 		// conversation, so they must keep the session id — otherwise each
 		// restart mints a new session history entry for the same conversation.
@@ -530,6 +563,7 @@ export function createInteractiveSessionRuntime(input: {
 	};
 
 	const resetForNewSession = async (): Promise<void> => {
+		assertClineProviderAvailable(input.config.providerId);
 		sessionStartGeneration += 1;
 		pendingResumeSessionId = undefined;
 		startupPromise = undefined;
@@ -548,6 +582,7 @@ export function createInteractiveSessionRuntime(input: {
 			mode,
 			switchToActModeTool: input.switchToActModeTool,
 		});
+		if (isClineProviderRemoved(input.config.providerId)) return;
 		await restartWithCurrentMessages();
 	};
 
@@ -640,6 +675,7 @@ export function createInteractiveSessionRuntime(input: {
 		const projectedMessages = compactionState
 			? projectSessionCompactionState(compactionState, messages)
 			: undefined;
+		assertClineProviderAvailable(input.config.providerId);
 		await manager.stop(forkedFromSessionId);
 		const forkMetadata = buildForkSessionMetadata({
 			forkedFromSessionId,
@@ -688,6 +724,7 @@ export function createInteractiveSessionRuntime(input: {
 		if (!messages || messages.length === 0) {
 			throw new Error(`Session ${sessionId} has no messages to resume.`);
 		}
+		assertClineProviderAvailable(input.config.providerId);
 		await stopCurrentSession();
 		await startResumedSession(sessionId, messages);
 		return messages;
@@ -704,6 +741,7 @@ export function createInteractiveSessionRuntime(input: {
 				"Cannot compact because compaction is off for this session.",
 			);
 		}
+		assertClineProviderAvailable(input.config.providerId);
 		const manager = sessionManager;
 		const sourceSessionId = activeSessionId;
 		if (!manager || !sourceSessionId) {
@@ -876,6 +914,7 @@ export function createInteractiveSessionRuntime(input: {
 			shutdownRequested = true;
 			let exitSummary: InteractiveExitSummary | undefined;
 			try {
+				await sessionManagerPromise?.catch(() => {});
 				await startupPromise?.catch(() => {});
 				await missingSessionRecoveryPromise?.catch(() => {});
 			} finally {
@@ -890,7 +929,11 @@ export function createInteractiveSessionRuntime(input: {
 				await stopCurrentSession();
 			} finally {
 				if (sessionManager) {
-					await sessionManager.dispose("cli_interactive_shutdown");
+					try {
+						await sessionManager.dispose("cli_interactive_shutdown");
+					} finally {
+						sessionManager = undefined;
+					}
 				}
 			}
 			return exitSummary;
@@ -899,6 +942,8 @@ export function createInteractiveSessionRuntime(input: {
 	};
 
 	return {
+		getPluginCommandsApi: async () =>
+			(await ensureSessionManager()).pluginCommands,
 		ensureReady,
 		listCoreSettings,
 		toggleCoreSettings,

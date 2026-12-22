@@ -1,3 +1,4 @@
+import { CLINE_PROVIDER_REMOVED_GUIDANCE } from "@shared/cline-provider-stage"
 import type { ClineMessage } from "@shared/ExtensionMessage"
 import { memo } from "react"
 import { ClineAuthStatus } from "@/components/account/ClineAuthStatus"
@@ -10,7 +11,8 @@ import OrgClinePassRestrictionError from "@/components/chat/OrgClinePassRestrict
 import SpendLimitError from "@/components/chat/SpendLimitError"
 import { Button } from "@/components/ui/button"
 import { useClineAuth, useClineSignIn } from "@/context/ClineAuthContext"
-import { ClineError, ClineErrorType } from "../../../../src/services/error/ClineError"
+import { useExtensionState } from "@/context/ExtensionStateContext"
+import { ClineError, ClineErrorType, MODEL_NOT_FOUND_GUIDANCE } from "../../../../src/services/error/ClineError"
 
 const _errorColor = "var(--vscode-errorForeground)"
 
@@ -19,10 +21,13 @@ interface ErrorRowProps {
 	errorType: "error" | "mistake_limit_reached" | "diff_error" | "clineignore_error"
 	apiRequestFailedMessage?: string
 	apiReqStreamingFailedMessage?: string
+	retryFailedRequest?: () => Promise<boolean>
 }
 
-const ErrorRow = memo(({ message, errorType, apiRequestFailedMessage, apiReqStreamingFailedMessage }: ErrorRowProps) => {
+const ErrorRow = memo((props: ErrorRowProps) => {
+	const { message, errorType, apiRequestFailedMessage, apiReqStreamingFailedMessage, retryFailedRequest } = props
 	const { clineUser } = useClineAuth()
+	const { navigateToSettings } = useExtensionState()
 	const rawApiError = apiRequestFailedMessage || apiReqStreamingFailedMessage
 
 	const { isLoginLoading, authStatusMessage, handleSignIn } = useClineSignIn()
@@ -52,6 +57,7 @@ const ErrorRow = memo(({ message, errorType, apiRequestFailedMessage, apiReqStre
 									buyCreditsUrl={errorDetails?.buy_credits_url}
 									currentBalance={errorDetails?.current_balance}
 									message={errorDetails?.message}
+									retryFailedRequest={retryFailedRequest}
 									totalPromotions={errorDetails?.total_promotions}
 									totalSpent={errorDetails?.total_spent}
 								/>
@@ -74,7 +80,7 @@ const ErrorRow = memo(({ message, errorType, apiRequestFailedMessage, apiReqStre
 
 					if (clineError?.isErrorType(ClineErrorType.Entitlement)) {
 						const detailMessage = clineError?._error?.details?.message || errorMessage
-						return <EntitlementError message={detailMessage} />
+						return <EntitlementError message={detailMessage} retryFailedRequest={retryFailedRequest} />
 					}
 
 					if (clineError?.isErrorType(ClineErrorType.OrgClinePassRestriction)) {
@@ -112,6 +118,15 @@ const ErrorRow = memo(({ message, errorType, apiRequestFailedMessage, apiReqStre
 						return <p className="m-0 whitespace-pre-wrap text-error wrap-anywhere">{detailMessage}</p>
 					}
 
+					// A 404/405/410 is the server saying the model id or endpoint
+					// path does not exist. The host already appends this guidance
+					// when it can recognise the message text; add it here only
+					// when the status alone carried the verdict.
+					const notFoundGuidance =
+						clineError?.isErrorType(ClineErrorType.NotFound) && !errorMessage.includes(MODEL_NOT_FOUND_GUIDANCE)
+							? `The model or endpoint was not found. ${MODEL_NOT_FOUND_GUIDANCE}`
+							: undefined
+
 					if (clineError?.isErrorType(ClineErrorType.Auth) && isClineUsageBillingProvider) {
 						return !clineUser ? (
 							// User is using Cline provider and is not logged in
@@ -148,6 +163,8 @@ const ErrorRow = memo(({ message, errorType, apiRequestFailedMessage, apiReqStre
 								{requestId && <div>Request ID: {requestId}</div>}
 							</header>
 
+							{notFoundGuidance && <div>{notFoundGuidance}</div>}
+
 							{/* Windows Powershell Issue */}
 							{errorMessage?.toLowerCase()?.includes("powershell") && (
 								<div>
@@ -164,6 +181,18 @@ const ErrorRow = memo(({ message, errorType, apiRequestFailedMessage, apiReqStre
 							{/* Display raw API error if different from parsed error message */}
 							{errorMessage !== rawApiError && <div>{rawApiError}</div>}
 						</p>
+					)
+				}
+
+				// A task blocked after the Cline provider removal: guidance, not a crash.
+				if (message.text?.endsWith(CLINE_PROVIDER_REMOVED_GUIDANCE)) {
+					return (
+						<div className="flex flex-col items-start gap-2 rounded-sm bg-quote p-2">
+							<p className="m-0 wrap-anywhere">{message.text}</p>
+							<Button onClick={() => navigateToSettings("api-config")} size="sm" variant="secondary">
+								Open settings
+							</Button>
+						</div>
 					)
 				}
 

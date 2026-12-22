@@ -47,8 +47,14 @@
 			"@utils/*": [
 				"./src/utils/*"
 			],
+			"@cline/shared/browser": [
+				"./node_modules/@cline/shared/dist/index.browser.d.ts"
+			],
 			"@cline/shared/*": [
 				"./node_modules/@cline/shared/dist/*"
+			],
+			"@cline/core/cloud": [
+				"./node_modules/@cline/core/dist/cloud/index.d.ts"
 			]
 		},
 		"types": [
