@@ -33,7 +33,10 @@ import { arePathsEqual } from "./utils/path"
 export async function initialize(storageContext: StorageContext): Promise<WebviewProvider> {
 	// Configure the shared Logging class to use HostProvider's output channels and debug logger
 	Logger.subscribe((msg: string) => HostProvider.get().logToChannel(msg)) // File system logging
-	Logger.subscribe((msg: string) => HostProvider.env.debugLog({ value: msg })) // Host debug logging
+	// Host debug logging. Not awaited, so swallow a failed delivery instead of leaving an unhandled rejection.
+	Logger.subscribe((msg: string) => {
+		HostProvider.env.debugLog({ value: msg }).catch(() => {})
+	})
 
 	// Register the SDK early logger so diagnostic events from
 	// ProviderSettingsManager, RuntimeOAuthTokenManager, and Cline auth
