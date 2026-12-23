@@ -4554,6 +4554,69 @@ describe("AgentRuntime", () => {
 		expect(toolMessages[1]?.content[0]).toMatchObject({ toolName: "fast" });
 	});
 
+	it.each([
+		false,
+		true,
+	])("does not start pending tools after an abort (running tool completesRun: %s)", async (completesRun) => {
+		const started = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<void>();
+		const wait: AgentTool = {
+			...createEchoTool(),
+			name: "wait",
+			lifecycle: { completesRun },
+			async execute() {
+				started.resolve();
+				await finish.promise;
+				return "finished";
+			},
+		};
+		const echo = createEchoTool();
+		const execute = vi.spyOn(echo, "execute");
+		const model = new ScriptedModel([
+			() => [
+				{ type: "tool-call-delta", toolCallId: "call_wait", toolName: "wait" },
+				{ type: "tool-call-delta", toolCallId: "call_echo", toolName: "echo" },
+				{ type: "finish", reason: "tool-calls" },
+			],
+		]);
+		const runtime = new AgentRuntime({ model, tools: [wait, echo] });
+
+		const run = runtime.run("Start");
+		await started.promise;
+		runtime.abort("user cancelled");
+		finish.resolve();
+		const result = await run;
+
+		expect(result.status).toBe("aborted");
+		expect(execute).not.toHaveBeenCalled();
+		expect(model.requests).toHaveLength(1);
+		const toolMessages = result.messages.filter(({ role }) => role === "tool");
+		expect(toolMessages.flatMap(({ content }) => content)).toMatchObject([
+			{ toolCallId: "call_wait", output: "finished" },
+			{ toolCallId: "call_echo", isError: true },
+		]);
+	});
+
+	it("does not execute a tool when a tool-started listener aborts the run", async () => {
+		const echo = createEchoTool();
+		const execute = vi.spyOn(echo, "execute");
+		const model = new ScriptedModel([
+			() => [
+				{ type: "tool-call-delta", toolCallId: "call_echo", toolName: "echo" },
+				{ type: "finish", reason: "tool-calls" },
+			],
+		]);
+		const runtime = new AgentRuntime({ model, tools: [echo] });
+		runtime.subscribe((event) => {
+			if (event.type === "tool-started") runtime.abort("user cancelled");
+		});
+
+		const result = await runtime.run("Start");
+
+		expect(result.status).toBe("aborted");
+		expect(execute).not.toHaveBeenCalled();
+	});
+
 	it("captures events, logger calls, telemetry, and failed tool runs", async () => {
 		const telemetry = {
 			capture: vi.fn(),
