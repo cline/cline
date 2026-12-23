@@ -1015,6 +1015,8 @@ export class AgentRuntime {
 					iteration: this.state.iteration,
 					toolCallCount: toolCalls.length,
 				});
+				// The batch is recorded; an abort takes precedence over completion.
+				this.throwIfAborted();
 				const terminalToolMessage = this.findCompletingToolMessage(
 					toolCalls,
 					toolMessages,
@@ -2585,10 +2587,17 @@ export class AgentRuntime {
 			toolCall: prepared.toolCall,
 		});
 
+		// After an abort, record an error result so the history stays paired.
+		const skipReason =
+			prepared.skipReason ??
+			(this.abortController?.signal.aborted
+				? "Tool was not executed: the run was cancelled"
+				: undefined);
+
 		let result: AgentToolResult;
-		if (prepared.skipReason) {
+		if (skipReason) {
 			result = {
-				output: { error: prepared.skipReason },
+				output: { error: skipReason },
 				isError: true,
 			};
 		} else if (!prepared.tool) {
@@ -2660,7 +2669,7 @@ export class AgentRuntime {
 		}
 
 		if (
-			!prepared.skipReason &&
+			!skipReason &&
 			!result.isError &&
 			prepared.tool?.successContext?.trim()
 		) {
