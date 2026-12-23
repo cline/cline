@@ -241,17 +241,6 @@ const ClineAccountView = ({ clineUser, userOrganizations, activeOrganization, cl
 
 				<ClinePassCard />
 
-				<VSCodeDivider className="mt-6 mb-3 w-full" />
-
-				<div className="flex flex-col pb-[0px]">
-					<CreditsHistoryTable
-						isLoading={isLoading || !!accountSwitch}
-						paymentsData={paymentsData}
-						showPayments={dropdownValue === uid}
-						usageData={usageData}
-					/>
-				</div>
-
 				{/* Hide environment switching UI when in self-hosted mode */}
 				{isClineTester && environment !== "selfHosted" && (
 					<div className="w-full gap-1 items-end">
@@ -275,6 +264,17 @@ const ClineAccountView = ({ clineUser, userOrganizations, activeOrganization, cl
 						</VSCodeDropdown>
 					</div>
 				)}
+
+				<VSCodeDivider className="mt-6 mb-3 w-full" />
+
+				<div className="flex flex-col pb-[0px]">
+					<CreditsHistoryTable
+						isLoading={isLoading || !!accountSwitch}
+						paymentsData={paymentsData}
+						showPayments={dropdownValue === uid}
+						usageData={usageData}
+					/>
+				</div>
 			</div>
 		</div>
 	)

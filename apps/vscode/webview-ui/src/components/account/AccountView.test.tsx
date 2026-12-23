@@ -96,6 +96,22 @@ describe("AccountView organization switch", () => {
 		})
 	})
 
+	it("keeps the tester environment selector above the variable-length usage history", async () => {
+		render(
+			<ClineAuthProvider>
+				<AccountView
+					activeOrganization={null}
+					clineUser={{ ...user, email: "tester@cline.bot" }}
+					onDone={vi.fn()}
+					organizations={[]}
+				/>
+			</ClineAuthProvider>,
+		)
+		await screen.findByText("No usage history")
+
+		expect(screen.getByText("Cline Environment")).toAppearBefore(screen.getByText("USAGE HISTORY"))
+	})
+
 	it("disables the dropdown until the server answers, then reverts and reports a refused switch", async () => {
 		const switching = deferred<Record<string, never>>()
 		mocks.setUserOrganization.mockReturnValue(switching.promise)
