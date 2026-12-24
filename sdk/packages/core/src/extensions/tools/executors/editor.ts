@@ -43,6 +43,16 @@ export interface EditorExecutorOptions {
 	maxDiffLines?: number;
 }
 
+function isPathWithinCwd(cwd: string, filePath: string): boolean {
+	const relative = path.relative(path.resolve(cwd), path.resolve(filePath));
+	return (
+		relative === "" ||
+		(relative !== ".." &&
+			!relative.startsWith(`..${path.sep}`) &&
+			!path.isAbsolute(relative))
+	);
+}
+
 function resolveFilePath(
 	cwd: string,
 	inputPath: string,
@@ -57,8 +67,7 @@ function resolveFilePath(
 		return resolved;
 	}
 
-	const rel = path.relative(path.resolve(cwd), resolved);
-	if (rel.startsWith("..") || path.isAbsolute(rel)) {
+	if (!isPathWithinCwd(cwd, resolved)) {
 		throw new Error(`Path must stay within cwd: ${inputPath}`);
 	}
 	return resolved;
@@ -329,6 +338,9 @@ export function createEditorExecutor(
 			restrictAbsoluteToCwd,
 		);
 
+		// restrictAbsoluteToCwd only controls whether absolute paths may leave cwd.
+		// Workspace files keep path-protected I/O even when that opt-out is set.
+		const secureWrites = isPathWithinCwd(cwd, filePath);
 		const lockKey = await resolveOperationLockKey(filePath);
 		return withFileOperationLock(lockKey, async () => {
 			if (input.insert_line != null) {
@@ -337,7 +349,7 @@ export function createEditorExecutor(
 					input.insert_line, // One-based index
 					input.new_text,
 					encoding,
-					restrictAbsoluteToCwd,
+					secureWrites,
 					cwd,
 				);
 			}
@@ -347,7 +359,7 @@ export function createEditorExecutor(
 					filePath,
 					input.new_text,
 					encoding,
-					restrictAbsoluteToCwd,
+					secureWrites,
 					cwd,
 				);
 			}
@@ -368,7 +380,7 @@ export function createEditorExecutor(
 				input.new_text,
 				encoding,
 				maxDiffLines,
-				restrictAbsoluteToCwd,
+				secureWrites,
 				cwd,
 			);
 		});

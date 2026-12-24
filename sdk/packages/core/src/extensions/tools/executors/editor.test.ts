@@ -4,6 +4,36 @@ import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createEditorExecutor } from "./editor";
 
+async function tryCreateDirectoryLink(target: string, linkPath: string): Promise<boolean> {
+	try {
+		await fs.symlink(target, linkPath, "dir");
+		return true;
+	} catch (error) {
+		const code = (error as NodeJS.ErrnoException).code;
+		if (process.platform === "win32") {
+			try {
+				await fs.symlink(target, linkPath, "junction");
+				return true;
+			} catch (junctionError) {
+				const junctionCode = (junctionError as NodeJS.ErrnoException).code;
+				if (
+					junctionCode === "EPERM" ||
+					junctionCode === "ENOSYS" ||
+					code === "EPERM" ||
+					code === "ENOSYS"
+				) {
+					return false;
+				}
+				throw junctionError;
+			}
+		}
+		if (code === "EPERM" || code === "ENOSYS") {
+			return false;
+		}
+		throw error;
+	}
+}
+
 const context = {
 	agentId: "agent-1",
 	conversationId: "conv-1",
@@ -373,6 +403,18 @@ describe("createEditorExecutor", () => {
 			await fs.rm(dir, { recursive: true, force: true });
 		}
 	});
+	it("creates a workspace file whose name begins with two dots", async () => {
+		const dir = await fs.mkdtemp(path.join(os.tmpdir(), "agents-editor-dot-name-"));
+		const filePath = path.join(dir, "..notes.txt");
+		try {
+			const editor = createEditorExecutor();
+			await editor({ path: filePath, new_text: "valid workspace file" }, dir, context);
+			await expect(fs.readFile(filePath, "utf-8")).resolves.toBe("valid workspace file");
+		} finally {
+			await fs.rm(dir, { recursive: true, force: true });
+		}
+	});
+
 	it("rejects absolute paths outside cwd by default", async () => {
 		const root = await fs.mkdtemp(path.join(os.tmpdir(), "agents-editor-root-"));
 		const outside = await fs.mkdtemp(path.join(os.tmpdir(), "agents-editor-outside-"));
@@ -382,6 +424,42 @@ describe("createEditorExecutor", () => {
 			const editor = createEditorExecutor();
 			await expect(editor({ path: target, new_text: "blocked" }, root, context)).rejects.toThrow("Path must stay within cwd");
 			await expect(fs.readFile(target, "utf-8")).resolves.toBe("unchanged");
+		} finally {
+			await fs.rm(root, { recursive: true, force: true });
+			await fs.rm(outside, { recursive: true, force: true });
+		}
+	});
+
+	it("keeps workspace path protections when external absolute paths are allowed", async () => {
+		const root = await fs.mkdtemp(path.join(os.tmpdir(), "agents-editor-root-"));
+		const outside = await fs.mkdtemp(path.join(os.tmpdir(), "agents-editor-outside-"));
+		const workspaceFile = path.join(root, "workspace.txt");
+		const outsideFile = path.join(outside, "outside.txt");
+		try {
+			await fs.writeFile(outsideFile, "unchanged", "utf-8");
+
+			const defaultEditor = createEditorExecutor();
+			await expect(defaultEditor({ path: outsideFile, new_text: "blocked" }, root, context)).rejects.toThrow("Path must stay within cwd");
+			await expect(fs.readFile(outsideFile, "utf-8")).resolves.toBe("unchanged");
+
+			const restrictedEditor = createEditorExecutor({ restrictAbsoluteToCwd: true });
+			await expect(restrictedEditor({ path: outsideFile, new_text: "blocked" }, root, context)).rejects.toThrow("Path must stay within cwd");
+			await expect(fs.readFile(outsideFile, "utf-8")).resolves.toBe("unchanged");
+
+			const editor = createEditorExecutor({ restrictAbsoluteToCwd: false });
+			await editor({ path: "workspace.txt", new_text: "workspace update" }, root, context);
+			await expect(fs.readFile(workspaceFile, "utf-8")).resolves.toBe("workspace update");
+
+			const linked = await tryCreateDirectoryLink(outside, path.join(root, "linked-directory"));
+			if (!linked) {
+				throw new Error(
+					"Directory symlink/junction setup failed; workspace symlink-parent rejection was not verified",
+				);
+			}
+			await expect(
+				editor({ path: path.join("linked-directory", "outside.txt"), old_text: "unchanged", new_text: "tampered" }, root, context),
+			).rejects.toThrow(/symbolic-link|Refusing write/);
+			await expect(fs.readFile(outsideFile, "utf-8")).resolves.toBe("unchanged");
 		} finally {
 			await fs.rm(root, { recursive: true, force: true });
 			await fs.rm(outside, { recursive: true, force: true });

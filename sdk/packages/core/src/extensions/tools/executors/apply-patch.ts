@@ -59,6 +59,16 @@ export interface ApplyPatchExecutorOptions {
 	restrictAbsoluteToCwd?: boolean;
 }
 
+function isPathWithinCwd(cwd: string, filePath: string): boolean {
+	const relative = path.relative(path.resolve(cwd), path.resolve(filePath));
+	return (
+		relative === "" ||
+		(relative !== ".." &&
+			!relative.startsWith(`..${path.sep}`) &&
+			!path.isAbsolute(relative))
+	);
+}
+
 function resolveFilePath(
 	cwd: string,
 	inputPath: string,
@@ -73,8 +83,7 @@ function resolveFilePath(
 		return resolved;
 	}
 
-	const rel = path.relative(path.resolve(cwd), resolved);
-	if (rel.startsWith("..") || path.isAbsolute(rel)) {
+	if (!isPathWithinCwd(cwd, resolved)) {
 		throw new DiffError(`Path must stay within cwd: ${inputPath}`);
 	}
 	return resolved;
@@ -224,7 +233,7 @@ async function loadFiles(
 		const absolutePath = resolveFilePath(cwd, filePath, restrictToCwd, restrictAbsoluteToCwd);
 		let fileContent: string;
 		try {
-			fileContent = restrictAbsoluteToCwd
+			fileContent = isPathWithinCwd(cwd, absolutePath)
 				? await readFileWithPathProtection(cwd, absolutePath, encoding)
 				: await fs.readFile(absolutePath, encoding);
 		} catch (error) {
@@ -245,7 +254,7 @@ async function loadFiles(
 	])) {
 		const absolutePath = resolveFilePath(cwd, filePath, restrictToCwd, restrictAbsoluteToCwd);
 		try {
-			files[filePath] = restrictAbsoluteToCwd
+			files[filePath] = isPathWithinCwd(cwd, absolutePath)
 				? await readFileWithPathProtection(cwd, absolutePath, encoding)
 				: await fs.readFile(absolutePath, encoding);
 		} catch (error) {
@@ -336,19 +345,21 @@ async function applyChanges(
 	// Reject operations that are not yet safe before applying any earlier
 	// changes. Otherwise a mixed patch could update files and only then fail
 	// when it reaches a secure DELETE or MOVE, leaving a partial application.
-	if (restrictAbsoluteToCwd) {
-		for (const [filePath, change] of Object.entries(changes)) {
+	// Workspace targets keep secure I/O even when absolute paths may leave cwd.
+	for (const [filePath, change] of Object.entries(changes)) {
+		const sourceAbsPath = resolveFilePath(cwd, filePath, restrictToCwd, restrictAbsoluteToCwd);
+		const sourceSecure = isPathWithinCwd(cwd, sourceAbsPath);
+		let destSecure = false;
+		if (change.movePath) {
+			const moveAbsPath = resolveFilePath(cwd, change.movePath, restrictToCwd, restrictAbsoluteToCwd);
+			destSecure = isPathWithinCwd(cwd, moveAbsPath);
+		}
+		if (sourceSecure || destSecure) {
 			if (change.type === PatchActionType.DELETE) {
 				throw new DiffError("Secure DELETE is temporarily unavailable until descriptor-relative filesystem operations are implemented.");
 			}
 			if (change.type === PatchActionType.UPDATE && change.movePath) {
 				throw new DiffError("Secure MOVE is temporarily unavailable until descriptor-relative filesystem operations are implemented.");
-			}
-			// Resolve every destination during preflight so path-policy failures
-			// are also detected before the first filesystem mutation.
-			resolveFilePath(cwd, filePath, restrictToCwd, restrictAbsoluteToCwd);
-			if (change.movePath) {
-				resolveFilePath(cwd, change.movePath, restrictToCwd, restrictAbsoluteToCwd);
 			}
 		}
 	}
@@ -357,9 +368,10 @@ async function applyChanges(
 
 	for (const [filePath, change] of Object.entries(changes)) {
 		const sourceAbsPath = resolveFilePath(cwd, filePath, restrictToCwd, restrictAbsoluteToCwd);
+		const sourceSecure = isPathWithinCwd(cwd, sourceAbsPath);
 		switch (change.type) {
 			case PatchActionType.DELETE:
-				if (restrictAbsoluteToCwd) {
+				if (sourceSecure) {
 					throw new DiffError("Secure DELETE is temporarily unavailable until descriptor-relative filesystem operations are implemented.");
 				}
 				await fs.rm(sourceAbsPath, { force: true });
@@ -369,7 +381,7 @@ async function applyChanges(
 				if (change.newContent === undefined) {
 					throw new DiffError(`Cannot create ${filePath} with no content`);
 				}
-				if (restrictAbsoluteToCwd) {
+				if (sourceSecure) {
 					await writeFileWithPathProtection(cwd, sourceAbsPath, change.newContent, encoding);
 				} else {
 					await fs.mkdir(path.dirname(sourceAbsPath), { recursive: true });
@@ -385,25 +397,22 @@ async function applyChanges(
 				}
 
 				if (change.movePath) {
-					if (restrictAbsoluteToCwd) {
-						throw new DiffError("Secure MOVE is temporarily unavailable until descriptor-relative filesystem operations are implemented.");
-					}
 					const moveAbsPath = resolveFilePath(
 						cwd,
 						change.movePath,
 						restrictToCwd,
 						restrictAbsoluteToCwd,
 					);
-					if (restrictAbsoluteToCwd) {
-						await writeFileWithPathProtection(cwd, moveAbsPath, change.newContent, encoding);
-					} else {
-						await fs.mkdir(path.dirname(moveAbsPath), { recursive: true });
-						await fs.writeFile(moveAbsPath, change.newContent, { encoding });
+					const destSecure = isPathWithinCwd(cwd, moveAbsPath);
+					if (sourceSecure || destSecure) {
+						throw new DiffError("Secure MOVE is temporarily unavailable until descriptor-relative filesystem operations are implemented.");
 					}
+					await fs.mkdir(path.dirname(moveAbsPath), { recursive: true });
+					await fs.writeFile(moveAbsPath, change.newContent, { encoding });
 					await fs.rm(sourceAbsPath, { force: true });
 					touched.push(`${filePath} -> ${change.movePath}`);
 				} else {
-					if (restrictAbsoluteToCwd) {
+					if (sourceSecure) {
 						await writeFileWithPathProtection(cwd, sourceAbsPath, change.newContent, encoding);
 					} else {
 						await fs.writeFile(sourceAbsPath, change.newContent, { encoding });

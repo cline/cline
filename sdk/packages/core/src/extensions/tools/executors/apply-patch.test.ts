@@ -4,6 +4,36 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApplyPatchExecutor } from "./apply-patch";
 
+async function tryCreateDirectoryLink(target: string, linkPath: string): Promise<boolean> {
+	try {
+		await fs.symlink(target, linkPath, "dir");
+		return true;
+	} catch (error) {
+		const code = (error as NodeJS.ErrnoException).code;
+		if (process.platform === "win32") {
+			try {
+				await fs.symlink(target, linkPath, "junction");
+				return true;
+			} catch (junctionError) {
+				const junctionCode = (junctionError as NodeJS.ErrnoException).code;
+				if (
+					junctionCode === "EPERM" ||
+					junctionCode === "ENOSYS" ||
+					code === "EPERM" ||
+					code === "ENOSYS"
+				) {
+					return false;
+				}
+				throw junctionError;
+			}
+		}
+		if (code === "EPERM" || code === "ENOSYS") {
+			return false;
+		}
+		throw error;
+	}
+}
+
 describe("createApplyPatchExecutor", () => {
 	let tempDir: string;
 
@@ -184,28 +214,33 @@ describe("createApplyPatchExecutor", () => {
 	});
 
 	it("preserves CRLF line endings when a patch moves a CRLF file", async () => {
-		const filePath = path.join(tempDir, "old.txt");
+		const outside = await fs.mkdtemp(path.join(os.tmpdir(), "apply-patch-move-"));
+		const filePath = path.join(outside, "old.txt");
 		await fs.writeFile(filePath, "one\r\ntwo", "utf-8");
 		const execute = createApplyPatchExecutor({ restrictAbsoluteToCwd: false });
 
-		await execute(
-			{
-				input: [
-					"*** Update File: old.txt",
-					"*** Move to: new.txt",
-					"@@",
-					" one",
-					"-two",
-					"+TWO",
-				].join("\n"),
-			},
-			tempDir,
-			{} as never,
-		);
+		try {
+			await execute(
+				{
+					input: [
+						`*** Update File: ${filePath}`,
+						`*** Move to: ${path.join(outside, "new.txt")}`,
+						"@@",
+						" one",
+						"-two",
+						"+TWO",
+					].join("\n"),
+				},
+				tempDir,
+				{} as never,
+			);
 
-		await expect(
-			fs.readFile(path.join(tempDir, "new.txt"), "utf-8"),
-		).resolves.toBe("one\r\nTWO");
+			await expect(
+				fs.readFile(path.join(outside, "new.txt"), "utf-8"),
+			).resolves.toBe("one\r\nTWO");
+		} finally {
+			await fs.rm(outside, { recursive: true, force: true });
+		}
 	});
 
 	it("updates a pure-LF file without introducing CRLF", async () => {
@@ -337,6 +372,96 @@ describe("createApplyPatchExecutor", () => {
 		await expect(execute({ input: patch }, tempDir, {} as never)).rejects.toThrow("Secure MOVE is temporarily unavailable");
 		await expect(fs.readFile(filePath, "utf-8")).resolves.toBe("preserve me");
 		await expect(fs.access(path.join(tempDir, "destination.txt"))).rejects.toThrow();
+	});
+
+	it("rejects workspace DELETE when external absolute paths are allowed", async () => {
+		const filePath = path.join(tempDir, "protected.txt");
+		await fs.writeFile(filePath, "preserve me", "utf-8");
+		const execute = createApplyPatchExecutor({ restrictAbsoluteToCwd: false });
+		const patch = ["*** Begin Patch", "*** Delete File: protected.txt", "*** End Patch"].join("\n");
+		await expect(execute({ input: patch }, tempDir, {} as never)).rejects.toThrow("Secure DELETE is temporarily unavailable");
+		await expect(fs.readFile(filePath, "utf-8")).resolves.toBe("preserve me");
+	});
+
+	it("rejects workspace MOVE when external absolute paths are allowed", async () => {
+		const filePath = path.join(tempDir, "source.txt");
+		await fs.writeFile(filePath, "preserve me", "utf-8");
+		const execute = createApplyPatchExecutor({ restrictAbsoluteToCwd: false });
+		const patch = ["*** Begin Patch", "*** Update File: source.txt", "*** Move to: destination.txt", "@@", " preserve me", "*** End Patch"].join("\n");
+		await expect(execute({ input: patch }, tempDir, {} as never)).rejects.toThrow("Secure MOVE is temporarily unavailable");
+		await expect(fs.readFile(filePath, "utf-8")).resolves.toBe("preserve me");
+		await expect(fs.access(path.join(tempDir, "destination.txt"))).rejects.toThrow();
+	});
+
+	it("adds a workspace file whose name begins with two dots", async () => {
+		const filePath = path.join(tempDir, "..notes.txt");
+		const execute = createApplyPatchExecutor();
+		await execute(
+			{
+				input: [
+					"*** Begin Patch",
+					"*** Add File: ..notes.txt",
+					"+valid workspace file",
+					"*** End Patch",
+				].join("\n"),
+			},
+			tempDir,
+			{} as never,
+		);
+		await expect(fs.readFile(filePath, "utf-8")).resolves.toBe("valid workspace file");
+	});
+
+	it("keeps workspace path protections when external absolute paths are allowed", async () => {
+		const outside = await fs.mkdtemp(path.join(os.tmpdir(), "apply-patch-outside-"));
+		const outsideFile = path.join(outside, "outside.txt");
+		const workspaceFile = path.join(tempDir, "workspace.txt");
+		try {
+			await fs.writeFile(outsideFile, "unchanged", "utf-8");
+			await fs.writeFile(workspaceFile, "before", "utf-8");
+			const execute = createApplyPatchExecutor({ restrictAbsoluteToCwd: false });
+
+			await execute(
+				{
+					input: [
+						"*** Begin Patch",
+						"*** Update File: workspace.txt",
+						"@@",
+						"-before",
+						"+after",
+						"*** End Patch",
+					].join("\n"),
+				},
+				tempDir,
+				{} as never,
+			);
+			await expect(fs.readFile(workspaceFile, "utf-8")).resolves.toBe("after");
+
+			const linked = await tryCreateDirectoryLink(outside, path.join(tempDir, "linked-directory"));
+			if (!linked) {
+				throw new Error(
+					"Directory symlink/junction setup failed; workspace symlink-parent rejection was not verified",
+				);
+			}
+			await expect(
+				execute(
+					{
+						input: [
+							"*** Begin Patch",
+							"*** Update File: linked-directory/outside.txt",
+							"@@",
+							"-unchanged",
+							"+tampered",
+							"*** End Patch",
+						].join("\n"),
+					},
+					tempDir,
+					{} as never,
+				),
+			).rejects.toThrow(/symbolic-link|Refusing write|symlink|hard.?link/i);
+			await expect(fs.readFile(outsideFile, "utf-8")).resolves.toBe("unchanged");
+		} finally {
+			await fs.rm(outside, { recursive: true, force: true });
+		}
 	});
 
 	it("rejects absolute patch targets outside cwd when explicitly restricted", async () => {

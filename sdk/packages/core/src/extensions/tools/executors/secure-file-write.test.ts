@@ -32,6 +32,14 @@ describe("writeFileWithPathProtection", () => {
 		await expect(writeFileWithPathProtection(root, path.join(linkedParent, "target.txt"), "modified", "utf8")).rejects.toThrow();
 		await expect(fs.readFile(outsideFile, "utf8")).resolves.toBe("original");
 	});
+	it("allows workspace filenames beginning with two dots", async () => {
+		const root = await fs.mkdtemp(path.join(os.tmpdir(), "secure-write-dot-name-"));
+		roots.push(root);
+		const filePath = path.join(root, "..notes.txt");
+		await expect(writeFileWithPathProtection(root, filePath, "workspace file", "utf8")).resolves.toBeUndefined();
+		await expect(fs.readFile(filePath, "utf8")).resolves.toBe("workspace file");
+	});
+
 	it("refuses to overwrite a multiply-linked file", async () => {
 		const root = await fs.mkdtemp(path.join(os.tmpdir(), "secure-write-hardlink-"));
 		roots.push(root);
@@ -47,6 +55,14 @@ describe("writeFileWithPathProtection", () => {
 		const root = await fs.mkdtemp(path.join(os.tmpdir(), "secure-read-"));
 		roots.push(root);
 		const filePath = path.join(root, "source.txt");
+		await fs.writeFile(filePath, "workspace content", "utf8");
+		await expect(readFileWithPathProtection(root, filePath, "utf8")).resolves.toBe("workspace content");
+	});
+
+	it("reads workspace filenames beginning with two dots", async () => {
+		const root = await fs.mkdtemp(path.join(os.tmpdir(), "secure-read-dot-name-"));
+		roots.push(root);
+		const filePath = path.join(root, "..notes.txt");
 		await fs.writeFile(filePath, "workspace content", "utf8");
 		await expect(readFileWithPathProtection(root, filePath, "utf8")).resolves.toBe("workspace content");
 	});
