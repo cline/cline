@@ -82,6 +82,8 @@ const advancedFeatures: FeatureToggle[] = [
 	},
 ]
 
+const PROVIDER_EXECUTED_TOOL_PROVIDERS = new Set(["claude-code", "openai-codex", "openai-codex-cli"])
+
 const FeatureRow = memo(
 	({
 		id,
@@ -144,6 +146,7 @@ interface FeatureSettingsSectionProps {
 
 const FeatureSettingsSection = ({ renderSectionHeader }: FeatureSettingsSectionProps) => {
 	const {
+		apiConfiguration,
 		enableCheckpointsSetting,
 		hooksEnabled,
 		mcpDisplayMode,
@@ -157,6 +160,8 @@ const FeatureSettingsSection = ({ renderSectionHeader }: FeatureSettingsSectionP
 		cloudSessionsAvailable,
 		cloudSessionsEnabled,
 	} = useExtensionState()
+
+	const providerExecutesTools = PROVIDER_EXECUTED_TOOL_PROVIDERS.has(apiConfiguration?.apiProvider ?? "")
 
 	// State lookup for mapped features
 	const featureState: Record<string, boolean | undefined> = {
@@ -258,7 +263,19 @@ const FeatureSettingsSection = ({ renderSectionHeader }: FeatureSettingsSectionP
 							{advancedFeatures.map((feature) => (
 								<FeatureRow
 									checked={featureState[feature.stateKey]}
-									description={feature.description}
+									description={
+										feature.id === "hooks" && providerExecutesTools ? (
+											<>
+												{feature.description}
+												<span className="mt-1 block text-warning">
+													Claude Code and Codex execute tools in their own session, so those tool calls
+													do not trigger hooks.
+												</span>
+											</>
+										) : (
+											feature.description
+										)
+									}
 									id={feature.id}
 									isVisible={featureVisibility[feature.stateKey] ?? true}
 									key={feature.id}

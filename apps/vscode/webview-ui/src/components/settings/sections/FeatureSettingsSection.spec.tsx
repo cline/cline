@@ -31,6 +31,7 @@ describe("FeatureSettingsSection", () => {
 		mockUpdateSetting.mockClear()
 		mockExtensionState.value = {
 			...mockExtensionState.value,
+			apiConfiguration: undefined,
 			useAutoCondense: false,
 			compactionStrategy: "basic",
 		}
@@ -74,6 +75,20 @@ describe("FeatureSettingsSection", () => {
 
 		const strategySelect = container.querySelector("#agent-features button[role='combobox']")
 		expect(strategySelect).toHaveAttribute("disabled")
+	})
+
+	it.each(["claude-code", "openai-codex"])("shows the provider-executed tools warning for %s", (apiProvider) => {
+		mockExtensionState.value = { ...mockExtensionState.value, apiConfiguration: { apiProvider } }
+		render(<FeatureSettingsSection renderSectionHeader={() => null} />)
+
+		expect(screen.getByText(/execute tools in their own session, so those tool calls do not trigger hooks/i)).toBeTruthy()
+	})
+
+	it("does not show the provider-executed tools warning for a directly-integrated provider", () => {
+		mockExtensionState.value = { ...mockExtensionState.value, apiConfiguration: { apiProvider: "openai-native" } }
+		render(<FeatureSettingsSection renderSectionHeader={() => null} />)
+
+		expect(screen.queryByText(/do not trigger hooks/i)).toBeNull()
 	})
 
 	it("calls updateSetting with hooksEnabled when toggled", () => {
