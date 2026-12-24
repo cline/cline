@@ -41,11 +41,11 @@ fi
 
 # Install project dependencies
 echo "Installing dependencies..."
-bun run install:all
+bun run --cwd apps/vscode install:all
 
 # Generate gRPC/protobuf types (required for TypeScript)
 echo "Generating proto types..."
-bun run protos
+bun run --cwd apps/vscode protos
 
 echo ""
 echo "Session setup complete!"
