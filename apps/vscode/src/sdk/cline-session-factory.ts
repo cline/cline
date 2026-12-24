@@ -28,7 +28,7 @@ import {
 	MODEL_COLLECTIONS_BY_PROVIDER_ID,
 	OLLAMA_DEFAULT_CONTEXT_WINDOW,
 } from "@cline/llms"
-import { buildClineSystemPrompt, isClineProvider } from "@cline/shared"
+import { buildClineSystemPrompt, isClineProvider, PROJECT_MEMORY_CONTEXT_INSTRUCTIONS } from "@cline/shared"
 import type { ApiConfiguration } from "@shared/api"
 import { ClineClient } from "@shared/cline"
 import type { HistoryItem } from "@shared/HistoryItem"
@@ -1065,6 +1065,9 @@ export async function buildSessionConfig(input: SessionConfigInput): Promise<Cor
 		Logger.warn("[SessionFactory] Failed to build system prompt, using minimal fallback:", error)
 		systemPrompt = "You are Cline, a highly skilled software engineer. Help the user with their request."
 	}
+
+	// The policy contract is trusted system context; memory payloads remain user-level data.
+	systemPrompt = `${systemPrompt}\n\n${PROJECT_MEMORY_CONTEXT_INSTRUCTIONS}`
 
 	// Inject preferred language instructions when a non-default language is selected.
 	// Mirrors classic src/core/task/index.ts preferredLanguage handling.

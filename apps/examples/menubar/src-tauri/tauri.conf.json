@@ -1,20 +1,20 @@
 {
 	"$schema": "https://schema.tauri.app/config/2",
-	"productName": "Cline Hub",
+	"productName": "BF2B-DEV-AI",
 	"version": "0.0.0",
 	"identifier": "bot.cline.menubar",
 	"build": {
 		"beforeDevCommand": "bun run build:sidecar:bin",
 		"beforeBuildCommand": "bun run build:sidecar:bin",
 		"frontendDist": "../ui",
-		"beforeBundleCommand": "[ \"$(uname)\" = \"Darwin\" ] && [ -e ./target/release/bundle/macos/Cline\\ Hub.app ] && xattr -d com.apple.quarantine ./target/release/bundle/macos/Cline\\ Hub.app || true"
+		"beforeBundleCommand": "[ \"$(uname)\" = \"Darwin\" ] && [ -e ./target/release/bundle/macos/BF2B-DEV-AI.app ] && xattr -d com.apple.quarantine ./target/release/bundle/macos/BF2B-DEV-AI.app || true"
 	},
 	"app": {
 		"withGlobalTauri": true,
 		"windows": [
 			{
 				"label": "main",
-				"title": "Cline Hub Monitor",
+				"title": "BF2B-DEV-AI Monitor",
 				"width": 1600,
 				"height": 900,
 				"minWidth": 1180,

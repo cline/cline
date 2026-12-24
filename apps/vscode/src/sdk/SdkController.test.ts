@@ -19,6 +19,210 @@ describe("isClineManagedProvider", () => {
 	})
 })
 
+describe("development execution evidence access", () => {
+	it("exposes only the applied paths recorded by the session bridge", () => {
+		const controller = {
+			developmentExecutionBridge: {
+				getAppliedPaths: vi.fn(() => ["src/a.ts", "src/b.ts"]),
+			},
+		}
+		const paths = SdkController.prototype.getDevelopmentExecutionAppliedPaths.call(controller as never, "conversation-1")
+		expect(paths).toEqual(["src/a.ts", "src/b.ts"])
+		expect(controller.developmentExecutionBridge.getAppliedPaths).toHaveBeenCalledWith("conversation-1")
+	})
+})
+
+describe("controlled repair reporting from execution evidence", () => {
+ 	it("exposes only required check ids from the active controller-owned repair loop", () => {
+		const controller = {
+			sessions: { getActiveSession: () => ({ sessionId: "conversation-1" }) },
+			controlledRepairLoops: new Map([["conversation-1", {
+				planFingerprint: "plan-1", approvedPaths: ["src/a.ts"], requiredCheckIds: ["build", "tests"],
+				maxAttempts: 1, attempts: [], status: "running", cancelRequested: false, lastFailureReviewed: true,
+			}]]),
+		}
+		expect(SdkController.prototype.getActiveControlledRepairRequiredCheckIds.call(controller as never)).toEqual(["build", "tests"])
+	})
+
+	it("rejects active validation when no controller-owned repair loop exists", async () => {
+		const controller = {
+			sessions: { getActiveSession: () => ({ sessionId: "conversation-1" }) },
+			controlledRepairLoops: new Map(),
+		}
+		await expect(SdkController.prototype.runActiveControlledRepairValidation.call(
+			controller as never, "tests", "bun test",
+		)).rejects.toThrow("No active BF2B controlled repair is available")
+	})
+
+	it("formats the repair report with only paths observed by the terminal execution bridge", () => {
+		const terminalState = {
+			planFingerprint: "plan-1",
+			approval: "approved" as const,
+			status: "completed" as const,
+			cancelRequested: false,
+			tasks: [{ id: "task-1", dependsOn: [], status: "succeeded" as const }],
+		}
+		const bridge = {
+			getTerminalState: vi.fn(() => terminalState),
+			getAppliedPaths: vi.fn(() => ["src/observed.ts"]),
+		}
+		const controller = { developmentExecutionBridge: bridge, controlledRepairValidationChecks: new Map([["conversation-1", new Map([["plan-1:1:tests", { id: "tests", status: "passed", command: "bun test", exitCode: 0, durationMs: 120 }]])]]), controlledRepairDiffReferences: new Map([["conversation-1", ["sha256:" + "a".repeat(64)]]]) }
+		const loop = {
+			planFingerprint: "plan-1",
+			approvedPaths: ["src/observed.ts"],
+			requiredCheckIds: ["tests"],
+			maxAttempts: 1,
+			attempts: [],
+			status: "running" as const,
+			cancelRequested: false,
+			lastFailureReviewed: true,
+		}
+		const result = SdkController.prototype.finishControlledRepairAttemptReportFromExecution.call(
+			controller as never,
+			"conversation-1",
+			loop,
+			{
+				attempt: 1,
+			},
+		)
+
+		expect(result.loop.attempts[0].changedPaths).toEqual(["src/observed.ts"])
+		expect(result.report).toContain("Changed paths: src/observed\\.ts")
+		expect(result.report).toContain("Command run: bun test")
+		expect(result.report).toContain("Overall status: **succeeded**")
+		expect(bridge.getTerminalState).toHaveBeenCalledWith("conversation-1")
+		expect(bridge.getAppliedPaths).toHaveBeenCalledWith("conversation-1")
+	})
+
+	it("rejects repair reporting when the implementation task did not succeed", () => {
+		const controller = {
+			developmentExecutionBridge: {
+				getTerminalState: vi.fn(() => ({
+					planFingerprint: "plan-1", approval: "approved" as const, status: "completed" as const,
+					cancelRequested: false, tasks: [{ id: "task-1", dependsOn: [], status: "failed" as const }],
+				})),
+				getAppliedPaths: vi.fn(() => ["src/observed.ts"]),
+			},
+			controlledRepairValidationChecks: new Map([["conversation-1", new Map([["plan-1:1:tests", { id: "tests", status: "passed", command: "bun test", exitCode: 0, durationMs: 120 }]])]]),
+		}
+		const loop = {
+			planFingerprint: "plan-1", approvedPaths: ["src/observed.ts"], requiredCheckIds: ["tests"],
+			maxAttempts: 1, attempts: [], status: "running" as const, cancelRequested: false, lastFailureReviewed: true,
+		}
+		expect(() => SdkController.prototype.finishControlledRepairAttemptFromExecution.call(
+			controller as never, "conversation-1", loop,
+			{ attempt: 1 },
+		)).toThrow("BF2B implementation task must complete successfully before reporting")
+	})
+
+	it("rejects validation when the execution session is revoked after confirmation", () => {
+		const controller = {
+			developmentExecutionBridge: { getTerminalState: vi.fn(() => undefined) },
+		}
+		const loop = { planFingerprint: "plan-1", status: "running", cancelRequested: false }
+		expect(() => SdkController.prototype["assertControlledRepairValidationSession"].call(
+			controller as never, "conversation-1", loop as never,
+		)).toThrow("BF2B execution session was revoked during validation")
+		expect(controller.developmentExecutionBridge.getTerminalState).toHaveBeenCalledWith("conversation-1")
+	})
+
+	it("clears validation evidence when an execution session is cleared", () => {
+		const bridge = { clear: vi.fn() }
+		const diffReferences = new Map([["conversation-1", ["sha256:" + "b".repeat(64)]]])
+		const checks = new Map([["conversation-1", new Map([["plan-1:1:tests", { id: "tests", status: "passed" }]])]])
+		SdkController.prototype.clearDevelopmentExecutionSession.call(
+			{ developmentExecutionBridge: bridge, controlledRepairValidationChecks: checks, controlledRepairDiffReferences: diffReferences } as never,
+			"conversation-1",
+		)
+		expect(bridge.clear).toHaveBeenCalledWith("conversation-1")
+		expect(checks.has("conversation-1")).toBe(false)
+		expect(diffReferences.has("conversation-1")).toBe(false)
+	})
+
+	it("clears trusted diff evidence when an execution session is cancelled", async () => {
+		const diffReferences = new Map([["conversation-1", ["sha256:" + "c".repeat(64)]]])
+		const checks = new Map([["conversation-1", new Map()]])
+		const controller = {
+			sessions: { getActiveSession: () => ({ sessionId: "conversation-1" }) },
+			developmentExecutionBridge: { cancel: vi.fn() },
+			controlledRepairValidationChecks: checks,
+			controlledRepairDiffReferences: diffReferences,
+			turnStateTracker: { set: vi.fn() },
+			cloud: { cancelPendingStartFor: () => false },
+			taskControl: { cancelTask: vi.fn(async () => undefined) },
+		}
+		await SdkController.prototype.cancelTask.call(controller as never)
+		expect(controller.developmentExecutionBridge.cancel).toHaveBeenCalledWith("conversation-1")
+		expect(checks.has("conversation-1")).toBe(false)
+		expect(diffReferences.has("conversation-1")).toBe(false)
+	})
+
+	it("clears all trusted diff evidence when the task is cleared", async () => {
+		const diffReferences = new Map([["conversation-1", ["sha256:" + "d".repeat(64)]]])
+		const controller = {
+			developmentExecutionBridge: { clearAll: vi.fn() },
+			controlledRepairValidationChecks: new Map([["conversation-1", new Map()]]),
+			controlledRepairDiffReferences: diffReferences,
+			pendingStartRetry: undefined,
+			turnStateTracker: { set: vi.fn() },
+			cloud: { cancelPendingStart: vi.fn() },
+			taskControl: { clearTask: vi.fn(async () => undefined) },
+			postStateToWebview: vi.fn(async () => undefined),
+		}
+		await SdkController.prototype.clearTask.call(controller as never)
+		expect(controller.developmentExecutionBridge.clearAll).toHaveBeenCalledOnce()
+		expect(diffReferences.size).toBe(0)
+	})
+
+	it("rejects caller-supplied validation checks without terminal-ledger evidence", () => {
+		const terminalState = {
+			planFingerprint: "plan-1", approval: "approved" as const, status: "completed" as const,
+			cancelRequested: false, tasks: [{ id: "task-1", dependsOn: [], status: "succeeded" as const }],
+		}
+		const controller = {
+			developmentExecutionBridge: {
+				getTerminalState: vi.fn(() => terminalState),
+				getAppliedPaths: vi.fn(() => ["src/observed.ts"]),
+			},
+			controlledRepairValidationChecks: new Map(),
+		}
+		const loop = {
+			planFingerprint: "plan-1", approvedPaths: ["src/observed.ts"], requiredCheckIds: ["tests"],
+			maxAttempts: 1, attempts: [], status: "running" as const, cancelRequested: false, lastFailureReviewed: true,
+		}
+		expect(() => SdkController.prototype.finishControlledRepairAttemptFromExecution.call(
+			controller as never, "conversation-1", loop,
+			{ attempt: 1 },
+		)).toThrow("Every required validation must be executed and recorded in the VS Code terminal before reporting")
+	})
+
+	it("does not create a report when terminal execution evidence is missing", () => {
+		const controller = {
+			developmentExecutionBridge: {
+				getTerminalState: vi.fn(() => undefined),
+				getAppliedPaths: vi.fn(),
+			},
+		}
+		const loop = {
+			planFingerprint: "plan-1",
+			approvedPaths: ["src/observed.ts"],
+			requiredCheckIds: ["tests"],
+			maxAttempts: 1,
+			attempts: [],
+			status: "running" as const,
+			cancelRequested: false,
+			lastFailureReviewed: true,
+		}
+		expect(() => SdkController.prototype.finishControlledRepairAttemptReportFromExecution.call(
+			controller as never,
+			"conversation-1",
+			loop,
+			{ attempt: 1 },
+		)).toThrow("BF2B execution has no recorded terminal state")
+		expect(controller.developmentExecutionBridge.getAppliedPaths).not.toHaveBeenCalled()
+	})
+})
+
 describe("resolveWorkspaceRootPath", () => {
 	it("uses the first non-empty workspace path when available", () => {
 		expect(resolveWorkspaceRootPath(["", "/workspace"], "/Users/tester/Desktop")).toBe("/workspace")

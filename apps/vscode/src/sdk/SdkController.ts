@@ -4,6 +4,7 @@
 // Controller but delegates session lifecycle (initTask, askResponse,
 // cancelTask, …) to the Cline SDK (@cline/core) and bridges SDK events to
 // the webview's gRPC streams.
+import { createHash } from "node:crypto"
 import * as fs from "node:fs/promises"
 import * as path from "node:path"
 import {
@@ -44,7 +45,17 @@ import { ensureMcpServersDirectoryExists, getWindowWorkspaceRoots } from "@/core
 import { clearSdkRemoteConfig, refreshSdkRemoteConfig } from "@/core/storage/remote-config/sdk-refresh"
 import { StateManager } from "@/core/storage/StateManager"
 import { WorkspaceRootManager } from "@/core/workspace/WorkspaceRootManager"
+import { startDevelopmentExecutionTask, type DevelopmentExecutionState } from "@/core/workspace/DevelopmentExecution"
+import { approveDebuggingProposal, assertDebuggingProposalApproved, type DebuggingProposal } from "@/core/workspace/DebuggingEvidence"
+import { DevelopmentExecutionSessionBridge, normalizeApprovedRelativePath } from "@/core/workspace/DevelopmentExecutionSessionBridge"
+import { createControlledRepairLoop, finishControlledRepairAttemptFromObservedPaths, startControlledRepairAttempt, type ControlledRepairLoop, type RepairAttemptResult } from "@/core/workspace/ControlledRepairLoop"
+import { formatControlledRepairReport } from "@/core/workspace/ControlledRepairReport"
+import { createControlledRepairValidationCheck } from "@/core/workspace/ControlledRepairValidation"
+import type { RepairValidationCheck } from "@/core/workspace/ControlledRepairLoop"
+import type { TerminalCompletionDetails } from "@/integrations/terminal/types"
+import { routeDevelopmentExecutionToolApproval } from "@/core/workspace/DevelopmentExecutionApproval"
 import { HostProvider } from "@/hosts/host-provider"
+import { appendProjectMemoryPromptContext } from "@/hosts/vscode/project-memory-prompt-context"
 import { VscodeTerminalManager } from "@/hosts/vscode/terminal/VscodeTerminalManager"
 import { ExtensionRegistryInfo } from "@/registry"
 import { OcaAuthService } from "@/services/auth/oca/OcaAuthService"
@@ -223,6 +234,10 @@ export class Controller {
 	private followups: SdkFollowupCoordinator
 	private taskControl: SdkTaskControlCoordinator
 	private taskStart: SdkTaskStartCoordinator
+	private readonly developmentExecutionBridge = new DevelopmentExecutionSessionBridge()
+	private readonly controlledRepairValidationChecks = new Map<string, Map<string, RepairValidationCheck>>()
+	private readonly controlledRepairLoops = new Map<string, ControlledRepairLoop>()
+	private readonly controlledRepairDiffReferences = new Map<string, string[]>()
 	private compaction: SdkCompactionCoordinator
 	private sessionEvents: SdkSessionEventCoordinator
 	private cloud!: SdkCloudSessionCoordinator
@@ -399,6 +414,15 @@ export class Controller {
 		this.diffEdits = new SdkDiffEditCoordinator({
 			getCwd: () => this.getWorkspaceRoot(),
 			isBackgroundEditEnabled: () => !!this.stateManager.getGlobalSettingsKey("backgroundEditEnabled"),
+			onAppliedEdit: (context, changedPaths, diffReference) => {
+				const conversationId = context.conversationId
+				if (conversationId && this.developmentExecutionBridge.hasBinding(conversationId)) {
+					this.developmentExecutionBridge.recordAppliedPaths(conversationId, changedPaths)
+					const references = this.controlledRepairDiffReferences.get(conversationId) ?? []
+					references.push(diffReference)
+					this.controlledRepairDiffReferences.set(conversationId, references)
+				}
+			},
 		})
 		this.interactions = new SdkInteractionCoordinator({
 			messages: this.messages,
@@ -427,7 +451,16 @@ export class Controller {
 		this.sessions = new SdkSessionLifecycle({
 			mcpHub: this.mcpHub,
 			telemetry: this.sdkTelemetry.telemetry,
-			requestToolApproval: (request) => this.interactions.handleRequestToolApproval(request),
+			requestToolApproval: async (request) => {
+				const workspaceRoot = this.developmentExecutionBridge.hasBinding(request.conversationId ?? "")
+					? await this.getWorkspaceRoot()
+					: undefined
+				return routeDevelopmentExecutionToolApproval(
+					this.developmentExecutionBridge,
+					{ ...request, workspaceRoot },
+					() => this.interactions.handleRequestToolApproval(request),
+				)
+			},
 			askQuestion: (question, options, context) => this.interactions.handleAskQuestion(question, options, context),
 			editorExecutor: (input, cwd, context) => this.diffEdits.executeEditorTool(input, cwd, context),
 			applyPatchExecutor: (input, cwd, context) => this.diffEdits.executeApplyPatchTool(input, cwd, context),
@@ -667,6 +700,7 @@ export class Controller {
 			buildStartSessionInput,
 			createHistoryItemFromSession,
 			clearTask: async () => {
+				this.developmentExecutionBridge.clearAll()
 				this.pendingStartRetry = undefined
 				await this.taskControl.clearTask()
 			},
@@ -783,6 +817,10 @@ export class Controller {
 			getTurnPhase: () => this.turnStateTracker.currentPhase,
 			captureProviderApiError: (event) => this.captureProviderFailure(event),
 			beginProviderFailureTelemetryTurn: () => this.beginProviderFailureTelemetryTurn(),
+			onDevelopmentExecutionTaskFinished: (sessionId, result) => {
+				const terminalState = this.developmentExecutionBridge.finish(sessionId, result)
+				if (terminalState) Logger.log(`[BF2B] Development execution task finished: ${sessionId} (${terminalState.status})`)
+			},
 		})
 		// Subscribe to MCP tool list changes so we can restart the SDK session
 		// when servers are added/removed/reconnected. The SDK's DefaultSessionBuilder
@@ -1059,6 +1097,10 @@ export class Controller {
 
 	async dispose(): Promise<void> {
 		this.providerConfigStoreSubscription.dispose()
+		this.developmentExecutionBridge.clearAll()
+		this.controlledRepairValidationChecks.clear()
+		this.controlledRepairLoops.clear()
+		this.controlledRepairDiffReferences.clear()
 		// Clear the remote config timer to prevent stale fetches
 		if (this.remoteConfigTimer) {
 			clearInterval(this.remoteConfigTimer)
@@ -1227,24 +1269,39 @@ export class Controller {
 	 */
 	private async resolveContextMentions(text: string): Promise<string> {
 		const withCommands = await this.resolveSlashCommands(text)
+		let resolved = withCommands
 
-		// Quick check: skip mention parsing if there are no @ mentions
-		if (!mentionRegexGlobal.test(withCommands)) {
-			return withCommands
-		}
-		// Reset lastIndex since RegExp.test() advances it for global regexes
+		// Reset lastIndex before and after testing this global expression.
 		mentionRegexGlobal.lastIndex = 0
+		const hasMentions = mentionRegexGlobal.test(withCommands)
+		mentionRegexGlobal.lastIndex = 0
+		if (hasMentions) {
+			try {
+				const cwd = await this.getWorkspaceRoot()
+				const urlContentFetcher = new UrlContentFetcher()
+				const workspaceManager = await this.ensureWorkspaceManager()
+				resolved = await parseMentions(withCommands, cwd, urlContentFetcher, undefined, workspaceManager)
+				Logger.log(`[SdkController] Resolved context mentions (${withCommands.length} → ${resolved.length} chars)`)
+			} catch (error) {
+				Logger.error("[SdkController] Failed to resolve context mentions, using raw text:", error)
+			}
+		}
 
+		// Memory is limited to an explicitly opened local workspace. Never use
+		// the no-workspace fallback or append local notes to a cloud task.
 		try {
-			const cwd = await this.getWorkspaceRoot()
-			const urlContentFetcher = new UrlContentFetcher()
-			const workspaceManager = await this.ensureWorkspaceManager()
-			const resolved = await parseMentions(withCommands, cwd, urlContentFetcher, undefined, workspaceManager)
-			Logger.log(`[SdkController] Resolved context mentions (${withCommands.length} → ${resolved.length} chars)`)
-			return resolved
+			const { paths } = await HostProvider.workspace.getWorkspacePaths({})
+			const workspaceRoot = paths?.find((workspacePath) => workspacePath.trim().length > 0)
+			if (!workspaceRoot || (this.task && this.cloud.isCloudSessionId(this.task.taskId)) || this.cloudTaskTarget.view().target !== "local") return resolved
+			return appendProjectMemoryPromptContext({
+				prompt: resolved,
+				query: withCommands,
+				workspaceRoot,
+				cloudTarget: "local",
+			})
 		} catch (error) {
-			Logger.error("[SdkController] Failed to resolve context mentions, using raw text:", error)
-			return withCommands
+			Logger.warn("[SdkController] Project memory context skipped:", error)
+			return resolved
 		}
 	}
 
@@ -1583,6 +1640,273 @@ export class Controller {
 		await this.postStateToWebview()
 	}
 
+	/** Ask the user to approve the exact file scope before binding BF2B work to Cline. */
+	private async confirmDevelopmentExecutionScope(
+		planFingerprint: string,
+		taskId: string,
+		taskSummary: string,
+		workspaceRoot: string,
+		proposal: DebuggingProposal,
+	): Promise<DebuggingProposal | undefined> {
+		if (typeof workspaceRoot !== "string" || !path.isAbsolute(workspaceRoot)) {
+			throw new Error("A valid absolute workspace root is required for scope approval")
+		}
+		if (typeof taskSummary !== "string" || !taskSummary.trim() || taskSummary.length > 2000) {
+			throw new Error("A non-empty task summary of at most 2,000 characters is required for scope approval")
+		}
+		if (proposal.planFingerprint !== planFingerprint || proposal.approval !== "pending") throw new Error("A current pending debugging proposal is required for scope approval")
+		const normalizedPaths = proposal.proposedPaths.map(normalizeApprovedRelativePath)
+		if (new Set(normalizedPaths).size !== normalizedPaths.length) {
+			throw new Error("The approved file scope contains duplicate paths")
+		}
+		const detail = [
+			`Plan: ${planFingerprint}`,
+			`Task: ${taskId}`,
+			`Task summary: ${taskSummary.trim()}`,
+			`Workspace: ${path.resolve(workspaceRoot)}`,
+			`Evidence: ${proposal.evidenceIds.join(", ")}`,
+			`Hypotheses:`,
+			...proposal.hypotheses.map((hypothesis) => `• ${hypothesis.description} [${hypothesis.evidenceIds.join(", ")}]`),
+			`Exact editable files (${normalizedPaths.length}):`,
+			...normalizedPaths.map((filePath) => `• ${filePath}`),
+		].join("\n")
+		const response = await HostProvider.window.showMessage(
+			ShowMessageRequest.create({
+				type: ShowMessageType.WARNING,
+				message: `Authorize this BF2B task to edit exactly ${normalizedPaths.length} file(s)?`,
+				options: {
+					modal: true,
+					items: ["Approve exact file scope", "Reject"],
+					detail,
+				},
+			}),
+		)
+		if (response.selectedOption !== "Approve exact file scope") return undefined
+		return approveDebuggingProposal({ ...proposal, proposedPaths: normalizedPaths }, planFingerprint)
+	}
+
+	/** Bind BF2B work only after a distinct modal confirmation of the exact file scope. */
+	async registerDevelopmentExecutionSession(
+		conversationId: string,
+		state: DevelopmentExecutionState,
+		taskId: string,
+		workspaceRoot: string,
+		taskSummary: string,
+		proposal: DebuggingProposal,
+	): Promise<boolean> {
+		if (this.isDisposed) throw new Error("SdkController is disposed")
+		const approvedProposal = await this.confirmDevelopmentExecutionScope(state.planFingerprint, taskId, taskSummary, workspaceRoot, proposal)
+		if (!approvedProposal) return false
+		assertDebuggingProposalApproved(approvedProposal, state.planFingerprint)
+		this.developmentExecutionBridge.register(conversationId, state, taskId, workspaceRoot, approvedProposal.proposedPaths)
+		return true
+	}
+
+	/** Refresh a bound execution after a task state transition; invalid states revoke the binding. */
+	updateDevelopmentExecutionSession(conversationId: string, state: DevelopmentExecutionState, taskId: string): void {
+		if (this.isDisposed) throw new Error("SdkController is disposed")
+		this.developmentExecutionBridge.update(conversationId, state, taskId)
+	}
+
+	clearDevelopmentExecutionSession(conversationId: string): void {
+		this.developmentExecutionBridge.clear(conversationId)
+		this.controlledRepairValidationChecks.delete(conversationId)
+		this.controlledRepairLoops.delete(conversationId)
+		this.controlledRepairDiffReferences.delete(conversationId)
+	}
+
+	/** Returns the immutable terminal ledger recorded from actual Cline events. */
+	getDevelopmentExecutionTerminalState(conversationId: string): DevelopmentExecutionState | undefined {
+		return this.developmentExecutionBridge.getTerminalState(conversationId)
+	}
+
+	/** Returns observed on-disk edit paths for the bound or terminal BF2B conversation. */
+	getDevelopmentExecutionAppliedPaths(conversationId: string): string[] {
+		return this.developmentExecutionBridge.getAppliedPaths(conversationId)
+	}
+
+	/** Returns required checks for the active BF2B repair, without exposing mutable loop state. */
+	getActiveControlledRepairRequiredCheckIds(): string[] {
+		const session = this.sessions.getActiveSession()
+		const loop = session ? this.controlledRepairLoops.get(session.sessionId) : undefined
+		return loop ? [...loop.requiredCheckIds] : []
+	}
+
+	/** Runs a user-selected validation against the controller-owned active repair loop. */
+	async runActiveControlledRepairValidation(checkId: string, command: string): Promise<RepairValidationCheck> {
+		const session = this.sessions.getActiveSession()
+		const loop = session ? this.controlledRepairLoops.get(session.sessionId) : undefined
+		if (!session || !loop) throw new Error("No active BF2B controlled repair is available")
+		return this.runControlledRepairValidation(session.sessionId, loop, checkId, command)
+	}
+
+	/** Finalizes and retains the report for the active repair using only controller-owned evidence. */
+	finishActiveControlledRepairAttemptReport(): { loop: ControlledRepairLoop; report: string } {
+		const session = this.sessions.getActiveSession()
+		const loop = session ? this.controlledRepairLoops.get(session.sessionId) : undefined
+		if (!session || !loop) throw new Error("No active BF2B controlled repair is available")
+		const result = this.finishControlledRepairAttemptReportFromExecution(session.sessionId, loop, {
+			attempt: loop.attempts.length + 1,
+		})
+		this.controlledRepairLoops.set(session.sessionId, result.loop)
+		return result
+	}
+
+	/** Revalidates the session after every asynchronous boundary in validation execution. */
+	private assertControlledRepairValidationSession(conversationId: string, loop: ControlledRepairLoop) {
+		const terminalState = this.developmentExecutionBridge.getTerminalState(conversationId)
+		if (!terminalState) throw new Error("BF2B execution session was revoked during validation")
+		if (terminalState.planFingerprint !== loop.planFingerprint) {
+			throw new Error("BF2B execution evidence belongs to a different repair plan")
+		}
+		if (terminalState.status !== "completed" || terminalState.cancelRequested || terminalState.tasks.some((task) => task.status !== "succeeded")) {
+			throw new Error("BF2B implementation session is no longer valid for validation")
+		}
+		if (loop.status !== "running" || loop.cancelRequested) throw new Error("No active repair attempt can accept validation")
+		return terminalState
+	}
+
+	/**
+	 * Runs one explicitly confirmed validation in the visible VS Code terminal.
+	 * The resulting check is retained internally and cannot be replaced by caller metadata.
+	 */
+	async runControlledRepairValidation(
+		conversationId: string,
+		loop: ControlledRepairLoop,
+		checkId: string,
+		command: string,
+	): Promise<RepairValidationCheck> {
+		this.assertControlledRepairValidationSession(conversationId, loop)
+		const normalizedId = checkId.trim()
+		if (!normalizedId || !loop.requiredCheckIds.includes(normalizedId)) {
+			throw new Error("Validation check is not required by this repair plan")
+		}
+		const normalizedCommand = command.trim()
+		if (!normalizedCommand || normalizedCommand.length > 1000) throw new Error("Invalid validation command")
+		const attemptKey = `${loop.planFingerprint}:${loop.attempts.length + 1}:${normalizedId}`
+		const existing = this.controlledRepairValidationChecks.get(conversationId)?.get(attemptKey)
+		if (existing) throw new Error("This validation check has already been recorded for the current attempt")
+
+		const approval = await HostProvider.window.showMessage(
+			ShowMessageRequest.create({
+				type: ShowMessageType.WARNING,
+				message: `Run validation “${normalizedId}” in the visible VS Code terminal?`,
+				options: {
+					modal: true,
+					items: ["Run exact command", "Cancel"],
+					detail: normalizedCommand,
+				},
+			}),
+		)
+		this.assertControlledRepairValidationSession(conversationId, loop)
+		if (approval.selectedOption !== "Run exact command") {
+			const check: RepairValidationCheck = {
+				id: normalizedId,
+				status: "cancelled",
+				command: normalizedCommand,
+				durationMs: 0,
+				detail: "The user cancelled this validation before execution.",
+			}
+			this.storeControlledRepairValidationCheck(conversationId, attemptKey, check)
+			return check
+		}
+
+		const startedAt = Date.now()
+		let process: ReturnType<VscodeTerminalManager["runCommand"]> | undefined
+		let completion: TerminalCompletionDetails | undefined
+		try {
+			const workspaceRoot = await this.getWorkspaceRoot()
+			this.assertControlledRepairValidationSession(conversationId, loop)
+			const manager = this._terminalManager ?? (this._terminalManager = new VscodeTerminalManager())
+			this.applyTerminalSettings(manager)
+			const terminal = await manager.getOrCreateTerminal(workspaceRoot)
+			this.assertControlledRepairValidationSession(conversationId, loop)
+			process = manager.runCommand(terminal, normalizedCommand)
+			await process
+			completion = process.getCompletionDetails?.()
+		} catch (error) {
+			Logger.warn("[SdkController] Controlled repair validation could not be observed:", error)
+			completion = process?.getCompletionDetails?.()
+		}
+		const check = createControlledRepairValidationCheck(normalizedId, {
+			command: normalizedCommand,
+			durationMs: Math.max(0, Date.now() - startedAt),
+			completion,
+		})
+		this.assertControlledRepairValidationSession(conversationId, loop)
+		this.storeControlledRepairValidationCheck(conversationId, attemptKey, check)
+		return check
+	}
+
+	private storeControlledRepairValidationCheck(conversationId: string, key: string, check: RepairValidationCheck): void {
+		let checks = this.controlledRepairValidationChecks.get(conversationId)
+		if (!checks) {
+			checks = new Map<string, RepairValidationCheck>()
+			this.controlledRepairValidationChecks.set(conversationId, checks)
+		}
+		if (checks.has(key)) throw new Error("Validation evidence is immutable once recorded")
+		checks.set(key, check)
+	}
+
+	/**
+	 * Completes a repair attempt from the terminal BF2B execution ledger and its observed edits.
+	 * Diff evidence is derived from observed file contents; validation evidence comes from the VS Code terminal.
+	 */
+	finishControlledRepairAttemptFromExecution(
+		conversationId: string,
+		loop: ControlledRepairLoop,
+		result: Pick<RepairAttemptResult, "attempt"> & Pick<RepairAttemptResult, "checkpointReference">,
+	): ControlledRepairLoop {
+		const terminalState = this.developmentExecutionBridge.getTerminalState(conversationId)
+		if (!terminalState) throw new Error("BF2B execution has no recorded terminal state")
+		if (terminalState.planFingerprint !== loop.planFingerprint) {
+			throw new Error("BF2B execution evidence belongs to a different repair plan")
+		}
+		if (terminalState.status !== "completed" || terminalState.tasks.some((task) => task.status !== "succeeded")) {
+			throw new Error("BF2B implementation task must complete successfully before reporting")
+		}
+		const appliedPaths = this.developmentExecutionBridge.getAppliedPaths(conversationId)
+		const attemptKeyPrefix = `${loop.planFingerprint}:${loop.attempts.length + 1}:`
+		const recordedChecks = this.controlledRepairValidationChecks.get(conversationId)
+		const checks = loop.requiredCheckIds.map((id) => recordedChecks?.get(attemptKeyPrefix + id))
+		if (checks.some((check) => !check)) {
+			throw new Error("Every required validation must be executed and recorded in the VS Code terminal before reporting")
+		}
+		const diffReferences = this.controlledRepairDiffReferences.get(conversationId) ?? []
+		if (diffReferences.length === 0) throw new Error("A trusted before/after file-content diff must be observed before reporting")
+		const diffReference = `sha256:${createHash("sha256").update(diffReferences.join("\\n")).digest("hex")}`
+		const completed = finishControlledRepairAttemptFromObservedPaths(loop, {
+			attempt: result.attempt,
+			checkpointReference: result.checkpointReference,
+			diffReference,
+			checks: checks as RepairValidationCheck[],
+			scopeDrift: false,
+		}, {
+			planFingerprint: terminalState.planFingerprint,
+			appliedPaths,
+		})
+		if (completed.attempts.length > loop.attempts.length) {
+			const recorded = this.controlledRepairValidationChecks.get(conversationId)
+			for (const id of loop.requiredCheckIds) recorded?.delete(attemptKeyPrefix + id)
+			this.controlledRepairDiffReferences.delete(conversationId)
+		}
+		return completed
+	}
+
+	/**
+	 * Finishes the evidence-bound repair attempt and formats its auditable report.
+	 * The report is generated only from the returned loop; no terminal task success
+	 * is treated as proof that build, lint, typecheck, or tests passed.
+	 */
+	finishControlledRepairAttemptReportFromExecution(
+		conversationId: string,
+		loop: ControlledRepairLoop,
+		result: Pick<RepairAttemptResult, "attempt"> & Pick<RepairAttemptResult, "checkpointReference">,
+	): { loop: ControlledRepairLoop; report: string } {
+		const completedLoop = this.finishControlledRepairAttemptFromExecution(conversationId, loop, result)
+		return { loop: completedLoop, report: formatControlledRepairReport(completedLoop) }
+	}
+
 	// ---- Task lifecycle ----
 
 	async initTask(
@@ -1593,11 +1917,61 @@ export class Controller {
 		taskSettings?: Partial<Settings>,
 		cloudTarget?: CloudTarget,
 	): Promise<string | undefined> {
+		return this.initTaskInternal(prompt, images, files, historyItem, taskSettings, cloudTarget)
+	}
+
+	/** Start one task from an already-approved BF2B execution. */
+	async initApprovedDevelopmentExecutionTask(
+		prompt: string,
+		state: DevelopmentExecutionState,
+		taskId: string,
+		approvedPlanFingerprint: string,
+		proposal: DebuggingProposal,
+		images?: string[],
+		files?: string[],
+		taskSettings?: Partial<Settings>,
+	): Promise<string | undefined> {
+		if (this.isDisposed) throw new Error("SdkController is disposed")
+		const workspaceRoot = await this.getWorkspaceRoot()
+		const runningState = startDevelopmentExecutionTask(state, taskId, approvedPlanFingerprint)
+		const approvedProposal = await this.confirmDevelopmentExecutionScope(approvedPlanFingerprint, taskId, prompt, workspaceRoot, proposal)
+		if (!approvedProposal) return undefined
+		assertDebuggingProposalApproved(approvedProposal, approvedPlanFingerprint)
+		return this.initTaskInternal(
+			prompt,
+			images,
+			files,
+			undefined,
+			taskSettings,
+			undefined,
+			(conversationId) => {
+				const loop = startControlledRepairAttempt(
+					createControlledRepairLoop(approvedPlanFingerprint, approvedProposal),
+					approvedProposal,
+					approvedPlanFingerprint,
+				)
+				this.controlledRepairLoops.set(conversationId, loop)
+				this.developmentExecutionBridge.register(conversationId, runningState, taskId, workspaceRoot, approvedProposal.proposedPaths)
+			},
+			(conversationId) => {
+				this.controlledRepairLoops.delete(conversationId)
+				this.developmentExecutionBridge.clear(conversationId)
+			},
+		)
+	}
+
+	private async initTaskInternal(
+		prompt?: string,
+		images?: string[],
+		files?: string[],
+		historyItem?: HistoryItem,
+		taskSettings?: Partial<Settings>,
+		cloudTarget?: CloudTarget,
+		onSessionStarted?: (sessionId: string) => void,
+		onSessionStartFailed?: (sessionId: string) => void,
+	): Promise<string | undefined> {
 		if (cloudTarget) {
-			// Register the cloud start before the first await so a Cancel that
-			// arrives while remote config is still loading finds it and stops it.
-			// The coordinator moves the turn phase to streaming only once the
-			// start is still current and its task view is installed.
+			if (onSessionStarted) throw new Error("BF2B development executions cannot start on a cloud session")
 			const startCloudTask = this.cloud.beginCloudTask({
 				prompt: prompt ?? "",
 				images,
@@ -1608,17 +1982,19 @@ export class Controller {
 			this.pendingStartRetry = undefined
 			return startCloudTask()
 		}
-		// The webview asks for trust in place of the chat; this covers the entry
-		// points that skip it, such as editor commands.
-		if (await this.getUntrustedWorkspacePath()) {
-			return undefined
-		}
+		if (await this.getUntrustedWorkspacePath()) return undefined
 		await this.waitForInitialRemoteConfig()
-		// A new task is starting — the agent is about to stream.
 		this.turnStateTracker.set("streaming")
-		// Clear the previous turn's completion signal so this turn's phase is computed fresh.
 		this.messageTranslatorState.clearTurnOutcome()
-		return this.taskStart.initTask(prompt, images, files, historyItem, taskSettings)
+		return this.taskStart.initTask(
+			prompt,
+			images,
+			files,
+			historyItem,
+			taskSettings,
+			onSessionStarted,
+			onSessionStartFailed ?? (onSessionStarted ? (sessionId) => this.developmentExecutionBridge.clear(sessionId) : undefined),
+		)
 	}
 
 	/**
@@ -1641,6 +2017,13 @@ export class Controller {
 	}
 
 	async cancelTask(): Promise<void> {
+		const activeSession = this.sessions.getActiveSession()
+		if (activeSession) {
+			this.developmentExecutionBridge.cancel(activeSession.sessionId)
+			this.controlledRepairValidationChecks.delete(activeSession.sessionId)
+			this.controlledRepairLoops.delete(activeSession.sessionId)
+			this.controlledRepairDiffReferences.delete(activeSession.sessionId)
+		}
 		// Fence first: mark resumable and invalidate provisioning before any abort await,
 		// so straggler work cannot restore the cancelled turn's streaming state.
 		this.turnStateTracker.set("resumable")
@@ -1705,6 +2088,10 @@ export class Controller {
 	}
 
 	async clearTask(): Promise<void> {
+		this.developmentExecutionBridge.clearAll()
+		this.controlledRepairValidationChecks.clear()
+		this.controlledRepairLoops.clear()
+		this.controlledRepairDiffReferences.clear()
 		this.pendingStartRetry = undefined
 		// No active task — UI returns to idle (input enabled, no buttons/thinking).
 		this.turnStateTracker.set("idle")

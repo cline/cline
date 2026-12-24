@@ -364,6 +364,47 @@ describe("SdkDiffEditCoordinator", () => {
 		expect(previews[0].closed).toBe(1)
 	})
 
+	it("reports only an editor path whose bytes changed after a successful write", async () => {
+		await writeFile("a.ts", "old content")
+		fallbackEditor.mockImplementationOnce(async () => {
+			await fs.writeFile(path.join(tempDir, "a.ts"), "new content")
+			return "written"
+		})
+		const onAppliedEdit = vi.fn()
+		coordinator = makeCoordinator({ onAppliedEdit })
+		const context = { ...makeContext("tc-proof"), conversationId: "conversation-proof" }
+		await coordinator.executeEditorTool({ path: "a.ts", old_text: "old", new_text: "new" }, tempDir, context)
+		expect(onAppliedEdit).toHaveBeenCalledExactlyOnceWith(context, ["a.ts"], expect.stringMatching(/^sha256:[a-f0-9]{64}$/))
+	})
+
+	it("does not report editor evidence when the executor fails or leaves bytes unchanged", async () => {
+		await writeFile("a.ts", "old content")
+		const onAppliedEdit = vi.fn()
+		coordinator = makeCoordinator({ onAppliedEdit })
+		fallbackEditor.mockRejectedValueOnce(new Error("disk failure"))
+		await expect(coordinator.executeEditorTool({ path: "a.ts", old_text: "old", new_text: "new" }, tempDir, {
+			...makeContext("tc-fail"), conversationId: "conversation-proof",
+		})).rejects.toThrow("disk failure")
+		expect(onAppliedEdit).not.toHaveBeenCalled()
+		fallbackEditor.mockResolvedValueOnce("no actual write")
+		await coordinator.executeEditorTool({ path: "a.ts", old_text: "old", new_text: "new" }, tempDir, {
+			...makeContext("tc-same"), conversationId: "conversation-proof",
+		})
+		expect(onAppliedEdit).not.toHaveBeenCalled()
+	})
+
+	it("fails closed when any before/after file snapshot is unreadable", async () => {
+		await fs.mkdir(path.join(tempDir, "a.ts"))
+		const onAppliedEdit = vi.fn()
+		coordinator = makeCoordinator({ onAppliedEdit })
+		await coordinator.executeEditorTool(
+			{ path: "a.ts", old_text: "old", new_text: "new" },
+			tempDir,
+			{ ...makeContext("tc-unknown"), conversationId: "conversation-proof" },
+		)
+		expect(onAppliedEdit).not.toHaveBeenCalled()
+	})
+
 	it("closes the preview even when the write fails", async () => {
 		await writeFile("a.ts", "old content")
 		const input = { path: "a.ts", old_text: "old", new_text: "new" }
@@ -674,5 +715,26 @@ describe("SdkDiffEditCoordinator", () => {
 		expect(fallbackApplyPatch).toHaveBeenCalledOnce()
 		expect(previews).toHaveLength(0)
 		expect(showEditedFile).not.toHaveBeenCalled()
+	})
+
+	it("records apply_patch paths only after the executor changes on-disk content", async () => {
+		const callback = vi.fn(async (_context: AgentToolContext, _changedPaths: string[]) => {})
+		coordinator = makeCoordinator({ onAppliedEdit: callback })
+		await writeFile("patched.ts", "before\\n")
+		const patch = ["*** Begin Patch", "*** Update File: patched.ts", "@@", "-before", "+after", "*** End Patch"].join("\\n")
+		fallbackApplyPatch.mockImplementation(async () => {
+			await fs.writeFile(path.join(tempDir, "patched.ts"), "after\\n")
+			return "patched"
+		})
+
+		const result = await coordinator.executeApplyPatchTool(
+			{ input: patch },
+			tempDir,
+			{ ...makeContext("tc-patch"), conversationId: "conversation-patch" },
+		)
+
+		expect(result).toBe("patched")
+		expect(callback).toHaveBeenCalledTimes(1)
+		expect(callback.mock.calls[0][1]).toEqual(["patched.ts"])
 	})
 })

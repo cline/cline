@@ -1,19 +1,18 @@
 {
 	"name": "@cline/cli",
-	"displayName": "cline",
+	"displayName": "bf2b-dev-ai",
 	"version": "3.0.77",
-	"description": "Autonomous coding agent CLI - capable of creating/editing files, running commands, using the browser, and more",
+	"description": "BF2B-DEV-AI autonomous coding agent CLI.",
 	"type": "module",
 	"publishConfig": {
 		"access": "public"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/cline/cline.git",
+		"url": "git+https://github.com/bf2btrading-gif/BF2B-DEV-AI.git",
 		"directory": "apps/cli"
 	},
 	"keywords": [
-		"cline",
 		"claude",
 		"dev",
 		"mcp",
@@ -25,17 +24,20 @@
 		"sonnet",
 		"ai",
 		"llama",
-		"cli"
+		"cli",
+		"bf2b-dev-ai",
+		"bf2btrading"
 	],
 	"author": {
 		"name": "Cline Bot Inc."
 	},
 	"license": "Apache-2.0",
-	"homepage": "https://cline.bot",
+	"homepage": "https://github.com/bf2btrading-gif/BF2B-DEV-AI",
 	"bugs": {
-		"url": "https://github.com/cline/cline/issues"
+		"url": "https://github.com/bf2btrading-gif/BF2B-DEV-AI/issues"
 	},
 	"bin": {
+		"bf2b-dev-ai": "src/index.ts",
 		"cline": "src/index.ts"
 	},
 	"engines": {

@@ -75,6 +75,45 @@ describe("SdkSessionEventCoordinator", () => {
 		expect(options.postStateToWebview).not.toHaveBeenCalled()
 	})
 
+	it("reports BF2B success only when Cline confirms attempt_completion", async () => {
+		const { coordinator, options, event } = makeCoordinator({
+			translation: { messages: [], sessionEnded: false, turnComplete: true },
+		})
+		options.messageTranslatorState.setAttemptCompletionSeen()
+
+		await coordinator.handleSessionEvent(event)
+
+		expect(options.onDevelopmentExecutionTaskFinished).toHaveBeenCalledWith("session-123", { success: true })
+	})
+
+	it("does not treat an ordinary follow-up turn as a completed BF2B task", async () => {
+		const { coordinator, options, event } = makeCoordinator({
+			translation: { messages: [], sessionEnded: false, turnComplete: true },
+		})
+
+		await coordinator.handleSessionEvent(event)
+
+		expect(options.onDevelopmentExecutionTaskFinished).not.toHaveBeenCalled()
+	})
+
+	it("reports a terminal Cline error as a BF2B task failure", async () => {
+		const { coordinator, options, event } = makeCoordinator({
+			translation: {
+				messages: [{ ts: 1, type: "say", say: "error", text: "provider failed" }],
+				sessionEnded: false,
+				turnComplete: true,
+			},
+		})
+		options.messageTranslatorState.setErrorSeen()
+
+		await coordinator.handleSessionEvent(event)
+
+		expect(options.onDevelopmentExecutionTaskFinished).toHaveBeenCalledWith("session-123", {
+			success: false,
+			error: "provider failed",
+		})
+	})
+
 	it("marks turns complete through the session lifecycle", async () => {
 		const activeSession = makeActiveSession()
 		const { coordinator, options, event } = makeCoordinator({
@@ -420,6 +459,7 @@ function makeCoordinator(input: Partial<MakeCoordinatorInput> = {}) {
 		getTurnPhase: vi.fn(() => input.turnPhase ?? "streaming"),
 		captureProviderApiError: vi.fn(),
 		beginProviderFailureTelemetryTurn: vi.fn(),
+		onDevelopmentExecutionTaskFinished: vi.fn(),
 		translateSessionEvent: vi.fn(() => input.translation ?? { messages: [], sessionEnded: false, turnComplete: false }),
 		isClineFreeModel: input.isClineFreeModel,
 	} as unknown as SdkSessionEventCoordinatorOptions & {
@@ -432,6 +472,7 @@ function makeCoordinator(input: Partial<MakeCoordinatorInput> = {}) {
 		postStateToWebview: ReturnType<typeof vi.fn>
 		captureProviderApiError: ReturnType<typeof vi.fn>
 		beginProviderFailureTelemetryTurn: ReturnType<typeof vi.fn>
+		onDevelopmentExecutionTaskFinished: ReturnType<typeof vi.fn>
 		translateSessionEvent: ReturnType<typeof vi.fn>
 		messageTranslatorState: MessageTranslatorState
 	}

@@ -39,6 +39,8 @@ export interface SdkSessionEventCoordinatorOptions {
 	getTurnPhase?: () => TurnPhase
 	captureProviderApiError?: (event: ProviderFailureTelemetry) => void
 	beginProviderFailureTelemetryTurn?: () => void
+	/** Reports only authoritative BF2B task outcomes; ordinary follow-up turns remain active. */
+	onDevelopmentExecutionTaskFinished?: (sessionId: string, result: { success: true } | { success: false; error: string }) => void
 }
 
 export class SdkSessionEventCoordinator {
@@ -98,6 +100,17 @@ export class SdkSessionEventCoordinator {
 		}
 
 		if (activeSession) {
+			if ((result.sessionEnded || result.turnComplete) && !(!activeSession.isRunning && this.options.getTurnPhase?.() === "resumable")) {
+				if (this.options.messageTranslatorState.wasErrorSeen()) {
+					const diagnostic = result.messages.find((message) => message.type === "say" && message.say === "error")
+					this.options.onDevelopmentExecutionTaskFinished?.(event.payload.sessionId, {
+						success: false,
+						error: diagnostic?.type === "say" ? diagnostic.text || "Cline reported a terminal execution error" : "Cline reported a terminal execution error",
+					})
+				} else if (this.options.messageTranslatorState.wasAttemptCompletionSeen()) {
+					this.options.onDevelopmentExecutionTaskFinished?.(event.payload.sessionId, { success: true })
+				}
+			}
 			if (result.sessionEnded || result.turnComplete) {
 				// Authoritative UI phase at turn end. If the completion tool was used this turn
 				// the phase is "completed" (green box + Start New Task); otherwise the agent

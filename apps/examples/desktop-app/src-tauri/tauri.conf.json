@@ -1,6 +1,6 @@
 {
 	"$schema": "https://schema.tauri.app/config/2",
-	"productName": "Cline",
+	"productName": "BF2B-DEV-AI",
 	"version": "0.0.52",
 	"identifier": "bot.cline.app",
 	"build": {
@@ -13,7 +13,7 @@
 		"updater": {
 			"pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENEMTJDNzk2RUExQUY3RDEKUldUUjl4cnFsc2NTelYxNzlFR1NkWnI0VTM1V0hvQXRyOW0xV2c0bFhkL3dhdkdpNGhNRW1MQXEK",
 			"endpoints": [
-				"https://github.com/cline/cline/releases/download/desktop-latest/latest.json"
+				"https://github.com/bf2btrading-gif/BF2B-DEV-AI/releases/latest/download/latest.json"
 			]
 		}
 	},
@@ -21,7 +21,7 @@
 		"windows": [
 			{
 				"label": "main",
-				"title": "Cline",
+				"title": "BF2B-DEV-AI",
 				"width": 1500,
 				"height": 980,
 				"resizable": true,
@@ -38,10 +38,12 @@
 		"active": true,
 		"targets": "all",
 		"category": "DeveloperTool",
-		"shortDescription": "Cline AI coding agent",
-		"longDescription": "Cline is an AI coding agent. It reads your code, edits files, runs commands, and works through tasks with you in any project on your machine.",
-		"homepage": "https://cline.bot",
-		"externalBin": ["bin/cline-cli"],
+		"shortDescription": "BF2B-DEV-AI coding agent",
+		"longDescription": "BF2B-DEV-AI is an AI coding agent. It reads your code, edits files, runs commands, and works through tasks with you in any project on your machine.",
+		"homepage": "https://github.com/bf2btrading-gif/BF2B-DEV-AI",
+		"externalBin": [
+			"bin/cline-cli"
+		],
 		"resources": [
 			"icons/app/*.png",
 			"icons/app/macos/*.png",

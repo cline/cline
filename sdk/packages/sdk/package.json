@@ -1,10 +1,10 @@
 {
 	"name": "@cline/sdk",
-	"description": "Cline SDK - user-facing alias for @cline/core",
+	"description": "BF2B-DEV-AI SDK - user-facing alias for @cline/core",
 	"version": "0.2.3",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/cline/cline",
+		"url": "https://github.com/bf2btrading-gif/BF2B-DEV-AI",
 		"directory": "sdk/packages/sdk"
 	},
 	"type": "module",

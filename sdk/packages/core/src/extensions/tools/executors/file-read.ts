@@ -4,7 +4,6 @@
  * Built-in implementation for reading files using Node.js fs module.
  */
 
-import { createReadStream } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { createInterface } from "node:readline";
@@ -15,6 +14,7 @@ import {
 	TOOL_RESULT_CACHE_MISS,
 	ToolResultCache,
 } from "../../../session/services/tool-result-cache";
+import { readFileBufferWithPathProtection, readFileWithPathProtection } from "./secure-file-write";
 import type { ReadFileRequest } from "../schemas";
 import type { FileReadExecutor } from "../types";
 import {
@@ -239,7 +239,7 @@ export function createFileReadExecutor(
 		const imageMediaType = IMAGE_MEDIA_TYPES.get(extension);
 
 		// Check if file exists
-		const stat = await fs.stat(resolvedPath);
+		const stat = await fs.lstat(resolvedPath);
 
 		if (!stat.isFile()) {
 			throw new Error(`Path is not a file: ${resolvedPath}`);
@@ -254,7 +254,7 @@ export function createFileReadExecutor(
 			if (context.metadata?.modelSupportsImages !== true) {
 				throw new Error("Current model does not support image input");
 			}
-			const data = await fs.readFile(resolvedPath);
+			const data = await readFileBufferWithPathProtection(path.parse(resolvedPath).root, resolvedPath, maxFileSizeBytes);
 			return [
 				{
 					type: "text",
@@ -274,8 +274,14 @@ export function createFileReadExecutor(
 			);
 		}
 
+		const content = await readFileWithPathProtection(
+			path.parse(resolvedPath).root,
+			resolvedPath,
+			encoding,
+			MAX_TEXT_STREAM_BYTES,
+		);
 		return readTextWindow(
-			createReadStream(resolvedPath, { encoding }),
+			Readable.from([content]),
 			includeLineNumbers,
 			start_line,
 			end_line,

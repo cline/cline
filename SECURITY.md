@@ -1,22 +1,19 @@
 # Security Policy
 
-## Project status
+## Project
 
-As of 2026-12-16, Cline is in maintenance mode following Cline Bot Inc.'s [acquisition by Replit](https://cline.bot/announcement). The repository remains public and available, but it is no longer under active development, and security fixes are no longer guaranteed.
+BF2B-DEV-AI is maintained in this repository by its project maintainers. Security practices and supported release status are determined by the current repository state and published releases, not by the upstream Cline project's status.
 
 ## Supported Versions
 
-No version of Cline is actively supported. We may release fixes for serious issues at our discretion, but we make no commitment to patch, respond within any timeframe, or backport to older releases.
+Use the latest published BF2B-DEV-AI release where possible. Security fixes may be applied to the development branch before they are included in a release. This policy does not imply a response-time or backport guarantee for any particular version.
 
 ## Reporting a Vulnerability
 
-Our Bugcrowd Vulnerability Disclosure Program closed on 2026-12-16 and no longer accepts submissions. There is no bug bounty for this project.
+Please report suspected vulnerabilities privately through the repository's GitHub Security Advisories feature:
 
-If you believe you have found a serious vulnerability, you may report it via the project's GitHub Security Advisories function. Reports are reviewed on a best-effort basis, and we may not respond or issue a fix.
+https://github.com/bf2btrading-gif/BF2B-DEV-AI/security/advisories/new
 
-Reports submitted through Bugcrowd before 2026-12-15 will be communicated with individually.
+Avoid publishing exploit details or sensitive data in public issues. Include the affected version or commit, the relevant component, impact, and a minimal reproduction where safe to do so.
 
-## Thank you
-
-To everyone who reported issues, wrote patches, and helped keep Cline users safe over the life of this project: thank you.
-
+Reports are reviewed by the project maintainers on a best-effort basis. No response-time commitment or bug-bounty program is implied by this policy.

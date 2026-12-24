@@ -8,6 +8,7 @@
 
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import { readFileWithPathProtection, writeFileWithPathProtection } from "./secure-file-write";
 import type { AgentToolContext } from "@cline/shared";
 import type { ApplyPatchInput } from "../schemas";
 import type { ApplyPatchExecutor } from "../types";
@@ -50,27 +51,39 @@ export interface ApplyPatchExecutorOptions {
 
 	/**
 	 * Restrict relative-path file operations to paths inside cwd.
-	 * Absolute paths are always accepted as-is.
 	 * @default true
 	 */
 	restrictToCwd?: boolean;
+
+	/** Restrict absolute paths to cwd as well as relative paths. @default true */
+	restrictAbsoluteToCwd?: boolean;
+}
+
+function isPathWithinCwd(cwd: string, filePath: string): boolean {
+	const relative = path.relative(path.resolve(cwd), path.resolve(filePath));
+	return (
+		relative === "" ||
+		(relative !== ".." &&
+			!relative.startsWith(`..${path.sep}`) &&
+			!path.isAbsolute(relative))
+	);
 }
 
 function resolveFilePath(
 	cwd: string,
 	inputPath: string,
 	restrictToCwd: boolean,
+	restrictAbsoluteToCwd: boolean,
 ): string {
 	const isAbsoluteInput = path.isAbsolute(inputPath);
 	const resolved = isAbsoluteInput
 		? path.normalize(inputPath)
 		: path.resolve(cwd, inputPath);
-	if (!restrictToCwd || isAbsoluteInput) {
+	if (!restrictToCwd || (isAbsoluteInput && !restrictAbsoluteToCwd)) {
 		return resolved;
 	}
 
-	const rel = path.relative(cwd, resolved);
-	if (rel.startsWith("..") || path.isAbsolute(rel)) {
+	if (!isPathWithinCwd(cwd, resolved)) {
 		throw new DiffError(`Path must stay within cwd: ${inputPath}`);
 	}
 	return resolved;
@@ -207,6 +220,7 @@ async function loadFiles(
 	cwd: string,
 	encoding: BufferEncoding,
 	restrictToCwd: boolean,
+	restrictAbsoluteToCwd: boolean,
 ): Promise<LoadedFiles> {
 	const filesToLoad = extractFilesForOperations(lines, [
 		PATCH_MARKERS.UPDATE,
@@ -216,12 +230,17 @@ async function loadFiles(
 	const eols: Record<string, LineEnding> = {};
 
 	for (const filePath of filesToLoad) {
-		const absolutePath = resolveFilePath(cwd, filePath, restrictToCwd);
+		const absolutePath = resolveFilePath(cwd, filePath, restrictToCwd, restrictAbsoluteToCwd);
 		let fileContent: string;
 		try {
-			fileContent = await fs.readFile(absolutePath, encoding);
-		} catch {
-			throw new DiffError(`File not found: ${filePath}`);
+			fileContent = isPathWithinCwd(cwd, absolutePath)
+				? await readFileWithPathProtection(cwd, absolutePath, encoding)
+				: await fs.readFile(absolutePath, encoding);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+				throw new DiffError(`File not found: ${filePath}`);
+			}
+			throw error;
 		}
 		files[filePath] = fileContent.replace(/\r\n/g, "\n");
 		eols[filePath] = detectLineEnding(fileContent);
@@ -233,10 +252,13 @@ async function loadFiles(
 	for (const filePath of extractFilesForOperations(lines, [
 		PATCH_MARKERS.ADD,
 	])) {
-		const absolutePath = resolveFilePath(cwd, filePath, restrictToCwd);
+		const absolutePath = resolveFilePath(cwd, filePath, restrictToCwd, restrictAbsoluteToCwd);
 		try {
-			files[filePath] = await fs.readFile(absolutePath, encoding);
-		} catch {
+			files[filePath] = isPathWithinCwd(cwd, absolutePath)
+				? await readFileWithPathProtection(cwd, absolutePath, encoding)
+				: await fs.readFile(absolutePath, encoding);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 			// Missing file is the expected case for ADD.
 		}
 	}
@@ -318,13 +340,40 @@ async function applyChanges(
 	cwd: string,
 	encoding: BufferEncoding,
 	restrictToCwd: boolean,
+	restrictAbsoluteToCwd: boolean,
 ): Promise<string[]> {
+	// Reject operations that are not yet safe before applying any earlier
+	// changes. Otherwise a mixed patch could update files and only then fail
+	// when it reaches a secure DELETE or MOVE, leaving a partial application.
+	// Workspace targets keep secure I/O even when absolute paths may leave cwd.
+	for (const [filePath, change] of Object.entries(changes)) {
+		const sourceAbsPath = resolveFilePath(cwd, filePath, restrictToCwd, restrictAbsoluteToCwd);
+		const sourceSecure = isPathWithinCwd(cwd, sourceAbsPath);
+		let destSecure = false;
+		if (change.movePath) {
+			const moveAbsPath = resolveFilePath(cwd, change.movePath, restrictToCwd, restrictAbsoluteToCwd);
+			destSecure = isPathWithinCwd(cwd, moveAbsPath);
+		}
+		if (sourceSecure || destSecure) {
+			if (change.type === PatchActionType.DELETE) {
+				throw new DiffError("Secure DELETE is temporarily unavailable until descriptor-relative filesystem operations are implemented.");
+			}
+			if (change.type === PatchActionType.UPDATE && change.movePath) {
+				throw new DiffError("Secure MOVE is temporarily unavailable until descriptor-relative filesystem operations are implemented.");
+			}
+		}
+	}
+
 	const touched: string[] = [];
 
 	for (const [filePath, change] of Object.entries(changes)) {
-		const sourceAbsPath = resolveFilePath(cwd, filePath, restrictToCwd);
+		const sourceAbsPath = resolveFilePath(cwd, filePath, restrictToCwd, restrictAbsoluteToCwd);
+		const sourceSecure = isPathWithinCwd(cwd, sourceAbsPath);
 		switch (change.type) {
 			case PatchActionType.DELETE:
+				if (sourceSecure) {
+					throw new DiffError("Secure DELETE is temporarily unavailable until descriptor-relative filesystem operations are implemented.");
+				}
 				await fs.rm(sourceAbsPath, { force: true });
 				touched.push(`${filePath}: [deleted]`);
 				break;
@@ -332,8 +381,12 @@ async function applyChanges(
 				if (change.newContent === undefined) {
 					throw new DiffError(`Cannot create ${filePath} with no content`);
 				}
-				await fs.mkdir(path.dirname(sourceAbsPath), { recursive: true });
-				await fs.writeFile(sourceAbsPath, change.newContent, { encoding });
+				if (sourceSecure) {
+					await writeFileWithPathProtection(cwd, sourceAbsPath, change.newContent, encoding);
+				} else {
+					await fs.mkdir(path.dirname(sourceAbsPath), { recursive: true });
+					await fs.writeFile(sourceAbsPath, change.newContent, { encoding });
+				}
 				touched.push(filePath);
 				break;
 			case PatchActionType.UPDATE: {
@@ -348,13 +401,22 @@ async function applyChanges(
 						cwd,
 						change.movePath,
 						restrictToCwd,
+						restrictAbsoluteToCwd,
 					);
+					const destSecure = isPathWithinCwd(cwd, moveAbsPath);
+					if (sourceSecure || destSecure) {
+						throw new DiffError("Secure MOVE is temporarily unavailable until descriptor-relative filesystem operations are implemented.");
+					}
 					await fs.mkdir(path.dirname(moveAbsPath), { recursive: true });
 					await fs.writeFile(moveAbsPath, change.newContent, { encoding });
 					await fs.rm(sourceAbsPath, { force: true });
 					touched.push(`${filePath} -> ${change.movePath}`);
 				} else {
-					await fs.writeFile(sourceAbsPath, change.newContent, { encoding });
+					if (sourceSecure) {
+						await writeFileWithPathProtection(cwd, sourceAbsPath, change.newContent, encoding);
+					} else {
+						await fs.writeFile(sourceAbsPath, change.newContent, { encoding });
+					}
 					touched.push(filePath);
 				}
 				break;
@@ -376,13 +438,14 @@ export async function computePatchChanges(
 	cwd: string,
 	options: ApplyPatchExecutorOptions = {},
 ): Promise<{ changes: Record<string, PatchFileChange>; fuzz: number }> {
-	const { encoding = "utf-8", restrictToCwd = true } = options;
+	const { encoding = "utf-8", restrictToCwd = true, restrictAbsoluteToCwd = true } = options;
 	const normalizedInput = normalizePatchInput(patchText);
 	const loaded = await loadFiles(
 		normalizedInput.lines,
 		cwd,
 		encoding,
 		restrictToCwd,
+		restrictAbsoluteToCwd,
 	);
 	const parser = new PatchParser(normalizedInput.lines, loaded.files);
 	const { patch, fuzz } = parser.parse();
@@ -399,7 +462,7 @@ export async function computePatchChanges(
 export function createApplyPatchExecutor(
 	options: ApplyPatchExecutorOptions = {},
 ): ApplyPatchExecutor {
-	const { encoding = "utf-8", restrictToCwd = true } = options;
+	const { encoding = "utf-8", restrictToCwd = true, restrictAbsoluteToCwd = true } = options;
 
 	return async (
 		input: ApplyPatchInput,
@@ -409,8 +472,9 @@ export function createApplyPatchExecutor(
 		const { changes, fuzz } = await computePatchChanges(input.input, cwd, {
 			encoding,
 			restrictToCwd,
+			restrictAbsoluteToCwd,
 		});
-		const touched = await applyChanges(changes, cwd, encoding, restrictToCwd);
+		const touched = await applyChanges(changes, cwd, encoding, restrictToCwd, restrictAbsoluteToCwd);
 
 		const responseLines = [
 			"Successfully applied patch to the following files:",

@@ -9,6 +9,7 @@ import {
 	PatchActionType,
 } from "@cline/core"
 import type { AgentToolContext } from "@cline/shared"
+import { createHash } from "node:crypto"
 import * as fs from "fs/promises"
 import * as path from "path"
 import { HostProvider } from "@/hosts/host-provider"
@@ -29,6 +30,8 @@ const AUTO_APPROVE_PREVIEW_LINGER_MS = 1_500
  */
 const PREVIEW_OPEN_TIMEOUT_MS = 5_000
 
+type EditFileSnapshot = { kind: "file"; bytes: Buffer } | { kind: "missing" } | { kind: "unknown" }
+
 export interface SdkDiffEditCoordinatorOptions {
 	/** Workspace root used to resolve relative tool paths. */
 	getCwd: () => Promise<string>
@@ -46,6 +49,8 @@ export interface SdkDiffEditCoordinatorOptions {
 	previewOpenTimeoutMs?: number
 	/** Injectable for tests. Defaults to opening the file via the host's showTextDocument. */
 	showEditedFile?: (absolutePath: string) => Promise<void>
+	/** Receives only paths whose on-disk contents changed after a successful write. */
+	onAppliedEdit?: (context: AgentToolContext, changedPaths: string[], diffReference: string) => Promise<void> | void
 }
 
 interface DiffEditSession {
@@ -83,8 +88,8 @@ export class SdkDiffEditCoordinator {
 	private readonly previewOpenTimeoutMs: number
 
 	constructor(private readonly options: SdkDiffEditCoordinatorOptions) {
-		this.fallbackEditorExecutor = options.fallbackEditorExecutor ?? createEditorExecutor()
-		this.fallbackApplyPatchExecutor = options.fallbackApplyPatchExecutor ?? createApplyPatchExecutor()
+		this.fallbackEditorExecutor = options.fallbackEditorExecutor ?? createEditorExecutor({ restrictAbsoluteToCwd: true })
+		this.fallbackApplyPatchExecutor = options.fallbackApplyPatchExecutor ?? createApplyPatchExecutor({ restrictAbsoluteToCwd: true })
 		this.autoApprovePreviewLingerMs = options.autoApprovePreviewLingerMs ?? AUTO_APPROVE_PREVIEW_LINGER_MS
 		this.previewOpenTimeoutMs = options.previewOpenTimeoutMs ?? PREVIEW_OPEN_TIMEOUT_MS
 	}
@@ -118,7 +123,13 @@ export class SdkDiffEditCoordinator {
 	async executeEditorTool(input: EditFileInput, cwd: string, context: AgentToolContext): Promise<string> {
 		const toolCallId = context.toolCallId ?? ""
 		const hadPreApprovalPreview = this.sessions.has(toolCallId)
+		let evidence: Map<string, EditFileSnapshot> | undefined
 		try {
+			try {
+				evidence = await this.captureEditEvidence(cwd, [resolveEditPath(cwd, input.path)])
+			} catch {
+				// Evidence collection is observational and must not change executor semantics.
+			}
 			if (!hadPreApprovalPreview && !this.options.isBackgroundEditEnabled()) {
 				// Auto-approved (or hook-approved) edit: no preview was opened at approval
 				// time, so show one now. Best-effort — never blocks the edit.
@@ -129,6 +140,7 @@ export class SdkDiffEditCoordinator {
 				}
 			}
 			const result = await this.fallbackEditorExecutor(input, cwd, context)
+			await this.reportAppliedEdit(context, cwd, evidence)
 			if (!hadPreApprovalPreview && this.sessions.get(toolCallId)?.preview) {
 				// Keep the auto-approve preview visible briefly after the write; an abort
 				// just cuts the linger short (the edit has already been applied).
@@ -154,6 +166,8 @@ export class SdkDiffEditCoordinator {
 		// The pre-approval preview is discarded before the patch applies, so remember
 		// which file it showed for the post-edit reveal.
 		const preApprovalRevealPath = this.livePreviewRevealPath(toolCallId)
+		const evidencePaths = await this.getPatchEvidencePaths(input, cwd)
+		const evidence = evidencePaths ? await this.captureEditEvidence(cwd, evidencePaths) : undefined
 		try {
 			if (hadPreApprovalPreview) {
 				await this.discardPreview(toolCallId)
@@ -166,6 +180,7 @@ export class SdkDiffEditCoordinator {
 			}
 
 			const result = await this.fallbackApplyPatchExecutor(input, cwd, context)
+			await this.reportAppliedEdit(context, cwd, evidence)
 			if (!hadPreApprovalPreview && this.sessions.get(toolCallId)?.preview) {
 				await lingerDelay(this.autoApprovePreviewLingerMs, context.signal)
 			}
@@ -175,6 +190,84 @@ export class SdkDiffEditCoordinator {
 			return result
 		} finally {
 			await this.discardPreview(toolCallId)
+		}
+	}
+
+	/** Best-effort pre-write snapshot. Unknown/unreadable files never become change evidence. */
+	private async captureEditEvidence(cwd: string, absolutePaths: string[]): Promise<Map<string, EditFileSnapshot>> {
+		const snapshots = new Map<string, EditFileSnapshot>()
+		for (const absolutePath of new Set(absolutePaths)) {
+			try {
+				snapshots.set(absolutePath, { kind: "file", bytes: await fs.readFile(absolutePath) })
+			} catch (error) {
+				snapshots.set(absolutePath, (error as NodeJS.ErrnoException).code === "ENOENT" ? { kind: "missing" } : { kind: "unknown" })
+			}
+		}
+		return snapshots
+	}
+
+	private async getPatchEvidencePaths(input: ApplyPatchInput, cwd: string): Promise<string[] | undefined> {
+		try {
+			if (typeof input?.input !== "string" || !input.input.trim()) return undefined
+			const { changes } = await computePatchChanges(input.input, cwd)
+			const paths = new Set<string>()
+			for (const [filePath, change] of Object.entries(changes)) {
+				paths.add(resolveEditPath(cwd, filePath))
+				if (change.movePath) paths.add(resolveEditPath(cwd, change.movePath))
+			}
+			return [...paths]
+		} catch {
+			return undefined
+		}
+	}
+
+	private async reportAppliedEdit(context: AgentToolContext, cwd: string, before: Map<string, EditFileSnapshot> | undefined): Promise<void> {
+		if (!before || !this.options.onAppliedEdit || !context.conversationId) return
+		const changedPaths: string[] = []
+		const diffHash = createHash("sha256")
+		// Length-prefixed fields make the digest unambiguous even when file bytes
+		// contain separator-like byte sequences.
+		const updateField = (tag: string, value: Buffer) => {
+			const header = Buffer.allocUnsafe(5)
+			header.writeUInt8(tag.charCodeAt(0), 0)
+			header.writeUInt32BE(value.length, 1)
+			diffHash.update(header).update(value)
+		}
+		diffHash.update("BF2B_EDIT_EVIDENCE_V1\\0")
+		let incompleteEvidence = false
+		for (const [absolutePath, previous] of before) {
+			let current: EditFileSnapshot
+			try {
+				current = { kind: "file", bytes: await fs.readFile(absolutePath) }
+			} catch (error) {
+				current = (error as NodeJS.ErrnoException).code === "ENOENT" ? { kind: "missing" } : { kind: "unknown" }
+			}
+			if (previous.kind === "unknown" || current.kind === "unknown") {
+				incompleteEvidence = true
+				continue
+			}
+			const unchanged = previous.kind === "missing"
+				? current.kind === "missing"
+				: current.kind === "file" && previous.bytes.equals(current.bytes)
+			if (unchanged) continue
+			const relativePath = path.relative(cwd, absolutePath)
+			if (!relativePath || relativePath === "." || relativePath.startsWith("..") || path.isAbsolute(relativePath)) continue
+			const normalizedPath = relativePath.split(path.sep).join("/")
+			changedPaths.push(normalizedPath)
+			// Hash the observed before/after bytes, not model-supplied patch text.
+			updateField("p", Buffer.from(normalizedPath, "utf8"))
+			updateField("b", Buffer.from(previous.kind === "file" ? "file" : "missing", "utf8"))
+			if (previous.kind === "file") updateField("B", previous.bytes)
+			updateField("a", Buffer.from(current.kind === "file" ? "file" : "missing", "utf8"))
+			if (current.kind === "file") updateField("A", current.bytes)
+		}
+		// A partial snapshot must never be promoted to complete diff evidence.
+		if (incompleteEvidence || changedPaths.length === 0) return
+		const diffReference = `sha256:${diffHash.digest("hex")}`
+		try {
+			await this.options.onAppliedEdit(context, [...new Set(changedPaths)], diffReference)
+		} catch (error) {
+			Logger.warn(`[SdkDiffEditCoordinator] Failed to record applied-edit evidence: ${error}`)
 		}
 	}
 
@@ -431,12 +524,8 @@ export function computeNewEditorContent(
 
 /** Mirrors the SDK executor's resolveFilePath (restrictToCwd=true): absolute paths pass through. */
 function resolveEditPath(cwd: string, inputPath: string): string {
-	const isAbsoluteInput = path.isAbsolute(inputPath)
-	const resolved = isAbsoluteInput ? path.normalize(inputPath) : path.resolve(cwd, inputPath)
-	if (isAbsoluteInput) {
-		return resolved
-	}
-	const rel = path.relative(cwd, resolved)
+	const resolved = path.isAbsolute(inputPath) ? path.normalize(inputPath) : path.resolve(cwd, inputPath)
+	const rel = path.relative(path.resolve(cwd), resolved)
 	if (rel.startsWith("..") || path.isAbsolute(rel)) {
 		throw new Error(`Path must stay within cwd: ${inputPath}`)
 	}

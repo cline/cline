@@ -6,6 +6,7 @@
 
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import { readFileWithPathProtection, writeFileWithPathProtection } from "./secure-file-write";
 import type { AgentToolContext } from "@cline/shared";
 import type { EditFileInput } from "../schemas";
 import type { EditorExecutor } from "../types";
@@ -27,10 +28,13 @@ export interface EditorExecutorOptions {
 
 	/**
 	 * Restrict relative-path file operations to paths inside cwd.
-	 * Absolute paths are always accepted as-is.
+	 * Absolute paths must remain inside cwd.
 	 * @default true
 	 */
 	restrictToCwd?: boolean;
+
+	/** Restrict absolute paths to cwd as well as relative paths. @default true */
+	restrictAbsoluteToCwd?: boolean;
 
 	/**
 	 * Maximum number of diff lines in str_replace output
@@ -39,29 +43,107 @@ export interface EditorExecutorOptions {
 	maxDiffLines?: number;
 }
 
+function isPathWithinCwd(cwd: string, filePath: string): boolean {
+	const relative = path.relative(path.resolve(cwd), path.resolve(filePath));
+	return (
+		relative === "" ||
+		(relative !== ".." &&
+			!relative.startsWith(`..${path.sep}`) &&
+			!path.isAbsolute(relative))
+	);
+}
+
 function resolveFilePath(
 	cwd: string,
 	inputPath: string,
 	restrictToCwd: boolean,
+	restrictAbsoluteToCwd: boolean,
 ): string {
 	const isAbsoluteInput = path.isAbsolute(inputPath);
 	const resolved = isAbsoluteInput
 		? path.normalize(inputPath)
 		: path.resolve(cwd, inputPath);
-	if (!restrictToCwd) {
+	if (!restrictToCwd || (isAbsoluteInput && !restrictAbsoluteToCwd)) {
 		return resolved;
 	}
 
-	// Absolute paths are accepted directly; cwd restriction applies to relative inputs.
-	if (isAbsoluteInput) {
-		return resolved;
-	}
-
-	const rel = path.relative(cwd, resolved);
-	if (rel.startsWith("..") || path.isAbsolute(rel)) {
+	if (!isPathWithinCwd(cwd, resolved)) {
 		throw new Error(`Path must stay within cwd: ${inputPath}`);
 	}
 	return resolved;
+}
+
+// Resolve aliases before selecting the in-process transaction lock. Existing files
+// use their real path. For new files, resolve the nearest existing ancestor and
+// append the missing path segments so nested file creation can be serialized too.
+// Windows paths are case-folded because the default filesystem is case-insensitive.
+async function resolveOperationLockKey(filePath: string): Promise<string> {
+	let canonicalPath: string;
+	try {
+		canonicalPath = await fs.realpath(filePath);
+	} catch (error) {
+		if (
+			!(error instanceof Error) ||
+			!("code" in error) ||
+			(error as NodeJS.ErrnoException).code !== "ENOENT"
+		) {
+			throw error;
+		}
+
+		const missingSegments: string[] = [path.basename(filePath)];
+		let ancestor = path.dirname(filePath);
+		let resolvedAncestor: string;
+		while (true) {
+			try {
+				resolvedAncestor = await fs.realpath(ancestor);
+				break;
+			} catch (ancestorError) {
+				if (
+					!(ancestorError instanceof Error) ||
+					!("code" in ancestorError) ||
+					(ancestorError as NodeJS.ErrnoException).code !== "ENOENT"
+				) {
+					throw ancestorError;
+				}
+				const parent = path.dirname(ancestor);
+				if (parent === ancestor) {
+					throw ancestorError;
+				}
+				missingSegments.unshift(path.basename(ancestor));
+				ancestor = parent;
+			}
+		}
+		canonicalPath = path.join(resolvedAncestor, ...missingSegments);
+	}
+	return process.platform === "win32" ? canonicalPath.toLowerCase() : canonicalPath;
+}
+
+// Serialize editor transactions per resolved path within this process. This
+// prevents concurrent tool calls from reading the same version and silently
+// overwriting one another. This is not an inter-process lock; external writers
+// still require an OS-level transaction mechanism.
+const fileOperationTails = new Map<string, Promise<void>>();
+
+async function withFileOperationLock<T>(
+	filePath: string,
+	operation: () => Promise<T>,
+): Promise<T> {
+	const previous = fileOperationTails.get(filePath) ?? Promise.resolve();
+	let release!: () => void;
+	const current = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	const tail = previous.then(() => current);
+	fileOperationTails.set(filePath, tail);
+	await previous;
+	try {
+		return await operation();
+	} finally {
+		release();
+		if (fileOperationTails.get(filePath) === tail) {
+			fileOperationTails.delete(filePath);
+		}
+	}
 }
 
 function countOccurrences(content: string, needle: string): number {
@@ -142,11 +224,16 @@ async function createFile(
 	filePath: string,
 	fileText: string,
 	encoding: BufferEncoding,
+	secureWrites: boolean,
+	cwd: string,
 ): Promise<string> {
-	await fs.mkdir(path.dirname(filePath), { recursive: true });
-	await fs.writeFile(filePath, normalizeNewFileLineEndings(fileText), {
-		encoding,
-	});
+	const content = normalizeNewFileLineEndings(fileText);
+	if (secureWrites) {
+		await writeFileWithPathProtection(cwd, filePath, content, encoding);
+	} else {
+		await fs.mkdir(path.dirname(filePath), { recursive: true });
+		await fs.writeFile(filePath, content, { encoding });
+	}
 	return `File created successfully at: ${filePath}`;
 }
 
@@ -165,8 +252,12 @@ async function replaceInFile(
 	newStr: string | null | undefined,
 	encoding: BufferEncoding,
 	maxDiffLines: number,
+	secureWrites: boolean,
+	cwd: string,
 ): Promise<string> {
-	const content = await fs.readFile(filePath, encoding);
+	const content = secureWrites
+		? await readFileWithPathProtection(cwd, filePath, encoding)
+		: await fs.readFile(filePath, encoding);
 	const eol = detectLineEnding(content);
 	const normalizedOldStr = normalizeLineEndings(oldStr, eol);
 	const normalizedNewStr = normalizeLineEndings(newStr ?? "", eol);
@@ -185,7 +276,8 @@ async function replaceInFile(
 	// Replacer function so "$"-sequences in new_text ($&, $', $`, $$, $n)
 	// are inserted literally instead of being expanded by String.replace.
 	const updated = content.replace(normalizedOldStr, () => normalizedNewStr);
-	await fs.writeFile(filePath, updated, { encoding });
+	if (secureWrites) await writeFileWithPathProtection(cwd, filePath, updated, encoding);
+	else await fs.writeFile(filePath, updated, { encoding });
 
 	const diff = createLineDiff(content, updated, maxDiffLines);
 	return `Edited ${filePath}\n${diff}`;
@@ -196,8 +288,12 @@ async function insertInFile(
 	insertLineOneBased: number,
 	newStr: string,
 	encoding: BufferEncoding,
+	secureWrites: boolean,
+	cwd: string,
 ): Promise<string> {
-	const content = await fs.readFile(filePath, encoding);
+	const content = secureWrites
+		? await readFileWithPathProtection(cwd, filePath, encoding)
+		: await fs.readFile(filePath, encoding);
 	const eol = detectLineEnding(content);
 	const lines = content.split(/\r\n|\n/);
 	const maxBoundaryLine = lines.length + 1;
@@ -210,7 +306,9 @@ async function insertInFile(
 
 	const insertLine = insertLineOneBased - 1;
 	lines.splice(insertLine, 0, ...newStr.split(/\r\n|\n/));
-	await fs.writeFile(filePath, lines.join(eol), { encoding });
+	const updated = lines.join(eol);
+	if (secureWrites) await writeFileWithPathProtection(cwd, filePath, updated, encoding);
+	else await fs.writeFile(filePath, updated, { encoding });
 
 	return `Inserted content at line ${insertLineOneBased} in ${filePath}.`;
 }
@@ -224,6 +322,7 @@ export function createEditorExecutor(
 	const {
 		encoding = "utf-8",
 		restrictToCwd = true,
+		restrictAbsoluteToCwd = true,
 		maxDiffLines = 200,
 	} = options;
 
@@ -232,37 +331,58 @@ export function createEditorExecutor(
 		cwd: string,
 		_context: AgentToolContext,
 	): Promise<string> => {
-		const filePath = resolveFilePath(cwd, input.path, restrictToCwd);
+		const filePath = resolveFilePath(
+			cwd,
+			input.path,
+			restrictToCwd,
+			restrictAbsoluteToCwd,
+		);
 
-		if (input.insert_line != null) {
-			return insertInFile(
+		// restrictAbsoluteToCwd only controls whether absolute paths may leave cwd.
+		// Workspace files keep path-protected I/O even when that opt-out is set.
+		const secureWrites = isPathWithinCwd(cwd, filePath);
+		const lockKey = await resolveOperationLockKey(filePath);
+		return withFileOperationLock(lockKey, async () => {
+			if (input.insert_line != null) {
+				return insertInFile(
+					filePath,
+					input.insert_line, // One-based index
+					input.new_text,
+					encoding,
+					secureWrites,
+					cwd,
+				);
+			}
+
+			if (!(await fileExists(filePath))) {
+				return createFile(
+					filePath,
+					input.new_text,
+					encoding,
+					secureWrites,
+					cwd,
+				);
+			}
+			if (input.old_text == null) {
+				// Models that fill optional params with null hit this repeatedly and
+				// tend to re-send the identical call; spell out the recovery so the
+				// next call differs.
+				throw new Error(
+					`${filePath} already exists, but \`old_text\` was ${
+						input.old_text === null ? "null" : "omitted"
+					}. To edit an existing file, set \`old_text\` to the exact text in the file that \`new_text\` should replace (read the file first if needed). To insert instead, provide \`insert_line\`. Do not re-send this call unchanged.`,
+				);
+			}
+
+			return replaceInFile(
 				filePath,
-				input.insert_line, // One-based index
+				input.old_text,
 				input.new_text,
 				encoding,
+				maxDiffLines,
+				secureWrites,
+				cwd,
 			);
-		}
-
-		if (!(await fileExists(filePath))) {
-			return createFile(filePath, input.new_text, encoding);
-		}
-		if (input.old_text == null) {
-			// Models that fill optional params with null hit this repeatedly and
-			// tend to re-send the identical call; spell out the recovery so the
-			// next call differs.
-			throw new Error(
-				`${filePath} already exists, but \`old_text\` was ${
-					input.old_text === null ? "null" : "omitted"
-				}. To edit an existing file, set \`old_text\` to the exact text in the file that \`new_text\` should replace (read the file first if needed). To insert instead, provide \`insert_line\`. Do not re-send this call unchanged.`,
-			);
-		}
-
-		return replaceInFile(
-			filePath,
-			input.old_text,
-			input.new_text,
-			encoding,
-			maxDiffLines,
-		);
+		});
 	};
 }

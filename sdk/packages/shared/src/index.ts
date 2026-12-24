@@ -344,6 +344,11 @@ export {
 	PLAN_MODE_INSTRUCTIONS_MANUAL_SWITCH,
 	processWorkspaceInfo,
 } from "./prompt/cline";
+export {
+	formatUntrustedProjectMemoryContext,
+	PROJECT_MEMORY_CONTEXT_INSTRUCTIONS,
+	type ProjectMemoryPromptRecord,
+} from "./prompt/project-memory";
 export type {
 	ModeSwitchNotice,
 	ModeSwitchNoticeTracker,

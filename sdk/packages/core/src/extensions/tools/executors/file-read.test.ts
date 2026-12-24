@@ -89,6 +89,44 @@ describe("createFileReadExecutor", () => {
 			),
 		).rejects.toThrow(TOOL_RESULT_CACHE_MISS);
 	});
+
+	it("rejects a final-component symlink instead of following it", async () => {
+		const dir = await fs.mkdtemp(path.join(os.tmpdir(), "agents-file-read-symlink-"));
+		const target = path.join(dir, "target.txt");
+		const link = path.join(dir, "link.txt");
+		await fs.writeFile(target, "private contents", "utf-8");
+		try {
+			await fs.symlink(target, link);
+			await expect(
+				createFileReadExecutor()(
+					{ path: link },
+					{ agentId: "agent", iteration: 1 },
+				),
+			).rejects.toThrow();
+		} finally {
+			await fs.rm(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("rejects a symlink in a parent directory", async () => {
+		const dir = await fs.mkdtemp(path.join(os.tmpdir(), "agents-file-read-parent-"));
+		const realDir = path.join(dir, "real");
+		const linkedDir = path.join(dir, "linked");
+		await fs.mkdir(realDir);
+		await fs.writeFile(path.join(realDir, "secret.txt"), "private contents", "utf-8");
+		try {
+			await fs.symlink(realDir, linkedDir, "dir");
+			await expect(
+				createFileReadExecutor()(
+					{ path: path.join(linkedDir, "secret.txt") },
+					{ agentId: "agent", iteration: 1 },
+				),
+			).rejects.toThrow();
+		} finally {
+			await fs.rm(dir, { recursive: true, force: true });
+		}
+	});
+
 	it("reads a file from an absolute path", async () => {
 		const result = await readTempFile("hello absolute path");
 		expect(result).toBe("1 | hello absolute path");

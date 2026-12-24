@@ -6,19 +6,19 @@
 <table>
 <tbody>
 <td align="center">
-<a href="https://discord.gg/cline" target="_blank"><strong>Discord</strong></a>
+<a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/issues" target="_blank"><strong>Discord</strong></a>
 </td>
 <td align="center">
-<a href="https://www.reddit.com/r/cline/" target="_blank"><strong>r/cline</strong></a>
+<a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/discussions" target="_blank"><strong>Community</strong></a>
 </td>
 <td align="center">
-<a href="https://github.com/cline/cline/discussions/categories/feature-requests?discussions_q=is%3Aopen+category%3A%22Feature+Requests%22+sort%3Atop" target="_blank"><strong>Feature Requests</strong></a>
+<a href="https://github.com/bf2btrading-gif/BF2B-DEV-AI/discussions/categories/feature-requests?discussions_q=is%3Aopen+category%3A%22Feature+Requests%22+sort%3Atop" target="_blank"><strong>Feature Requests</strong></a>
 </td>
 </tbody>
 </table>
 </div>
 
-The Cline SDK is a TypeScript framework for building AI agents that can edit files, run shell commands, browse the web, call APIs, and use any custom tool you give them. It's the same engine that powers [Cline](https://github.com/cline/cline), packaged as a library you can embed in your own applications.
+The BF2B-DEV-AI SDK is a TypeScript framework for building AI agents that can edit files, run shell commands, browse the web, call APIs, and use any custom tool you give them. It's the same engine that powers [BF2B-DEV-AI](https://github.com/bf2btrading-gif/BF2B-DEV-AI), packaged as a library you can embed in your own applications.
 
 ```typescript
 import { Agent } from "@cline/sdk"
@@ -44,10 +44,10 @@ npm install @cline/sdk
 
 ## SDK Skill
 
-If you use a coding agent (Claude Code, Codex, Cline, etc.), install the [Cline SDK skill](https://github.com/cline/sdk-skill) to give your agent context on the SDK's APIs and best practices to help you build with the Cline SDK.
+If you use a coding agent (Claude Code, Codex, Cline, etc.), install the [upstream SDK skill](https://github.com/bf2btrading-gif/BF2B-DEV-AI/tree/bf2b-development/sdk) to give your agent context on the SDK's APIs and best practices to help you build with the BF2B-DEV-AI SDK.
 
 ```bash
-npx skills add cline/sdk-skill
+See the SDK examples in this repository.
 ```
 
 Prompt it to scaffold agents, create custom tools, wire up plugins, configure providers, and more.
@@ -89,7 +89,7 @@ Explore full working examples in [`examples/`](examples) and app examples in [`a
 | [Hooks](examples/hooks) | File-based and runtime hooks for logging, review gates, context injection, and lifecycle automation |
 | [Cron Automations](examples/cron) | Recurring and event-driven automation specs for scheduled quality checks and PR workflows |
 | [Desktop App](../apps/examples/desktop-app) | Tauri desktop shell with a Bun sidecar backend and Next.js UI |
-| [VS Code Extension App](../apps/examples/vscode) | VS Code extension example that runs Cline sessions over the RPC runtime |
+| [VS Code Extension App](../apps/examples/vscode) | VS Code extension example that runs BF2B-DEV-AI sessions over the RPC runtime |
 
 ## Custom Tools
 
@@ -256,20 +256,20 @@ The SDK is a layered stack. Use as much or as little as you need:
 
 ## CLI
 
-The Cline CLI gives you terminal access to the full SDK:
+The BF2B-DEV-AI CLI gives you terminal access to the full SDK:
 
 ```bash
 # Interactive agent
-cline
+bf2b-dev-ai
 
 # Single prompt
-cline "Refactor the auth module to use JWT"
+bf2b-dev-ai "Refactor the auth module to use JWT"
 
 # Schedule an agent to run daily
-cline schedule create "PR summary" --cron "0 9 * * MON-FRI" --prompt "Summarize open PRs"
+bf2b-dev-ai schedule create "PR summary" --cron "0 9 * * MON-FRI" --prompt "Summarize open PRs"
 
 # Connect a Telegram bot created with @BotFather
-cline connect telegram -k "$TELEGRAM_BOT_TOKEN"
+bf2b-dev-ai connect telegram -k "$TELEGRAM_BOT_TOKEN"
 # Then send /help or /start to the bot in Telegram
 ```
 
@@ -290,18 +290,18 @@ Works with every major LLM provider out of the box:
 
 ## Documentation
 
-Full documentation at [docs.cline.bot/sdk](https://docs.cline.bot/sdk/overview):
+SDK documentation: see the [BF2B-DEV-AI repository](https://github.com/bf2btrading-gif/BF2B-DEV-AI/tree/bf2b-development/sdk).
 
-- [Quickstart](https://docs.cline.bot/sdk/quickstart) -- zero to running agent in 5 minutes
-- [Core Concepts](https://docs.cline.bot/sdk/agents) -- agents, sessions, tools, events, extensions, hooks
-- [Guides](https://docs.cline.bot/sdk/guides/building-an-agent) -- end-to-end tutorials for common patterns
-- [Architecture](https://docs.cline.bot/sdk/architecture/overview) -- how the SDK is structured and why
-- [API Reference](https://docs.cline.bot/sdk/reference/cline-core) -- every method, type, and config option
+- [Quickstart](https://github.com/bf2btrading-gif/BF2B-DEV-AI/tree/bf2b-development/docs/sdk/quickstart) -- zero to running agent in 5 minutes
+- [Core Concepts](https://github.com/bf2btrading-gif/BF2B-DEV-AI/tree/bf2b-development/docs/sdk/agents) -- agents, sessions, tools, events, extensions, hooks
+- [Guides](https://github.com/bf2btrading-gif/BF2B-DEV-AI/tree/bf2b-development/docs/sdk/guides/building-an-agent) -- end-to-end tutorials for common patterns
+- [Architecture](https://github.com/bf2btrading-gif/BF2B-DEV-AI/tree/bf2b-development/docs/sdk/architecture/overview) -- how the SDK is structured and why
+- [API Reference](https://github.com/bf2btrading-gif/BF2B-DEV-AI/tree/bf2b-development/sdk) -- every method, type, and config option
 
 
 ## Contributing
 
-To contribute to the project, start with our [Contributing Guide](CONTRIBUTING.md) to learn the basics. You can also join our [Discord](https://discord.gg/cline) to chat with other contributors in the `#contributors` channel. If you're looking for full-time work, check out our open positions on our [careers page](https://cline.bot/join-us)!
+To contribute to the project, start with our [Contributing Guide](CONTRIBUTING.md) to learn the basics. You can also join our [Discord](https://github.com/bf2btrading-gif/BF2B-DEV-AI/issues) to chat with other contributors in the `#contributors` channel. If you're looking for full-time work, check out our open positions on our [careers page](https://github.com/bf2btrading-gif/BF2B-DEV-AI)!
 
 ## License
 

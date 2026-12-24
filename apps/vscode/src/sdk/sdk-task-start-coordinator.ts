@@ -70,9 +70,13 @@ export class SdkTaskStartCoordinator {
 		files?: string[],
 		historyItem?: HistoryItem,
 		taskSettings?: Partial<Settings>,
+		onSessionStarted?: (sessionId: string) => void,
+		onSessionStartFailed?: (sessionId: string) => void,
 	): Promise<string | undefined> {
 		Logger.log(`[SdkController] initTask called: "${prompt?.substring(0, 50)}"`)
 		let taskSessionId: string | undefined
+		let boundSessionId: string | undefined
+		let startupCommitted = false
 		let providerId: string | undefined
 		let modelId: string | undefined
 		try {
@@ -161,6 +165,18 @@ export class SdkTaskStartCoordinator {
 					taskSessionId = startResult.sessionId
 				}
 
+				// Bind approved BF2B work before the first prompt can reach Cline.
+				// If binding fails, stop the new session and do not send the prompt.
+				if (onSessionStarted) {
+					try {
+						onSessionStarted(taskSessionId)
+						boundSessionId = taskSessionId
+					} catch (error) {
+						await this.options.sessions.endActiveSession("developmentExecutionBindingFailed", { awaitStop: true })
+						throw error
+					}
+				}
+
 				const newHistoryItem = this.options.createHistoryItemFromSession(
 					taskSessionId,
 					prompt ?? "",
@@ -175,11 +191,24 @@ export class SdkTaskStartCoordinator {
 					const resolvedTask = await this.options.resolveContextMentions(prompt || "")
 					this.options.sessions.fireAndForgetSend(sdkHost, taskSessionId, resolvedTask, images, files)
 				}
+				startupCommitted = true
 
 				Logger.log(`[SdkController] Task initialized: ${taskSessionId}`)
 				return taskSessionId
 			})
 		} catch (error) {
+			if (boundSessionId && !startupCommitted) {
+				try {
+					onSessionStartFailed?.(boundSessionId)
+				} catch (bindingCleanupError) {
+					Logger.error("[SdkController] Failed to revoke BF2B execution binding after startup failure:", bindingCleanupError)
+				}
+				try {
+					await this.options.sessions.endActiveSession("developmentExecutionStartFailed", { awaitStop: true })
+				} catch (stopError) {
+					Logger.error("[SdkController] Failed to stop session after BF2B execution startup failure:", stopError)
+				}
+			}
 			this.options.captureProviderApiError?.({
 				sessionId: taskSessionId,
 				error,

@@ -46,6 +46,19 @@ describe("createSearchExecutor", () => {
 		}
 	});
 
+	it("treats patterns beginning with a dash as search text", async () => {
+		const dir = await fs.mkdtemp(path.join(os.tmpdir(), "agents-search-"));
+		try {
+			await fs.writeFile(path.join(dir, "options.ts"), "const value = \"--files\";\n", "utf-8");
+			// A leading dash must be treated as a pattern, not as a ripgrep option.
+			const result = await createSearchExecutor()("--files", dir, ctx);
+			expect(result).toContain("options.ts");
+			expect(result).toContain("Found 1 result");
+		} finally {
+			await fs.rm(dir, { recursive: true, force: true });
+		}
+	});
+
 	it("excludes the Composer vendor directory from the fallback scan", async () => {
 		const dir = await fs.mkdtemp(path.join(os.tmpdir(), "agents-search-"));
 		try {

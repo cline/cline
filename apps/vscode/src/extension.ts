@@ -13,6 +13,8 @@ import { sendMcpButtonClickedEvent } from "./core/controller/ui/subscribeToMcpBu
 import { sendSettingsButtonClickedEvent } from "./core/controller/ui/subscribeToSettingsButtonClicked"
 import { sendWorktreesButtonClickedEvent } from "./core/controller/ui/subscribeToWorktreesButtonClicked"
 import { WebviewProvider } from "./core/webview"
+import { BrowserSession } from "./services/browser/BrowserSession"
+import { formatResponsiveInspectionReport, formatVisualInspectionReport, getNavigationFailureDetails } from "./services/browser/ResponsiveInspection"
 import { createClineAPI } from "./exports"
 import "./utils/path" // necessary to have access to String.prototype.toPosix
 import path from "node:path"
@@ -38,8 +40,9 @@ import {
 	migrateWelcomeViewCompleted,
 	migrateWorkspaceToGlobalStorage,
 } from "./core/storage/state-migrations"
-import { workspaceResolver } from "./core/workspace"
+import { analyzeProject, analyzeProjectArchitecture, analyzeProjectTests, createDevelopmentPlan, createTddScenarioPlan, diagnoseProjectCode, formatCodeDiagnosticReport, formatDevelopmentPlan, formatIntelligentDiagnosticReport, formatProjectAnalysisReport, formatProjectArchitectureReport, formatTddScenarioPlan, formatTestIntelligenceReport, formatProjectCoverageReport, analyzeProjectCoverage, prioritizeCodeDiagnostic, workspaceResolver } from "./core/workspace"
 import { findMatchingNotebookCell, getContextForCommand, showWebview } from "./hosts/vscode/commandUtils"
+import { registerProjectMemoryCommands } from "./hosts/vscode/ProjectMemoryCommands"
 import { abortCommitGeneration, generateCommitMsg } from "./hosts/vscode/commit-message-generator"
 import { registerClineOutputChannel } from "./hosts/vscode/hostbridge/env/debugLog"
 import {
@@ -132,6 +135,338 @@ export async function activate(context: vscode.ExtensionContext) {
 
 	// NOTE: Commands must be added to the internal registry before registering them with VSCode
 	const { commands } = ExtensionRegistryInfo
+
+	const bf2bProjectIntelligenceOutput = vscode.window.createOutputChannel("BF2B Project Intelligence")
+	context.subscriptions.push(registerProjectMemoryCommands(storageContext.globalState))
+	context.subscriptions.push(bf2bProjectIntelligenceOutput)
+	context.subscriptions.push(
+		vscode.commands.registerCommand(commands.Bf2bAnalyzeProject, async () => {
+			const workspaceFolder = vscode.workspace.workspaceFolders?.[0]
+			if (!workspaceFolder) {
+				void vscode.window.showWarningMessage("BF2B Project Intelligence : ouvrez un dossier avant de lancer l’analyse.")
+				return
+			}
+
+			try {
+				const report = await vscode.window.withProgress(
+					{ location: vscode.ProgressLocation.Notification, title: "BF2B : analyse du projet en lecture seule…", cancellable: false },
+					async () => {
+						const [projectReport, architectureReport, diagnosticReport, testReport] = await Promise.all([
+							analyzeProject(workspaceFolder.uri.fsPath),
+							analyzeProjectArchitecture(workspaceFolder.uri.fsPath),
+							diagnoseProjectCode(workspaceFolder.uri.fsPath),
+							analyzeProjectTests(workspaceFolder.uri.fsPath),
+						])
+						return { projectReport, architectureReport, diagnosticReport, testReport, prioritizedDiagnosticReport: prioritizeCodeDiagnostic(diagnosticReport) }
+					},
+				)
+				bf2bProjectIntelligenceOutput.clear()
+				bf2bProjectIntelligenceOutput.appendLine(formatProjectAnalysisReport(report.projectReport))
+				bf2bProjectIntelligenceOutput.appendLine("")
+				bf2bProjectIntelligenceOutput.appendLine(formatProjectArchitectureReport(report.architectureReport))
+				bf2bProjectIntelligenceOutput.appendLine("")
+				bf2bProjectIntelligenceOutput.appendLine(formatCodeDiagnosticReport(report.diagnosticReport))
+				bf2bProjectIntelligenceOutput.appendLine("")
+				bf2bProjectIntelligenceOutput.appendLine(formatIntelligentDiagnosticReport(report.prioritizedDiagnosticReport))
+				bf2bProjectIntelligenceOutput.appendLine("")
+				bf2bProjectIntelligenceOutput.appendLine(formatTestIntelligenceReport(report.testReport))
+				bf2bProjectIntelligenceOutput.show(true)
+				void vscode.window.showInformationMessage(`BF2B : analyse terminée — ${report.projectReport.filesScanned} fichiers, ${report.projectReport.languages.length} langages, ${report.architectureReport.localImports} relations internes, ${report.diagnosticReport.findings.length} constats et ${report.testReport.testFileCount} fichiers de test détectés.`)
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				void vscode.window.showErrorMessage(`BF2B : échec de l’analyse du projet — ${message}`)
+			}
+		}),
+	)
+
+	context.subscriptions.push(
+		vscode.commands.registerCommand(commands.Bf2bPlanDevelopment, async () => {
+			const workspaceFolder = vscode.workspace.workspaceFolders?.[0]
+			if (!workspaceFolder) {
+				void vscode.window.showWarningMessage("BF2B Project Intelligence : ouvrez un dossier avant de préparer un plan.")
+				return
+			}
+
+			const request = await vscode.window.showInputBox({
+				prompt: "Décrivez la fonctionnalité ou l'amélioration à planifier.",
+				placeHolder: "Ex. : Ajouter une authentification sécurisée avec gestion des rôles",
+				ignoreFocusOut: true,
+				validateInput: (value) => value.trim().length === 0 ? "La demande ne peut pas être vide." : undefined,
+			})
+			if (request === undefined) {
+				return
+			}
+
+			try {
+				const plan = await vscode.window.withProgress(
+					{ location: vscode.ProgressLocation.Notification, title: "BF2B : préparation du plan de développement en lecture seule…", cancellable: false },
+					async () => {
+						const [projectReport, architectureReport, diagnosticReport] = await Promise.all([
+							analyzeProject(workspaceFolder.uri.fsPath),
+							analyzeProjectArchitecture(workspaceFolder.uri.fsPath),
+							diagnoseProjectCode(workspaceFolder.uri.fsPath),
+						])
+						return createDevelopmentPlan({
+							request,
+							project: projectReport,
+							architecture: architectureReport,
+							diagnostics: prioritizeCodeDiagnostic(diagnosticReport),
+						})
+					},
+				)
+
+				bf2bProjectIntelligenceOutput.clear()
+				bf2bProjectIntelligenceOutput.appendLine(formatDevelopmentPlan(plan))
+				bf2bProjectIntelligenceOutput.show(true)
+				void vscode.window.showInformationMessage("BF2B : plan de développement préparé. Aucune modification du projet n'a été effectuée.")
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				void vscode.window.showErrorMessage(`BF2B : impossible de préparer le plan — ${message}`)
+			}
+		}),
+	)
+
+
+	context.subscriptions.push(
+		vscode.commands.registerCommand(commands.Bf2bPlanTddScenarios, async () => {
+			const workspaceFolder = vscode.workspace.workspaceFolders?.[0]
+			if (!workspaceFolder) {
+				void vscode.window.showWarningMessage("BF2B Project Intelligence : ouvrez un dossier avant de préparer des scénarios TDD.")
+				return
+			}
+
+			const request = await vscode.window.showInputBox({
+				prompt: "Décrivez la fonctionnalité à couvrir par des scénarios de test.",
+				placeHolder: "Ex. : Sécuriser la connexion et vérifier les permissions par rôle",
+				ignoreFocusOut: true,
+				validateInput: (value) => value.trim().length === 0 ? "La demande ne peut pas être vide." : undefined,
+			})
+			if (request === undefined) {
+				return
+			}
+
+			try {
+				const plan = await vscode.window.withProgress(
+					{ location: vscode.ProgressLocation.Notification, title: "BF2B : préparation des scénarios TDD en lecture seule…", cancellable: false },
+					async () => {
+						const testReport = await analyzeProjectTests(workspaceFolder.uri.fsPath)
+						return createTddScenarioPlan({
+							request,
+							projectName: testReport.projectName,
+							testFrameworks: testReport.testFrameworks,
+							unmatchedSourceFiles: testReport.unmatchedSourceFiles,
+						})
+					},
+				)
+
+				bf2bProjectIntelligenceOutput.clear()
+				bf2bProjectIntelligenceOutput.appendLine(formatTddScenarioPlan(plan))
+				bf2bProjectIntelligenceOutput.show(true)
+				void vscode.window.showInformationMessage(`BF2B : ${plan.scenarios.length} scénarios TDD proposés. Aucun test exécuté et aucun fichier modifié.`)
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				void vscode.window.showErrorMessage(`BF2B : impossible de préparer les scénarios TDD — ${message}`)
+			}
+		}),
+	)
+
+	context.subscriptions.push(
+		vscode.commands.registerCommand(commands.Bf2bAnalyzeTestCoverage, async () => {
+			const workspaceFolder = vscode.workspace.workspaceFolders?.[0]
+			if (!workspaceFolder) {
+				void vscode.window.showWarningMessage("BF2B Project Intelligence : ouvrez un dossier avant d’analyser la couverture des tests.")
+				return
+			}
+
+			try {
+				const report = await vscode.window.withProgress(
+					{ location: vscode.ProgressLocation.Notification, title: "BF2B : analyse de la couverture existante en lecture seule…", cancellable: false },
+					async () => analyzeProjectCoverage(workspaceFolder.uri.fsPath),
+				)
+				bf2bProjectIntelligenceOutput.clear()
+				bf2bProjectIntelligenceOutput.appendLine(formatProjectCoverageReport(report))
+				bf2bProjectIntelligenceOutput.show(true)
+				if (report.format === "none") {
+					void vscode.window.showInformationMessage("BF2B : aucun rapport de couverture compatible détecté. Aucun test n’a été exécuté.")
+				} else {
+					void vscode.window.showInformationMessage(`BF2B : couverture analysée — lignes ${report.lines.percentage ?? "N/D"} %, ${report.files.length} fichiers. Aucun test exécuté.`)
+				}
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				void vscode.window.showErrorMessage(`BF2B : échec de l’analyse de couverture — ${message}`)
+			}
+		}),
+	)
+
+	context.subscriptions.push(
+		vscode.commands.registerCommand(commands.Bf2bRunRepairValidation, async () => {
+			try {
+				const controller = WebviewProvider.getInstance().controller
+				const requiredCheckIds = controller.getActiveControlledRepairRequiredCheckIds()
+				if (requiredCheckIds.length === 0) {
+					void vscode.window.showInformationMessage("BF2B : aucune réparation contrôlée active avec des validations requises.")
+					return
+				}
+				const checkId = await vscode.window.showQuickPick(requiredCheckIds, {
+					placeHolder: "Sélectionnez le contrôle requis à exécuter",
+					ignoreFocusOut: true,
+				})
+				if (!checkId) return
+				const command = await vscode.window.showInputBox({
+					prompt: `Saisissez la commande exacte pour le contrôle « ${checkId} ».` ,
+					placeHolder: "Ex. : bun test",
+					ignoreFocusOut: true,
+					validateInput: (value) => !value.trim() ? "La commande ne peut pas être vide." : value.trim().length > 1000 ? "La commande dépasse 1 000 caractères." : undefined,
+				})
+				if (command === undefined) return
+				const check = await controller.runActiveControlledRepairValidation(checkId, command)
+				bf2bProjectIntelligenceOutput.appendLine(`Validation ${check.id}: ${check.status}${check.exitCode === undefined ? "" : ` (exit ${check.exitCode})`}`)
+				if (check.detail) bf2bProjectIntelligenceOutput.appendLine(check.detail)
+				bf2bProjectIntelligenceOutput.show(true)
+				if (check.status === "passed") {
+					void vscode.window.showInformationMessage(`BF2B : validation « ${check.id} » réussie.`)
+				} else {
+					void vscode.window.showWarningMessage(`BF2B : validation « ${check.id} » enregistrée avec le statut ${check.status}.`)
+				}
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				void vscode.window.showErrorMessage(`BF2B : impossible d’exécuter la validation — ${message}`)
+			}
+		}),
+	)
+
+
+	context.subscriptions.push(
+		vscode.commands.registerCommand(commands.Bf2bInspectVisual, async () => {
+			const urlInput = await vscode.window.showInputBox({
+				prompt: "URL HTTP(S) à capturer dans un navigateur dédié.",
+				placeHolder: "http://localhost:3000",
+				ignoreFocusOut: true,
+				validateInput: (value) => {
+					try {
+						const url = new URL(value.trim())
+						return url.protocol === "http:" || url.protocol === "https:" ? undefined : "Seules les URL HTTP et HTTPS sont acceptées."
+					} catch { return "Saisissez une URL HTTP ou HTTPS valide." }
+				},
+			})
+			if (urlInput === undefined) return
+			const referenceSource = await vscode.window.showInputBox({
+				prompt: "Référence facultative (URL Figma ou chemin). Elle sera enregistrée sans téléchargement.",
+				placeHolder: "https://www.figma.com/file/…",
+				ignoreFocusOut: true,
+			})
+			if (referenceSource === undefined) return
+			const references = referenceSource.trim() ? [{ label: "Design reference", source: referenceSource.trim() }] : []
+			const url = new URL(urlInput.trim())
+			const session = new BrowserSession(WebviewProvider.getInstance().controller.stateManager)
+			const outputDirectory = path.join(context.globalStorageUri.fsPath, "visual-inspections", new Date().toISOString().replace(/[:.]/g, "-"))
+			try {
+				await vscode.window.withProgress(
+					{ location: vscode.ProgressLocation.Notification, title: "BF2B : capture des preuves visuelles…", cancellable: false },
+					async () => {
+						await session.launchBrowser()
+						const navigation = await session.navigateToUrl(url.toString())
+						const navigationFailure = getNavigationFailureDetails(navigation)
+						if (navigationFailure) throw new Error("Navigation failed; visual captures were not started. " + navigationFailure)
+						const report = await session.captureVisualInspection([
+							{ name: "mobile", width: 375, height: 812 },
+							{ name: "mobile-large", width: 430, height: 932 },
+							{ name: "tablet", width: 768, height: 1024 },
+							{ name: "desktop", width: 1366, height: 768 },
+							{ name: "desktop-wide", width: 1920, height: 1080 },
+						], outputDirectory, references)
+						bf2bProjectIntelligenceOutput.clear()
+						bf2bProjectIntelligenceOutput.appendLine("URL capturée : " + url.toString())
+						bf2bProjectIntelligenceOutput.appendLine(formatVisualInspectionReport(report))
+						bf2bProjectIntelligenceOutput.show(true)
+						if (report.failedCaptureCount > 0) {
+							void vscode.window.showWarningMessage("BF2B : " + report.successfulCaptureCount + " capture(s) réussie(s), " + report.failedCaptureCount + " échec(s). Consultez le rapport.")
+						} else {
+							void vscode.window.showInformationMessage("BF2B : " + report.successfulCaptureCount + " capture(s) visuelle(s) enregistrée(s) dans " + outputDirectory + ".")
+						}
+					},
+				)
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				void vscode.window.showErrorMessage("BF2B : capture visuelle impossible — " + message)
+			} finally {
+				await session.closeBrowser().catch((error) => Logger.warn("BF2B visual browser cleanup failed:", error))
+			}
+		}),
+	)
+	context.subscriptions.push(
+		vscode.commands.registerCommand(commands.Bf2bInspectResponsive, async () => {
+			const urlInput = await vscode.window.showInputBox({
+				prompt: "URL HTTP(S) à inspecter dans un navigateur dédié.",
+				placeHolder: "http://localhost:3000",
+				ignoreFocusOut: true,
+				validateInput: (value) => {
+					try {
+						const url = new URL(value.trim())
+						return url.protocol === "http:" || url.protocol === "https:" ? undefined : "Seules les URL HTTP et HTTPS sont acceptées."
+					} catch {
+						return "Saisissez une URL HTTP ou HTTPS valide."
+					}
+				},
+			})
+			if (urlInput === undefined) return
+			const url = new URL(urlInput.trim())
+			const session = new BrowserSession(WebviewProvider.getInstance().controller.stateManager)
+			try {
+				await vscode.window.withProgress(
+					{ location: vscode.ProgressLocation.Notification, title: "BF2B : inspection responsive du navigateur…", cancellable: false },
+					async () => {
+						await session.launchBrowser()
+						const navigation = await session.navigateToUrl(url.toString())
+						const navigationFailure = getNavigationFailureDetails(navigation)
+						if (navigationFailure) {
+							throw new Error("Navigation failed; responsive measurements were not started. " + navigationFailure)
+						}
+						const report = await session.inspectResponsivePage([
+							{ name: "mobile", width: 375, height: 812 },
+							{ name: "mobile-large", width: 430, height: 932 },
+							{ name: "tablet", width: 768, height: 1024 },
+							{ name: "desktop", width: 1366, height: 768 },
+						{ name: "desktop-wide", width: 1920, height: 1080 },
+						])
+						bf2bProjectIntelligenceOutput.clear()
+						bf2bProjectIntelligenceOutput.appendLine(`URL inspectée : ${url.toString()}`)
+						bf2bProjectIntelligenceOutput.appendLine(formatResponsiveInspectionReport(report))
+						bf2bProjectIntelligenceOutput.show(true)
+						if (report.overflowingViewportCount > 0) {
+							void vscode.window.showWarningMessage(`BF2B : débordement horizontal détecté sur ${report.overflowingViewportCount} résolution(s).`)
+						} else {
+							void vscode.window.showInformationMessage("BF2B : aucun débordement horizontal détecté sur les résolutions testées.")
+						}
+					},
+				)
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				void vscode.window.showErrorMessage(`BF2B : inspection responsive impossible — ${message}`)
+			} finally {
+				await session.closeBrowser().catch((error) => Logger.warn("BF2B responsive browser cleanup failed:", error))
+			}
+		}),
+	)
+
+	context.subscriptions.push(
+		vscode.commands.registerCommand(commands.Bf2bGenerateRepairReport, async () => {
+			try {
+				const result = WebviewProvider.getInstance().controller.finishActiveControlledRepairAttemptReport()
+				bf2bProjectIntelligenceOutput.clear()
+				bf2bProjectIntelligenceOutput.appendLine(result.report)
+				bf2bProjectIntelligenceOutput.show(true)
+				if (result.loop.status === "succeeded") {
+					void vscode.window.showInformationMessage("BF2B : rapport généré — toutes les validations requises sont réussies.")
+				} else {
+					void vscode.window.showWarningMessage(`BF2B : rapport généré avec le statut ${result.loop.status}. Consultez le canal de sortie.`)
+				}
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				void vscode.window.showErrorMessage(`BF2B : rapport non généré — ${message}`)
+			}
+		}),
+	)
 
 	context.subscriptions.push(
 		vscode.commands.registerCommand(commands.PlusButton, async () => {
