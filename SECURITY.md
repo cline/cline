@@ -6,7 +6,7 @@ BF2B-DEV-AI is maintained in this repository by its project maintainers. Securit
 
 ## Supported Versions
 
-Use the latest published BF2-DEV-AI release where possible. Security fixes may be applied to the development branch before they are included in a release. This policy does not imply a response-time or backport guarantee for any particular version.
+Use the latest published BF2B-DEV-AI release where possible. Security fixes may be applied to the development branch before they are included in a release. This policy does not imply a response-time or backport guarantee for any particular version.
 
 ## Reporting a Vulnerability
 

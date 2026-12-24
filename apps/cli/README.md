@@ -33,15 +33,34 @@ Run BF2B-DEV-AI in your terminal. Interactive chat for paired sessions, or fully
 
 ## Install
 
+This repository is developed and run from source with Bun. A published BF2B-DEV-AI npm package is not documented here.
+
+From the repository root:
+
 ```sh
+bun install
+bun run cli
+```
+
+`bun run cli` is the local development entry point. After `bun install`, the workspace bins are `bf2b-dev-ai` and `cline`.
+
+To link a local binary after building the SDK:
+
+```sh
+bun run build:sdk
+cd apps/cli
+bun link
 ```
 
 For nightly builds:
 
 ```sh
+# This fork is run from source. There is no BF2B-DEV-AI nightly npm channel in this repository.
+bun install
+bun run cli
 ```
 
-This repository is developed from source. Install dependencies with `bun install`, then launch the CLI with `bun run cli`. The `bf2b-dev-ai` executable is the new command name; `bf2b-dev-ai` remains available as a compatibility alias.
+The `bf2b-dev-ai` executable is the product command name; `cline` remains available as a compatibility alias.
 
 ## Quick start
 
@@ -151,13 +170,13 @@ bf2b-dev-ai --act --team-name my-team "Plan, implement, and verify release check
 bf2b-dev-ai --act --team-name my-team "Continue yesterday's team workflow"
 
 # Show verbose run stats (elapsed time, tokens, estimated cost when available)
-cline -v "Explain quantum computing"
+bf2b-dev-ai -v "Explain quantum computing"
 
 # Use a specific provider, model, and access token for a single prompt
-cline -P openrouter -m google/gemini-3-pro -k sk-... "Set up a storybook"
+bf2b-dev-ai -P openrouter -m google/gemini-3-pro -k sk-... "Set up a storybook"
 
 # Use a different model with the last used provider
-cline -m anthropic/claude-opus-4-6 "Explain string theory"
+bf2b-dev-ai -m anthropic/claude-opus-4-6 "Explain string theory"
 
 # Stream structured NDJSON output
 bf2b-dev-ai --json "Summarize this repository"
@@ -281,20 +300,22 @@ Schedules can route results back to chat surfaces with `--delivery-adapter`, `--
 ## Top-level commands
 
 - `bf2b-dev-ai config` - Open the interactive config view
-- `cline history|h [options]` - List session history or manage saved sessions
-- `cline local` - Download, load, and switch to models that run on this machine with Ollama or LM Studio
-- `cline version` - Show CLI version
-- `cline update [options]` - Check for CLI and kanban updates
+- `bf2b-dev-ai history|h [options]` - List session history or manage saved sessions
+- `bf2b-dev-ai local` - Download, load, and switch to models that run on this machine with Ollama or LM Studio
+- `bf2b-dev-ai version` - Show CLI version
+- `bf2b-dev-ai update [options]` - Check for CLI and kanban updates
 - `bf2b-dev-ai auth <provider>` - Authenticate or seed provider credentials
 - `bf2b-dev-ai connect <adapter>` - Run a chat connector bridge (`telegram`, `gchat`, `whatsapp`)
 - `bf2b-dev-ai connect --stop [adapter]` - Stop connector bridge processes and their sessions
 - `bf2b-dev-ai schedule <command>` - Create and manage scheduled runs
-- `cline doctor` - Inspect local CLI health and stale processes
-- `cline doctor fix` - Kill stale local RPC listeners and old CLI processes
-- `cline doctor log` - Open the CLI runtime log file (`CLINE_LOG_PATH` when set)
-- `cline hook` - Handle a hook payload from stdin
+- `bf2b-dev-ai doctor` - Inspect local CLI health and stale processes
+- `bf2b-dev-ai doctor fix` - Kill stale local RPC listeners and old CLI processes
+- `bf2b-dev-ai doctor log` - Open the CLI runtime log file (`CLINE_LOG_PATH` when set)
+- `bf2b-dev-ai hook` - Handle a hook payload from stdin
 - `bf2b-dev-ai hub` - Manage the local hub daemon
-- `cline kanban` - Run the external `kanban` app, installing it first when needed
+- `bf2b-dev-ai kanban` - Run the external `kanban` app, installing it first when needed
+
+`cline` remains a compatibility alias for these commands.
 
 Compiled CLI binaries embed the plugin bootstrap, SDK modules, and dashboard
 assets. They can start the Hub, load SDK plugins, and serve the dashboard without
@@ -332,7 +353,7 @@ Behavior:
 - The CLI starts (or reuses) the local hub daemon, submits the task, then exits. It does not stream output or stay attached to the session.
 - Because there is no human in the loop once the CLI exits, zen sessions run with full tool auto-approval (same semantics as `--yolo`). `spawn`/`team` tools are disabled by default for safety, consistent with yolo-mode defaults.
 - If the BF2B-DEV-AI menubar app is running, it subscribes to hub `ui.notify` events and will surface a system notification when the task completes.
-- If the menubar app is not running, there is no live UI for the task. Use `cline history` later to find the session and inspect the result.
+- If the menubar app is not running, there is no live UI for the task. Use `bf2b-dev-ai history` later to find the session and inspect the result.
 - `--zen` is incompatible with `--data-dir` (the implicit sandbox requires a local backend that exits with the CLI) and with `--tui` (there is no terminal UI to render into).
 
 ## Tool approval

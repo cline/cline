@@ -1,12 +1,12 @@
 # BF2B DEV AI — Functional and Technical Specification
 
-**Status:** Proposed specification — not implemented  
+**Status:** Partially implemented in the VS Code host. Source modules exist for project analysis, planning, TDD/coverage, repair validation, inspection, and project memory. Remaining gaps: the approved-plan execution start path is unwired; CLI, hub, and desktop have no BF2B surface; official tests were not run in this environment.  
 **Version:** 0.1.0  
 **Target branch:** `bf2b-development`  
 **Foundation:** Cline upstream fork  
 **Related documents:** [Initial audit](./AUDIT-BF2B.md) · [Target architecture](./ARCHITECTURE-BF2B.md)
 
-> This document defines intended behavior and verifiable acceptance criteria. It does not assert that the features described below already exist. Implementation must begin only after the repository baseline has been built and tested locally or in CI.
+> This document defines intended behavior and verifiable acceptance criteria. Implemented VS Code modules are present in source, but remaining gaps stay open: the approved-plan execution start path is unwired; CLI, hub, and desktop have no BF2B surface; official tests were not run in this environment.
 
 ## 1. Product objective
 
@@ -423,4 +423,4 @@ These decisions require evidence or owner approval before the corresponding impl
 
 This specification is a planning baseline. The next engineering step should be **Phase 0: establish and document a reproducible baseline**. After that, implement the smallest P0 slice, beginning with compatibility-safe product identity or read-only project inventory, based on the baseline findings.
 
-No source-code feature is considered implemented by publishing this document.
+Publishing this document does not by itself complete remaining work. VS Code host modules listed in the status line are present in source; the approved-plan execution start path remains unwired; CLI, hub, and desktop have no BF2B surface; official tests were not run in this environment.

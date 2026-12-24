@@ -1,6 +1,6 @@
 # BF2B DEV AI — Target Architecture
 
-Status: Proposed architecture (design only)
+Status: Partially implemented in the VS Code host. Source modules exist for project analysis, planning, TDD/coverage, repair validation, inspection, and project memory. Remaining gaps: the approved-plan execution start path is unwired; CLI, hub, and desktop have no BF2B surface; official tests were not run in this environment.
 Branch: `bf2b-development`
 Foundation: Cline upstream fork
 Related audit: [docs/AUDIT-BF2B.md](./AUDIT-BF2B.md)
@@ -320,4 +320,4 @@ No phase is complete solely because code was generated. It is complete only afte
 
 ## 15. Current limitations
 
-This is a proposed target design based on the initial static audit. Interfaces are illustrative and must be reconciled with actual existing types and tests before coding. No implementation, build, test, performance benchmark or security certification is implied by this document.
+VS Code host modules for project analysis, planning, TDD/coverage, repair validation, inspection, and project memory are present in source. Remaining gaps: the approved-plan execution start path is unwired; CLI, hub, and desktop have no BF2B surface; official tests were not run in this environment. Interfaces in this document remain a target design and must be reconciled with actual types. No performance benchmark or security certification is implied.
