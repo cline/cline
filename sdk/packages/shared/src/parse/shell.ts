@@ -9,7 +9,8 @@ function normalizeShellName(shell: string): string {
 }
 
 export function getDefaultShell(platform: string): string {
-	return platform === "win32" ? "powershell" : "/bin/bash";
+	// No absolute path: NixOS has no /bin/bash.
+	return platform === "win32" ? "powershell" : "bash";
 }
 
 /**
