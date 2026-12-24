@@ -15,8 +15,24 @@ interface VSCodeLmProviderProps {
 	currentMode: Mode
 }
 
+function modelOptions(models: vscodemodels.LanguageModelChatSelector[]) {
+	const options = new Map<string, { label: string; detail: string }>()
+	const counts = new Map<string, number>()
+	for (const model of models) {
+		const value = stringifyVsCodeLmModelSelector(model)
+		if (!value || options.has(value)) continue
+		const label = [model.vendor, model.family].filter(Boolean).join(" - ") || value
+		counts.set(label, (counts.get(label) ?? 0) + 1)
+		options.set(value, { label, detail: [model.id, model.version].filter(Boolean).join(", ") })
+	}
+	return Array.from(options, ([value, { label, detail }]) => ({
+		value,
+		label: (counts.get(label) ?? 0) > 1 && detail ? `${label} (${detail})` : label,
+	}))
+}
+
 export const VSCodeLmProvider = ({ currentMode }: VSCodeLmProviderProps) => {
-	const [vsCodeLmModels, setVsCodeLmModels] = useState<vscodemodels.LanguageModelChatSelector[]>([])
+	const [vsCodeLmModels, setVsCodeLmModels] = useState<ReturnType<typeof modelOptions>>([])
 	const { apiConfiguration } = useExtensionState()
 	const { handleModeFieldChange } = useApiConfigurationHandlers()
 	const { config, commitSelection } = useProviderConfig("vscode-lm")
@@ -34,7 +50,7 @@ export const VSCodeLmProvider = ({ currentMode }: VSCodeLmProviderProps) => {
 		try {
 			const response = await ModelsServiceClient.getVsCodeLmModels(EmptyRequest.create({}))
 			if (response?.models) {
-				setVsCodeLmModels(response.models)
+				setVsCodeLmModels(modelOptions(response.models))
 			}
 		} catch (error) {
 			console.error("Failed to fetch VS Code LM models:", error)
@@ -86,14 +102,11 @@ export const VSCodeLmProvider = ({ currentMode }: VSCodeLmProviderProps) => {
 						style={{ width: "100%" }}
 						value={selectedModelId}>
 						<VSCodeOption value="">Select a model...</VSCodeOption>
-						{vsCodeLmModels.map((model) => {
-							const value = stringifyVsCodeLmModelSelector(model)
-							return (
-								<VSCodeOption key={value} value={value}>
-									{model.vendor} - {model.family}
-								</VSCodeOption>
-							)
-						})}
+						{vsCodeLmModels.map(({ value, label }) => (
+							<VSCodeOption key={value} value={value}>
+								{label}
+							</VSCodeOption>
+						))}
 					</VSCodeDropdown>
 				) : (
 					<p
