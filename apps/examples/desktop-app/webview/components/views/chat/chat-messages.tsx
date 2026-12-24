@@ -259,6 +259,20 @@ function ChatMessagesImpl({
 			item.message.role === "user" &&
 			!isSystemSteeringMessage(item.message),
 	);
+	// A restore trims the transcript to the checkpointed message and rolls the
+	// workspace back to that run's snapshot, so a checkpoint on the trailing
+	// message has nothing left to revert — restoring it again is a no-op.
+	// Hidden runtime steering rows neither show in the transcript nor give the
+	// checkpoint anything to discard, so they don't count as later messages.
+	const trailingMessage = useMemo(() => {
+		for (let index = messages.length - 1; index >= 0; index -= 1) {
+			const message = messages[index];
+			if (message && !isSystemSteeringMessage(message)) {
+				return message;
+			}
+		}
+		return undefined;
+	}, [messages]);
 	// Mid-run the thinking indicator's replacement (the next tool or thinking
 	// row) joins the tight run group, so the indicator must sit at that same
 	// tight offset; only at the start of a run, directly under the user
@@ -733,6 +747,9 @@ function ChatMessagesImpl({
 												restoreError={checkpointErrors[message.id]}
 												restorePending={
 													checkpointActions[message.id] === "undoing"
+												}
+												restoreNothingToRevert={
+													message.role === "user" && message === trailingMessage
 												}
 												wasCopied={copiedMessageId === message.id}
 												onForkSession={

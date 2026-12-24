@@ -143,6 +143,7 @@ export const MessageBubble = memo(function MessageBubble({
 	editError,
 	onRestoreCheckpoint,
 	restoreDisabled = false,
+	restoreNothingToRevert = false,
 	restorePending = false,
 	restoreError,
 	wasCopied = false,
@@ -176,6 +177,9 @@ export const MessageBubble = memo(function MessageBubble({
 		runCount: number,
 	) => void | Promise<void>;
 	restoreDisabled?: boolean;
+	/** The checkpoint sits on the transcript's trailing message, so restoring
+	 * it would discard nothing. */
+	restoreNothingToRevert?: boolean;
 	restorePending?: boolean;
 	restoreError?: string;
 	wasCopied?: boolean;
@@ -372,12 +376,18 @@ export const MessageBubble = memo(function MessageBubble({
 						) : null}
 						{checkpoint ? (
 							<MessageAction
-								disabled={restoreDisabled || restorePending}
+								disabled={
+									restoreDisabled || restorePending || restoreNothingToRevert
+								}
 								label="Restore checkpoint"
 								onClick={() =>
 									void onRestoreCheckpoint?.(message.id, checkpoint.runCount)
 								}
-								title="Restore checkpoint"
+								title={
+									restoreNothingToRevert
+										? "Nothing to revert"
+										: "Restore checkpoint"
+								}
 							>
 								{restorePending ? (
 									<Loader2 className="h-3.5 w-3.5 animate-spin" />
