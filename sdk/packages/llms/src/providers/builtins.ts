@@ -951,6 +951,17 @@ const OPENAI_COMPATIBLE_SPEC_OVERRIDES: BuiltinSpecOverride[] = [
 		metadata: ANTHROPIC_ROUTING_METADATA,
 	},
 	{
+		id: "ainestra",
+		name: "Ainestra Cloud",
+		description:
+			"Unified multimodal AI API gateway supporting OpenAI, Anthropic, and Gemini models",
+		family: "openai-compatible",
+		defaultModelId: "gpt-5.6-sol",
+		apiKeyEnv: ["AINESTRA_API_KEY"],
+		defaults: { baseUrl: "https://api.ainestracloud.com/v1" },
+		metadata: ANTHROPIC_ROUTING_METADATA,
+	},
+	{
 		id: "hicap",
 		name: "HiCap",
 		description: "HiCap AI platform",

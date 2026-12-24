@@ -131,6 +131,11 @@ const PROVIDER_IDS_MAP: ReadonlyArray<{
 		generatedProviderId: "aihubmix",
 		runtimeProviderId: "aihubmix",
 	},
+	{
+		modelsDevKey: "ainestra",
+		generatedProviderId: "ainestra",
+		runtimeProviderId: "ainestra",
+	},
 	{ modelsDevKey: "hicap", runtimeProviderId: "hicap" },
 	{ modelsDevKey: "nous-research", runtimeProviderId: "nousResearch" },
 	{ modelsDevKey: "huawei-cloud-maas", runtimeProviderId: "huawei-cloud-maas" },
