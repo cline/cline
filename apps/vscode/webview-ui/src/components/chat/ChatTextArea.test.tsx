@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { StateServiceClient } from "@/services/grpc-client"
 import ChatTextArea from "./ChatTextArea"
 
 const mocks = vi.hoisted(() => ({
@@ -7,6 +8,7 @@ const mocks = vi.hoisted(() => ({
 	selectedProvider: "anthropic",
 	navigateToSettingsModelPicker: vi.fn(),
 	cloudState: {} as Record<string, unknown>,
+	planActShortcut: "Meta+Shift+a",
 }))
 
 vi.mock("@/context/ExtensionStateContext", () => ({
@@ -25,7 +27,7 @@ vi.mock("@/context/ExtensionStateContext", () => ({
 }))
 
 vi.mock("@/context/PlatformContext", () => ({
-	usePlatform: () => ({ togglePlanActKeys: "Meta+Shift+a" }),
+	usePlatform: () => ({ togglePlanActKeys: mocks.planActShortcut }),
 }))
 
 vi.mock("@/hooks/useNormalizedApiConfiguration", () => ({
@@ -74,6 +76,57 @@ function renderTextArea(selectedImages: string[] = []) {
 	)
 	return { textarea: screen.getByPlaceholderText("Type a message"), setSelectedImages }
 }
+
+describe("ChatTextArea Plan/Act shortcut", () => {
+	beforeEach(() => {
+		mocks.cloudState = {}
+		mocks.planActShortcut = "Meta+Shift+a"
+		vi.mocked(StateServiceClient.togglePlanActModeProto).mockClear()
+		vi.stubGlobal(
+			"ResizeObserver",
+			class ResizeObserver {
+				observe() {}
+				unobserve() {}
+				disconnect() {}
+			},
+		)
+	})
+
+	afterEach(() => {
+		mocks.cloudState = {}
+		mocks.planActShortcut = "Meta+Shift+a"
+		vi.unstubAllGlobals()
+	})
+
+	it.each([
+		["win32", "a", "a", "Ctrl+Shift+A", "ctrlKey", "metaKey"],
+		["win32", "p", "a", "Ctrl+Shift+A", "ctrlKey", "metaKey"],
+		["darwin", "a", "a", "CMD+Shift+A", "metaKey", "ctrlKey"],
+		["linux", "p", "p", "Super+Shift+P", "metaKey", "ctrlKey"],
+	])("uses the displayed shortcut on %s with configured key %s", async (platform, configuredKey, key, label, modifier, otherModifier) => {
+		mocks.cloudState = { platform }
+		mocks.planActShortcut = `Meta+Shift+${configuredKey}`
+		const { textarea } = renderTextArea()
+		fireEvent.keyDown(textarea, { key, shiftKey: true, [modifier]: true })
+		expect(StateServiceClient.togglePlanActModeProto).toHaveBeenCalledTimes(1)
+
+		fireEvent.keyDown(textarea, { key: configuredKey, shiftKey: true, [otherModifier]: true })
+		expect(StateServiceClient.togglePlanActModeProto).toHaveBeenCalledTimes(1)
+
+		const plan = screen.getByRole("switch", { name: "Plan" })
+		fireEvent.mouseOver(plan)
+		fireEvent.pointerMove(screen.getByTestId("mode-switch"), { pointerType: "mouse" })
+		expect(await screen.findAllByText(label)).not.toHaveLength(0)
+	})
+
+	it("does not handle Ctrl+Shift+P on Windows when the configured key is P", () => {
+		mocks.cloudState = { platform: "win32" }
+		mocks.planActShortcut = "Meta+Shift+p"
+		const { textarea } = renderTextArea()
+		fireEvent.keyDown(textarea, { key: "p", shiftKey: true, ctrlKey: true })
+		expect(StateServiceClient.togglePlanActModeProto).not.toHaveBeenCalled()
+	})
+})
 
 function pasteImage(target: HTMLElement) {
 	const file = new File(["png"], "screenshot.png", { type: "image/png" })
