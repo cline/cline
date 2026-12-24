@@ -1019,6 +1019,7 @@ describe("sdk-gateway", () => {
 
 		expect(strategyProviders).toEqual([
 			"aihubmix",
+			"ainestra",
 			"anthropic",
 			"cline",
 			"cline-pass",
