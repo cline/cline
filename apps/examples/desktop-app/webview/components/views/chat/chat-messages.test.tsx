@@ -1050,6 +1050,13 @@ describe("ChatMessages tool disclosures", () => {
 						},
 					},
 				},
+				{
+					id: "checkpoint-assistant",
+					sessionId: "session-1",
+					role: "assistant",
+					content: "Implemented the change",
+					createdAt: 2,
+				},
 			],
 			{ onRestoreCheckpoint },
 		);
@@ -1057,6 +1064,7 @@ describe("ChatMessages tool disclosures", () => {
 		const restoreButton = container.querySelector<HTMLButtonElement>(
 			'button[aria-label="Restore checkpoint"]',
 		);
+		expect(restoreButton?.disabled).toBe(false);
 		await act(async () => restoreButton?.click());
 
 		expect(onRestoreCheckpoint).not.toHaveBeenCalled();
@@ -1069,6 +1077,86 @@ describe("ChatMessages tool disclosures", () => {
 
 		expect(onRestoreCheckpoint).toHaveBeenCalledOnce();
 		expect(onRestoreCheckpoint).toHaveBeenCalledWith(2);
+	});
+
+	it("disables restoring a checkpoint on the trailing message", async () => {
+		const onRestoreCheckpoint = vi.fn(async () => undefined);
+		await renderMessages(
+			[
+				{
+					id: "restored-user",
+					sessionId: "session-1",
+					role: "user",
+					content: "Change the implementation",
+					createdAt: 1,
+					meta: {
+						runCount: 2,
+						checkpoint: {
+							ref: "checkpoint-ref",
+							createdAt: 1,
+							runCount: 2,
+						},
+					},
+				},
+			],
+			{ onRestoreCheckpoint },
+		);
+
+		const restoreButton = container.querySelector<HTMLButtonElement>(
+			'button[aria-label="Restore checkpoint"]',
+		);
+		expect(restoreButton?.disabled).toBe(true);
+		expect(restoreButton?.title).toBe("Nothing to revert");
+
+		await act(async () => restoreButton?.click());
+		expect(onRestoreCheckpoint).not.toHaveBeenCalled();
+		expect(document.body.textContent).not.toContain(
+			"Revert to this checkpoint?",
+		);
+	});
+
+	it("restores the trailing message's checkpoint once a reply follows it", async () => {
+		const onRestoreCheckpoint = vi.fn(async () => undefined);
+		const checkpointedUser = {
+			id: "restored-user",
+			sessionId: "session-1",
+			role: "user" as const,
+			content: "Change the implementation",
+			createdAt: 1,
+			meta: {
+				runCount: 2,
+				checkpoint: {
+					ref: "checkpoint-ref",
+					createdAt: 1,
+					runCount: 2,
+				},
+			},
+		};
+		await renderMessages([checkpointedUser], { onRestoreCheckpoint });
+		expect(
+			container.querySelector<HTMLButtonElement>(
+				'button[aria-label="Restore checkpoint"]',
+			)?.disabled,
+		).toBe(true);
+
+		await renderMessages(
+			[
+				checkpointedUser,
+				{
+					id: "follow-up-assistant",
+					sessionId: "session-1",
+					role: "assistant",
+					content: "Implemented the change",
+					createdAt: 2,
+				},
+			],
+			{ onRestoreCheckpoint },
+		);
+		const restoreButton = container.querySelector<HTMLButtonElement>(
+			'button[aria-label="Restore checkpoint"]',
+		);
+		expect(restoreButton?.disabled).toBe(false);
+		expect(restoreButton?.title).toBe("Restore checkpoint");
 	});
 
 	it("edits a user message by restarting before its user run", async () => {
