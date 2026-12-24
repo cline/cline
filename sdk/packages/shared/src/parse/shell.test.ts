@@ -13,9 +13,7 @@ describe("shell helpers", () => {
 		expect(getDefaultShell("linux")).toBe("bash");
 	});
 
-	it("keeps the default shell classified as posix", () => {
-		// Execution and prompting both branch on getShellKind, so a default that
-		// stopped classifying as posix would advertise the wrong syntax.
+	it("treats the default shell as posix", () => {
 		expect(getShellKind(getDefaultShell("linux"))).toBe("posix");
 		expect(getShellInvocation(getDefaultShell("linux"), "ls").args).toEqual([
 			"-c",

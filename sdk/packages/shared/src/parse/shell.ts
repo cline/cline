@@ -9,10 +9,7 @@ function normalizeShellName(shell: string): string {
 }
 
 export function getDefaultShell(platform: string): string {
-	// Unqualified so the OS resolves it through PATH. Distributions like NixOS
-	// ship no /bin/bash, and an absolute default fails to spawn there even
-	// though bash is installed. The name still classifies as "posix" below, so
-	// the syntax advertised to the model matches the shell that runs it.
+	// No absolute path: NixOS has no /bin/bash.
 	return platform === "win32" ? "powershell" : "bash";
 }
 

@@ -62,10 +62,7 @@ describe("createShellExecutor", () => {
 	it.skipIf(process.platform === "win32")(
 		"resolves the default shell through PATH",
 		async () => {
-			// NixOS ships no /bin/bash — bash lives in the Nix store and is only
-			// reachable through PATH, so an absolute default never starts. Point
-			// PATH at a directory whose only `bash` is a shim: an absolute
-			// /bin/bash would ignore PATH and run the real shell instead.
+			// The only bash on this PATH is a shim, so /bin/bash would not print it.
 			const dir = await mkdtemp(join(tmpdir(), "cline-shell-path-"));
 			try {
 				await writeFile(join(dir, "bash"), "#!/bin/sh\necho shim-on-path\n", {
