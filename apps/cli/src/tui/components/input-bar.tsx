@@ -13,6 +13,33 @@ import {
 } from "../utils/image-paste";
 import { shouldCompactPastedText } from "../utils/pasted-snippets";
 
+type PromptKeyBinding = {
+	name: string;
+	action: "submit" | "newline";
+	ctrl?: boolean;
+	shift?: boolean;
+	meta?: boolean;
+};
+
+// Terminals speaking the Kitty keyboard protocol (e.g. Windows Terminal) can deliver
+// Enter as an enhanced/numpad Enter (`kpenter`) or a line feed (`linefeed`) instead of a
+// plain `return`; OpenTUI's Textarea defaults map both to a newline, so they have to be
+// bound explicitly for Enter to submit and modified Enter to insert a newline.
+export const INPUT_KEY_BINDINGS: PromptKeyBinding[] = [
+	{ name: "return", action: "submit" },
+	{ name: "return", shift: true, action: "newline" },
+	{ name: "return", ctrl: true, action: "newline" },
+	{ name: "return", meta: true, action: "newline" },
+	{ name: "kpenter", action: "submit" },
+	{ name: "kpenter", shift: true, action: "newline" },
+	{ name: "kpenter", ctrl: true, action: "newline" },
+	{ name: "kpenter", meta: true, action: "newline" },
+	{ name: "linefeed", action: "submit" },
+	{ name: "linefeed", shift: true, action: "newline" },
+	{ name: "linefeed", ctrl: true, action: "newline" },
+	{ name: "linefeed", meta: true, action: "newline" },
+];
+
 export type TextareaHandle = Pick<
 	TextareaRenderable,
 	| "plainText"
@@ -234,12 +261,7 @@ export function InputBar(props: InputBarProps) {
 					minHeight={1}
 					maxHeight={5}
 					wrapMode="word"
-					keyBindings={[
-						{ name: "return", action: "submit" },
-						{ name: "return", shift: true, action: "newline" },
-						{ name: "return", ctrl: true, action: "newline" },
-						{ name: "return", meta: true, action: "newline" },
-					]}
+					keyBindings={INPUT_KEY_BINDINGS}
 				/>
 			</box>
 		</box>
