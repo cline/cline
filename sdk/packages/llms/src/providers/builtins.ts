@@ -965,7 +965,7 @@ const OPENAI_COMPATIBLE_SPEC_OVERRIDES: BuiltinSpecOverride[] = [
 		description:
 			"Marketplace for spare inference capacity: one OpenAI-compatible API key, each request routed to an available provider for the model",
 		family: "openai-compatible",
-		defaultModelId: "anthropic/claude-sonnet-5.5",
+		defaultModelId: "z-ai/glm-5.3",
 		apiKeyEnv: ["MARTLLM_API_KEY"],
 		docsUrl: "https://martllm.com/docs/cline",
 		// Not on models.dev: the model list is loaded from the account's own

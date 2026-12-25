@@ -719,19 +719,19 @@ describe("resolveProviderConfig", () => {
 					object: "list",
 					data: [
 						{
-							id: "anthropic/claude-sonnet-5.5",
+							id: "deepseek/deepseek-v4.1-flash",
 							object: "model",
-							created: 1_780_000_000,
-							owned_by: "anthropic",
-							display_name: "Claude Sonnet 5.5",
+							created: 1_792_414_712,
+							owned_by: "DeepSeek",
+							display_name: "DeepSeek V4.1 Flash",
 							type: "chat",
-							context_length: 1_000_000,
-							max_output_tokens: 128_000,
-							input_modalities: ["text", "image", "file"],
+							context_length: 1_048_576,
+							max_output_tokens: 384_000,
+							input_modalities: ["text", "image"],
 							pricing: {
-								input_usd: 1.42,
-								output_usd: 7.1,
-								cache_read_usd: 0.071,
+								input_usd: 0.00333,
+								output_usd: 0.012366,
+								cache_read_usd: 0.000066,
 								unit: "1M tokens",
 							},
 						},
@@ -763,7 +763,7 @@ describe("resolveProviderConfig", () => {
 			{ failOnError: true, cacheTtlMs: 0 },
 			{
 				providerId: "martllm",
-				modelId: "anthropic/claude-sonnet-5.5",
+				modelId: "deepseek/deepseek-v4.1-flash",
 				apiKey: "ull_test",
 				baseUrl: "https://api.martllm.com/v1",
 			},
@@ -778,20 +778,20 @@ describe("resolveProviderConfig", () => {
 				}),
 			}),
 		);
-		expect(resolved?.knownModels?.["anthropic/claude-sonnet-5.5"]).toEqual(
+		expect(resolved?.knownModels?.["deepseek/deepseek-v4.1-flash"]).toEqual(
 			expect.objectContaining({
-				name: "Claude Sonnet 5.5",
-				contextWindow: 1_000_000,
-				maxInputTokens: 1_000_000,
-				maxTokens: 128_000,
+				name: "DeepSeek V4.1 Flash",
+				contextWindow: 1_048_576,
+				maxInputTokens: 1_048_576,
+				maxTokens: 384_000,
 				capabilities: expect.arrayContaining([
 					"streaming",
 					"tools",
 					"images",
 					"prompt-cache",
 				]),
-				pricing: { input: 1.42, output: 7.1, cacheRead: 0.071 },
-				releaseDate: "2026-05-28",
+				pricing: { input: 0.00333, output: 0.012366, cacheRead: 0.000066 },
+				releaseDate: "2026-10-19",
 				status: "active",
 			}),
 		);

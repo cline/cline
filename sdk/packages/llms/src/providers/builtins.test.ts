@@ -448,7 +448,7 @@ describe("built-in provider metadata", () => {
 			id: "martllm",
 			name: "MartLLM",
 			baseUrl: "https://api.martllm.com/v1",
-			defaultModelId: "anthropic/claude-sonnet-5.5",
+			defaultModelId: "z-ai/glm-5.3",
 			client: "openai-compatible",
 			env: ["MARTLLM_API_KEY"],
 			docsUrl: "https://martllm.com/docs/cline",
@@ -465,7 +465,7 @@ describe("built-in provider metadata", () => {
 			false,
 		);
 		expect(Object.keys(await getModelsForProvider("martllm"))).toEqual([
-			"anthropic/claude-sonnet-5.5",
+			"z-ai/glm-5.3",
 		]);
 	});
 
