@@ -49,6 +49,15 @@ You'll find these settings in the Cline settings panel (click the ⚙️ icon):
 -   3. Set the Model ID: v0-1.0-md
 -   4. Click Verify to confirm the connection.
 
+### Wireseal in Cline:
+
+-   [Wireseal](https://wireseal.dev) is an open-source OpenAI-compatible AI gateway with multi-provider free-tier failover, optional prompt secret masking, and Ed25519 response receipts.
+
+1.  With the **OpenAI Compatible** provider selected, set **Base URL** to `https://api.wireseal.dev/v1` (or your self-hosted Wireseal `/v1` endpoint).
+2.  Enter your `wsl_live_...` API key from [wireseal.dev/keys](https://wireseal.dev/keys).
+3.  Set **Model ID** to `wireseal/auto-code` or `wireseal/never-stop` (automatic failover across connected free-tier pools), or enter any model ID returned by `/v1/models` (automatically filtered to models usable on your key).
+4.  *(Optional)* Append modifiers to any model ID, such as `:redact` for in-RAM secret masking before upstream egress or `:zdr` for strict zero-data-retention routes (for example, `wireseal/auto-code:redact:zdr`).
+
 ### Troubleshooting
 
 -   **"Invalid API Key":** Double-check that you've entered the API key correctly and that it's for the correct provider.
