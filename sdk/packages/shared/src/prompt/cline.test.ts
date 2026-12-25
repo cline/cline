@@ -140,3 +140,12 @@ describe("buildClineSystemPrompt mode instructions", () => {
 		expect(prompt).toBe("You are a custom agent.");
 	});
 });
+
+describe("act mode counting and comparison guidance", () => {
+	it("asks the model to recompute totals and treat strict comparisons as exclusive", () => {
+		const prompt = buildClineSystemPrompt({ ...BASE_OPTIONS, mode: "act" });
+		expect(prompt).toContain("recompute the total");
+		expect(prompt).toContain("Strict comparisons are exclusive");
+		expect(prompt).toContain("3 > 3 does not satisfy >");
+	});
+});
