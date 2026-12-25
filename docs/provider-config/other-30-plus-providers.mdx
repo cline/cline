@@ -25,6 +25,7 @@ Use this page for providers that follow the same setup pattern.
   - [Hicap](#hicap)
   - [Huawei Cloud MaaS](#huawei-cloud-maas)
   - [Hugging Face](#hugging-face)
+  - [Jarbird](#jarbird)
   - [Mistral](#mistral)
   - [Moonshot](#moonshot)
   - [Nebius AI Studio](#nebius-ai-studio)
@@ -229,6 +230,21 @@ Hugging Face provides hosted inference access for open-source models.
 1. Sign in to Hugging Face.
 2. Create an access token with inference permissions.
 3. In Cline, select **Hugging Face** and paste the token.
+
+### Jarbird
+Jarbird is an OpenRouter-compatible, cache-aware LLM API router for Claude (including Opus 5.6 and Sonnet 5.6), GPT, and Gemini models at 0% beta markup, capped at OpenRouter list prices.
+
+**Website:** [https://jarbird.com](https://jarbird.com)
+
+#### Basic Setup
+
+1. Sign up at [jarbird.com/app/signup](https://jarbird.com/app/signup) (free starter credits are claimable in the dashboard within 7 days of signup; ongoing funding uses prepaid USDC/USDT top-ups with a `$1` minimum on Base, Polygon, or Arbitrum and 0% deposit fee) and generate an API key.
+2. In Cline, choose **OpenAI Compatible** from the API Provider dropdown.
+3. Set the base URL to `https://jarbird.com/api/v1`, paste your API key, and enter a model ID from [jarbird.com/models/](https://jarbird.com/models/) (for example, `anthropic/claude-sonnet-5.6`, `anthropic/claude-opus-5.6`, or `openai/gpt-6.3-astra`).
+
+**Notes:**
+- Automatic relay failover applies before streaming starts.
+- Ordinary discount relays can observe and may log prompts and completions. Do not send private PII, secrets, or confidential code over standard discount relays; review Zero Data Retention (`provider.zdr: true`) routing limits at [jarbird.com/safety/](https://jarbird.com/safety/).
 
 ### Mistral
 Mistral provides direct API access to its model lineup.
