@@ -891,6 +891,16 @@ const OPENAI_COMPATIBLE_SPEC_OVERRIDES: BuiltinSpecOverride[] = [
 		defaults: { baseUrl: "https://api.inference.crusoecloud.com/v1" },
 	},
 	{
+		id: "sparkray",
+		name: "SparkRay",
+		description:
+			"Unified pay-as-you-go USD API for chat and multimodal AI models",
+		family: "openai-compatible",
+		defaultModelId: "anthropic/claude-sonnet-5.6/chat",
+		apiKeyEnv: ["SPARKRAY_API_KEY"],
+		defaults: { baseUrl: "https://api.sparkray.ai/v1" },
+	},
+	{
 		id: "litellm",
 		name: "LiteLLM",
 		description: "Self-hosted LLM proxy",
