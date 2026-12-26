@@ -1,3 +1,4 @@
+import type { ProviderSettings } from "@cline/core";
 import {
 	LOCAL_RUNTIMES,
 	type LocalModelFit,
@@ -128,6 +129,24 @@ export function describeRowState(
 export function nextLocalRuntime(runtime: LocalRuntime): LocalRuntime {
 	const runtimes = Object.keys(LOCAL_RUNTIMES) as LocalRuntime[];
 	return runtimes[(runtimes.indexOf(runtime) + 1) % runtimes.length];
+}
+
+/**
+ * Settings after switching a local runtime to `row`. A thinking level saved
+ * for another model would still be sent, so it is cleared unless this model
+ * reports thinking support.
+ */
+export function buildLocalModelSwitchSettings(
+	existing: ProviderSettings | undefined,
+	runtime: LocalRuntime,
+	row: Pick<LocalModelRow, "model" | "contextWindow" | "thinking">,
+): ProviderSettings {
+	return {
+		...(existing ?? { provider: runtime }),
+		model: row.model,
+		contextWindow: row.contextWindow,
+		...(row.thinking === true ? {} : { reasoning: { enabled: false } }),
+	};
 }
 
 /**

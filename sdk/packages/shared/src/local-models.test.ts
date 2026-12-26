@@ -274,4 +274,27 @@ describe("buildLocalModelRows", () => {
 		// The model in use keeps the context window saved for it.
 		expect(contextWindow("active-model:latest")).toBe(16384);
 	});
+
+	it("reports thinking support from the runtime's capabilities", () => {
+		const rows = buildLocalModelRows(
+			status({
+				installed: [
+					installed("thinking-model", { capabilities: ["tools", "thinking"] }),
+					installed("plain-model", { capabilities: ["tools"] }),
+					installed("unknown-model", { capabilities: [] }),
+				],
+			}),
+		);
+		const thinkingOf = (model: string) =>
+			rows.find((row) => row.model === model)?.thinking;
+
+		expect(thinkingOf("thinking-model:latest")).toBe(true);
+		expect(thinkingOf("plain-model:latest")).toBe(false);
+		expect(thinkingOf("unknown-model:latest")).toBeUndefined();
+		expect(
+			rows
+				.filter((row) => row.section === "recommended")
+				.every((row) => row.thinking === undefined),
+		).toBe(true);
+	});
 });

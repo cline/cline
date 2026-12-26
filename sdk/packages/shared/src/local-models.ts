@@ -366,8 +366,9 @@ export interface LocalModelRow {
 	contextWindow: number;
 	/** The longest context the model supports, or 0 if unknown. */
 	maxContextWindow: number;
-	/** Unknown when the runtime doesn't report capabilities. */
+	/** Both are unknown when the runtime doesn't report capabilities. */
 	tools?: boolean;
+	thinking?: boolean;
 	/** Only known for models in the catalog. */
 	fit?: LocalModelFit;
 	/** The catalog's first pick for this machine. */
@@ -425,6 +426,10 @@ export function buildLocalModelRows(
 				tools:
 					installed.capabilities.length > 0
 						? installed.capabilities.includes("tools")
+						: undefined,
+				thinking:
+					installed.capabilities.length > 0
+						? installed.capabilities.includes("thinking")
 						: undefined,
 				fit: entry
 					? evaluateLocalModelFit(entry.memoryGb, status.hardware)

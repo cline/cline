@@ -263,13 +263,14 @@ function App(props: TuiProps) {
 							? props.config.providerId
 							: undefined
 					}
-					onUse={({ providerId, modelId }) =>
+					onUse={({ providerId, modelId, thinking }) =>
 						activateProvider(
 							props.config,
 							providerSettingsManager,
 							providerId,
 							handleModelChange,
 							modelId,
+							thinking,
 						)
 					}
 				/>
