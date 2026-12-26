@@ -97,6 +97,12 @@ export interface RemoteHelperTarget {
 export interface RemoteTunnelProcess {
 	readonly pid?: number;
 	readonly exitCode: number | null;
+	/**
+	 * The tunnel's input pipe. A multiplexing SSH client (ControlMaster) exits
+	 * at stdin EOF while the shared master keeps the forward alive, so callers
+	 * keep this pipe open for the lifetime of the connection.
+	 */
+	readonly stdin?: NodeJS.WritableStream | null;
 	kill(signal?: NodeJS.Signals): boolean;
 	once(
 		event: "exit",
@@ -169,6 +175,13 @@ interface ManagedConnection {
 	cleanup: PendingHubCleanup;
 	connection: RemoteEnvironmentConnection;
 	tunnel: RemoteTunnelProcess;
+	remotePort: number;
+}
+
+interface PendingTunnelTarget {
+	profile: RemoteEnvironmentProfile;
+	localPort: number;
+	remotePort: number;
 }
 
 const PROFILE_FILE_VERSION = 1;
@@ -179,6 +192,7 @@ const DEFAULT_COMMAND_TIMEOUT_MS = 60_000;
 const DEFAULT_UPLOAD_TIMEOUT_MS = 5 * 60_000;
 const DEFAULT_TUNNEL_TIMEOUT_MS = 40_000;
 const DEFAULT_HUB_SHUTDOWN_TIMEOUT_MS = 2_000;
+const DEFAULT_TUNNEL_CANCEL_TIMEOUT_MS = 5_000;
 const REMOTE_HELPER_DIRECTORY = ".cline/remote";
 const REMOTE_DISCOVERY_DIRECTORY = ".cline/data/remote";
 const REMOTE_INSPECTION_SENTINEL = "CLINE_REMOTE_INSPECT_V1";
@@ -341,6 +355,7 @@ export class RemoteEnvironmentService {
 		this.setStatus(id, "connecting", "Connecting to remote environment");
 		let bootstrap: { helper: string; discoveryPath: string } | undefined;
 		let pendingTunnel: RemoteTunnelProcess | undefined;
+		let pendingTunnelTarget: PendingTunnelTarget | undefined;
 		try {
 			const inspection = await this.inspectRemote(profile);
 			await this.validateDirectory(profile, inspection.home);
@@ -362,6 +377,7 @@ export class RemoteEnvironmentService {
 				this.buildTunnelArgs(profile, localPort, hub.port),
 			);
 			pendingTunnel = tunnel;
+			pendingTunnelTarget = { profile, localPort, remotePort: hub.port };
 
 			await this.dependencies.waitForTunnel(
 				localPort,
@@ -387,6 +403,7 @@ export class RemoteEnvironmentService {
 			const managed = {
 				connection,
 				tunnel,
+				remotePort: hub.port,
 				cleanup: { profile, helper: remoteHelper, discoveryPath },
 			};
 			this.connections.set(id, managed);
@@ -405,13 +422,28 @@ export class RemoteEnvironmentService {
 				if (!sameHub) {
 					await this.stopManagedHub(previousManaged);
 				}
-				previousManaged.tunnel.kill("SIGTERM");
+				await this.stopTunnel(
+					previousManaged.tunnel,
+					previousManaged.connection.profile,
+					previousManaged.connection.localPort,
+					previousManaged.remotePort,
+				);
 			}
 			bootstrap = undefined;
 			pendingTunnel = undefined;
+			pendingTunnelTarget = undefined;
 			return { ...connection, profile: { ...connection.profile } };
 		} catch (error) {
-			pendingTunnel?.kill("SIGTERM");
+			if (pendingTunnel && pendingTunnelTarget) {
+				await this.stopTunnel(
+					pendingTunnel,
+					pendingTunnelTarget.profile,
+					pendingTunnelTarget.localPort,
+					pendingTunnelTarget.remotePort,
+				);
+			} else {
+				pendingTunnel?.kill("SIGTERM");
+			}
 			let cleanupError: unknown;
 			if (bootstrap) {
 				try {
@@ -461,7 +493,12 @@ export class RemoteEnvironmentService {
 			this.activeProfileId = undefined;
 		}
 		await this.stopManagedHub(managed);
-		managed.tunnel.kill("SIGTERM");
+		await this.stopTunnel(
+			managed.tunnel,
+			managed.connection.profile,
+			managed.connection.localPort,
+			managed.remotePort,
+		);
 		this.setStatus(targetId, "disconnected", "Disconnected");
 		return true;
 	}
@@ -747,7 +784,7 @@ export class RemoteEnvironmentService {
 			"-o",
 			"ServerAliveCountMax=3",
 			"-L",
-			`127.0.0.1:${localPort}:127.0.0.1:${remotePort}`,
+			loopbackForward(localPort, remotePort),
 			this.destination(profile),
 		];
 	}
@@ -805,6 +842,11 @@ export class RemoteEnvironmentService {
 		}
 		// Persist before retrying: network loss can outlive this client process.
 		void this.withMutation(async () => {
+			await this.cancelTunnelForward(
+				managed.connection.profile,
+				managed.connection.localPort,
+				managed.remotePort,
+			);
 			await this.persistPendingCleanup(managed.cleanup);
 			await this.retryPendingCleanup(id);
 		}).catch((error) =>
@@ -816,6 +858,54 @@ export class RemoteEnvironmentService {
 		);
 		const status = this.setStatus(id, "error", message);
 		this.onConnectionLost?.(status);
+	}
+
+	/**
+	 * Remove only the forward Cline added. A multiplexing client hands its -L
+	 * forward to the shared ControlMaster, and the master keeps listening after
+	 * that client exits or is killed. `ssh -O cancel` is answered by the live
+	 * master; for a direct tunnel it fails harmlessly and the caller's kill
+	 * closes the listener instead. Never `-O exit`, which would close the
+	 * user's shared master and its unrelated sessions.
+	 */
+	private async cancelTunnelForward(
+		profile: RemoteEnvironmentProfile,
+		localPort: number,
+		remotePort: number,
+	): Promise<void> {
+		try {
+			await this.dependencies.runProcess(
+				this.sshPath,
+				[
+					...this.buildSshArgs(profile),
+					"-O",
+					"cancel",
+					"-L",
+					loopbackForward(localPort, remotePort),
+					this.destination(profile),
+				],
+				{
+					timeoutMs: Math.min(
+						this.commandTimeoutMs,
+						DEFAULT_TUNNEL_CANCEL_TIMEOUT_MS,
+					),
+				},
+			);
+		} catch {
+			// A direct tunnel has no control socket to cancel against. Its
+			// SIGTERM below owns the listener and releases it as before.
+		}
+	}
+
+	private async stopTunnel(
+		tunnel: RemoteTunnelProcess,
+		profile: RemoteEnvironmentProfile,
+		localPort: number,
+		remotePort: number,
+	): Promise<void> {
+		await this.cancelTunnelForward(profile, localPort, remotePort);
+		tunnel.stdin?.end();
+		tunnel.kill("SIGTERM");
 	}
 
 	private async persistPendingCleanup(
@@ -955,8 +1045,12 @@ function createDefaultDependencies(
 ): RemoteEnvironmentDependencies {
 	return {
 		runProcess: runRemoteProcess,
+		// Keep stdin open: an OpenSSH multiplexing client under an existing
+		// ControlMaster asks the master for a session and exits at stdin EOF,
+		// while the master keeps the forward. The pipe keeps that session (and
+		// with it the tunnel's liveness signal) alive until cleanup cancels it.
 		spawnTunnel: (executable, args) =>
-			spawn(executable, args, { stdio: "ignore" }),
+			spawn(executable, args, { stdio: ["pipe", "ignore", "ignore"] }),
 		waitForTunnel,
 		reservePort,
 		hashFile,
@@ -1214,6 +1308,10 @@ async function reservePort(): Promise<number> {
 			server.close((error) => (error ? reject(error) : resolve(address.port)));
 		});
 	});
+}
+
+function loopbackForward(localPort: number, remotePort: number): string {
+	return `127.0.0.1:${localPort}:127.0.0.1:${remotePort}`;
 }
 
 async function waitForTunnel(

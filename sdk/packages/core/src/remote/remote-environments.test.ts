@@ -98,6 +98,31 @@ describe("RemoteEnvironmentService", () => {
 		});
 	}
 
+	function connectionDependencies(
+		overrides: Partial<RemoteEnvironmentDependencies> = {},
+	): Partial<RemoteEnvironmentDependencies> {
+		return {
+			runProcess: async (_executable, args) => {
+				const command = args.at(-1) ?? "";
+				if (command.includes("uname -s")) {
+					return inspection("Linux", "aarch64", "/home/dev");
+				}
+				if (command.includes("'hub' 'ensure'")) {
+					return success(
+						'{"url":"ws://127.0.0.1:25463/hub","authToken":"token"}\n',
+					);
+				}
+				return success();
+			},
+			resolveHelperBinary: async () => "/opt/cline/helper",
+			fileReadable: async () => true,
+			hashFile: async () => "0123456789abcdef",
+			reservePort: async () => 43_117,
+			waitForTunnel: async () => undefined,
+			...overrides,
+		};
+	}
+
 	it("waits for stream close and captures diagnostics after process exit", async () => {
 		const child = Object.assign(new EventEmitter(), {
 			stdout: new PassThrough(),
@@ -578,6 +603,169 @@ describe("RemoteEnvironmentService", () => {
 		);
 		expect(tunnel.killed).toBe(true);
 		expect(service.getActive()).toBeUndefined();
+	});
+
+	it("keeps the tunnel's stdin pipe open for ControlMaster multiplexing", async () => {
+		const child = Object.assign(new EventEmitter(), {
+			pid: 4242,
+			exitCode: null as number | null,
+			stdin: new PassThrough(),
+			stdout: null,
+			stderr: null,
+			kill: vi.fn(() => true),
+		});
+		vi.mocked(childProcess.spawn).mockReturnValueOnce(
+			child as unknown as childProcess.ChildProcess,
+		);
+		const service = createService(connectionDependencies());
+		const profile = await service.upsert({ name: "Remote", host: "remote" });
+		await service.connect(profile.id);
+
+		expect(childProcess.spawn).toHaveBeenCalledWith(
+			"ssh",
+			expect.arrayContaining([
+				"-N",
+				"-L",
+				"127.0.0.1:43117:127.0.0.1:25463",
+				"remote",
+			]),
+			{ stdio: ["pipe", "ignore", "ignore"] },
+		);
+		expect(child.stdin.writableEnded).toBe(false);
+
+		await expect(service.disconnect()).resolves.toBe(true);
+		expect(child.stdin.writableEnded).toBe(true);
+	});
+
+	it("cancels only the forward it added when disconnecting through a shared master", async () => {
+		const invocations: Invocation[] = [];
+		const tunnel = new FakeTunnel();
+		let killedDuringCancel: boolean | undefined;
+		const service = createService(
+			connectionDependencies({
+				runProcess: async (executable, args, options) => {
+					invocations.push({ executable, args, options });
+					const command = args.at(-1) ?? "";
+					if (args.includes("-O") && args.includes("cancel")) {
+						killedDuringCancel = tunnel.killed;
+						return success();
+					}
+					if (command.includes("uname -s")) {
+						return inspection("Linux", "aarch64", "/home/dev");
+					}
+					if (command.includes("'hub' 'ensure'")) {
+						return success(
+							'{"url":"ws://127.0.0.1:25463/hub","authToken":"token"}\n',
+						);
+					}
+					return success();
+				},
+				spawnTunnel: () => tunnel,
+			}),
+		);
+		const profile = await service.upsert({
+			name: "Remote",
+			host: "arm-builder",
+		});
+		await service.connect(profile.id);
+		invocations.length = 0;
+
+		await expect(service.disconnect()).resolves.toBe(true);
+
+		const cancel = invocations.find((invocation) =>
+			invocation.args.includes("-O"),
+		);
+		expect(cancel).toBeDefined();
+		expect(cancel?.executable).toBe("ssh");
+		expect(cancel?.args).toEqual(
+			expect.arrayContaining([
+				"-O",
+				"cancel",
+				"-L",
+				"127.0.0.1:43117:127.0.0.1:25463",
+				"arm-builder",
+			]),
+		);
+		expect(cancel?.args).not.toContain("exit");
+		expect(cancel?.args).not.toContain("ControlMaster=no");
+		expect(cancel?.args).not.toContain("ControlPath=none");
+		expect(killedDuringCancel).toBe(false);
+		expect(tunnel.killed).toBe(true);
+	});
+
+	it("still disconnects a direct tunnel when ssh -O cancel has no control socket", async () => {
+		const tunnel = new FakeTunnel();
+		const service = createService(
+			connectionDependencies({
+				runProcess: async (_executable, args) => {
+					if (args.includes("-O")) {
+						return {
+							stdout: "",
+							stderr: 'No ControlPath specified for "-O" command',
+							exitCode: 255,
+						};
+					}
+					const command = args.at(-1) ?? "";
+					if (command.includes("uname -s")) {
+						return inspection("Linux", "aarch64", "/home/dev");
+					}
+					if (command.includes("'hub' 'ensure'")) {
+						return success(
+							'{"url":"ws://127.0.0.1:25463/hub","authToken":"token"}\n',
+						);
+					}
+					return success();
+				},
+				spawnTunnel: () => tunnel,
+			}),
+		);
+		const profile = await service.upsert({ name: "Remote", host: "remote" });
+		await service.connect(profile.id);
+
+		await expect(service.disconnect()).resolves.toBe(true);
+		expect(tunnel.killed).toBe(true);
+	});
+
+	it("cancels its forward when the tunnel exits while the shared master remains", async () => {
+		const invocations: Invocation[] = [];
+		const tunnel = new FakeTunnel();
+		const service = createService(
+			connectionDependencies({
+				runProcess: async (executable, args, options) => {
+					invocations.push({ executable, args, options });
+					const command = args.at(-1) ?? "";
+					if (command.includes("uname -s")) {
+						return inspection("Linux", "aarch64", "/home/dev");
+					}
+					if (command.includes("'hub' 'ensure'")) {
+						return success(
+							'{"url":"ws://127.0.0.1:25463/hub","authToken":"token"}\n',
+						);
+					}
+					return success();
+				},
+				spawnTunnel: () => tunnel,
+			}),
+		);
+		const profile = await service.upsert({ name: "Remote", host: "remote" });
+		await service.connect(profile.id);
+		invocations.length = 0;
+
+		tunnel.emit("exit", 255, null);
+		await service.dispose();
+
+		const cancel = invocations.find((invocation) =>
+			invocation.args.includes("-O"),
+		);
+		expect(cancel?.args).toEqual(
+			expect.arrayContaining([
+				"-O",
+				"cancel",
+				"-L",
+				"127.0.0.1:43117:127.0.0.1:25463",
+				"remote",
+			]),
+		);
 	});
 
 	it.each([
