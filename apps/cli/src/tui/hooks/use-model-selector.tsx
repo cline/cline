@@ -166,6 +166,7 @@ export async function activateProvider(
 	providerId: string,
 	onModelChange: () => Promise<void>,
 	modelId?: string,
+	modelThinking?: boolean,
 ): Promise<void> {
 	await refreshProviderModelsFromSource(manager, providerId).catch(() => {});
 	const settings = manager.getProviderSettings(providerId);
@@ -196,6 +197,19 @@ export async function activateProvider(
 	const selectedModelId = modelId ?? settings?.model ?? modelIds[0];
 	if (selectedModelId) {
 		config.modelId = selectedModelId;
+	}
+	// A level carried over from the previous model would still be sent, and
+	// Ollama rejects thinking on a model that doesn't support it.
+	const supportsReasoning =
+		modelThinking ??
+		Boolean(
+			selectedModelId &&
+				resolved?.knownModels?.[selectedModelId]?.capabilities?.includes(
+					"reasoning",
+				),
+		);
+	if (!supportsReasoning) {
+		clearReasoningConfig(config);
 	}
 
 	await onModelChange();

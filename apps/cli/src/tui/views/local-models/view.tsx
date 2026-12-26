@@ -32,6 +32,7 @@ import {
 } from "../../hooks/use-theme";
 import { getInputRuleColor } from "../../palette";
 import {
+	buildLocalModelSwitchSettings,
 	describeRowState,
 	describeRuntimeState,
 	formatLocalModelCells,
@@ -63,6 +64,7 @@ export interface LocalModelsViewProps {
 	onUse?: (selection: {
 		providerId: LocalRuntime;
 		modelId: string;
+		thinking?: boolean;
 	}) => void | Promise<void>;
 	onExit: () => void;
 }
@@ -320,15 +322,15 @@ function LocalModelsContent(
 			const existing =
 				providerSettingsManager.getProviderSettings(shownRuntime);
 			providerSettingsManager.saveProviderSettings(
-				{
-					...(existing ?? { provider: shownRuntime }),
-					model: row.model,
-					contextWindow: row.contextWindow,
-				},
+				buildLocalModelSwitchSettings(existing, shownRuntime, row),
 				{ setLastUsed: true },
 			);
 			setInUse({ provider: shownRuntime, model: row.model });
-			await onUse?.({ providerId: shownRuntime, modelId: row.model });
+			await onUse?.({
+				providerId: shownRuntime,
+				modelId: row.model,
+				thinking: row.thinking,
+			});
 			// Worded to fit one line at 80 columns with a short model name.
 			setMessage({
 				text: onUse

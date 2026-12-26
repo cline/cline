@@ -1,6 +1,7 @@
 import { buildLocalModelRows, type LocalModelsStatus } from "@cline/shared";
 import { describe, expect, it } from "vitest";
 import {
+	buildLocalModelSwitchSettings,
 	describeRowState,
 	formatLocalModelCells,
 	formatLocalModelHeader,
@@ -119,5 +120,44 @@ describe("getVisibleRowRange", () => {
 		expect(getVisibleRowRange(20, 0, 6)).toEqual({ start: 0, end: 6 });
 		expect(getVisibleRowRange(20, 10, 6)).toEqual({ start: 7, end: 13 });
 		expect(getVisibleRowRange(20, 19, 6)).toEqual({ start: 14, end: 20 });
+	});
+});
+
+describe("buildLocalModelSwitchSettings", () => {
+	const existing = {
+		provider: "ollama" as const,
+		model: "qwen3:1.7b",
+		reasoning: { enabled: true, effort: "high" as const },
+	};
+
+	it.each([
+		{ model: "plain-model", capabilities: ["tools"] },
+		{ model: "unknown-model", capabilities: [] },
+	])("clears a saved thinking level for $model", ({ model, capabilities }) => {
+		const [row] = buildLocalModelRows(
+			status({ installed: [installed(model, { capabilities })] }),
+		);
+		expect(buildLocalModelSwitchSettings(existing, "ollama", row)).toEqual({
+			provider: "ollama",
+			model: `${model}:latest`,
+			contextWindow: 32768,
+			reasoning: { enabled: false },
+		});
+	});
+
+	it("keeps a saved thinking level when the model reports thinking", () => {
+		const [row] = buildLocalModelRows(
+			status({
+				installed: [
+					installed("thinking-model", { capabilities: ["tools", "thinking"] }),
+				],
+			}),
+		);
+		expect(buildLocalModelSwitchSettings(existing, "ollama", row)).toEqual({
+			provider: "ollama",
+			model: "thinking-model:latest",
+			contextWindow: 32768,
+			reasoning: { enabled: true, effort: "high" },
+		});
 	});
 });
