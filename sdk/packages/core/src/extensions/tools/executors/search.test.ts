@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -13,6 +14,29 @@ const ctx: AgentToolContext = {
 };
 
 describe("createSearchExecutor", () => {
+	it.skipIf(spawnSync("rg", ["--version"], { windowsHide: true }).status !== 0)(
+		"preserves UTF-8 across ripgrep stdout chunks",
+		async () => {
+			const dir = await fs.mkdtemp(path.join(os.tmpdir(), "agents-search-"));
+			try {
+				// Exceed 128 KiB on the wire while staying below the character cap.
+				const line = "文".repeat(1400);
+				const rows = Array.from({ length: 32 }, (_, i) => `${i} ${line}`);
+				await fs.writeFile(
+					path.join(dir, "text.fixture"),
+					["needle", ...rows].join("\n"),
+				);
+
+				const search = createSearchExecutor({ contextLines: rows.length });
+				const result = await search("needle", dir, ctx);
+
+				expect(result.match(/文/g)?.length).toBe(rows.length * line.length);
+			} finally {
+				await fs.rm(dir, { recursive: true, force: true });
+			}
+		},
+	);
+
 	it("finds PHP source and template files in the fallback scan", async () => {
 		const dir = await fs.mkdtemp(path.join(os.tmpdir(), "agents-search-"));
 		const files = [

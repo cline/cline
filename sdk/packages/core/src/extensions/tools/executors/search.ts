@@ -227,11 +227,12 @@ function searchWithRipgrep(
 			finalize(null);
 		});
 
-		child.stdout.on("data", (chunk: Buffer | string) => {
+		child.stdout.setEncoding("utf8");
+		child.stdout.on("data", (chunk: string) => {
 			if (stdout.length > MAX_RG_STDOUT_CHARS) {
 				return;
 			}
-			stdout += chunk.toString();
+			stdout += chunk;
 		});
 
 		child.stderr.on("data", () => {
