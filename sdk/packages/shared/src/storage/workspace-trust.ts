@@ -1,5 +1,12 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve, sep } from "node:path";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	realpathSync,
+	renameSync,
+	writeFileSync,
+} from "node:fs";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { resolveClineDataDir, resolveClineDir } from "./paths";
 
 /**
@@ -12,23 +19,68 @@ export function resolveTrustedWorkspacesPath(): string {
 	return join(resolveClineDataDir(), "settings", "trusted-workspaces.json");
 }
 
-function normalize(path: string): string {
+// Resolve symlinks so approval stays with the folder if the link is repointed.
+// Missing paths resolve their deepest existing ancestor so they still match
+// through a symlinked parent.
+function canonicalize(path: string): string {
 	const resolved = resolve(path);
-	return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+	let existing = resolved;
+	const missing: string[] = [];
+	while (!existsSync(existing)) {
+		const parent = dirname(existing);
+		if (parent === existing) {
+			return resolved;
+		}
+		missing.unshift(basename(existing));
+		existing = parent;
+	}
+	try {
+		const canonical = realpathSync.native(existing);
+		return missing.length > 0 ? join(canonical, ...missing) : canonical;
+	} catch {
+		return resolved;
+	}
+}
+
+function normalize(path: string): string {
+	const canonical = canonicalize(path);
+	return process.platform === "win32" ? canonical.toLowerCase() : canonical;
+}
+
+function writeTrustedWorkspaces(entries: string[]): void {
+	const filePath = resolveTrustedWorkspacesPath();
+	const tempPath = `${filePath}.${process.pid}.tmp`;
+	mkdirSync(dirname(filePath), { recursive: true });
+	writeFileSync(
+		tempPath,
+		`${JSON.stringify({ trustedWorkspaces: entries }, null, 2)}\n`,
+	);
+	renameSync(tempPath, filePath);
 }
 
 function readTrustedWorkspaces(): string[] {
+	let entries: string[];
 	try {
 		const parsed = JSON.parse(
 			readFileSync(resolveTrustedWorkspacesPath(), "utf8"),
 		);
-		const entries = parsed?.trustedWorkspaces;
-		return Array.isArray(entries)
-			? entries.filter((entry) => typeof entry === "string")
+		const raw = parsed?.trustedWorkspaces;
+		entries = Array.isArray(raw)
+			? raw.filter((entry): entry is string => typeof entry === "string")
 			: [];
 	} catch {
 		return [];
 	}
+	const canonical = entries.map(canonicalize);
+	// Rewrite legacy entries once so a repointed symlink cannot move approval.
+	if (canonical.some((entry, index) => entry !== entries[index])) {
+		try {
+			writeTrustedWorkspaces(canonical);
+		} catch {
+			// Keep matching the resolved entries if the stored file cannot be rewritten.
+		}
+	}
+	return canonical;
 }
 
 /**
@@ -50,18 +102,8 @@ export function trustWorkspace(workspacePath: string): void {
 	if (isWorkspaceTrusted(workspacePath)) {
 		return;
 	}
-	const filePath = resolveTrustedWorkspacesPath();
-	const tempPath = `${filePath}.${process.pid}.tmp`;
-	mkdirSync(dirname(filePath), { recursive: true });
-	writeFileSync(
-		tempPath,
-		`${JSON.stringify(
-			{
-				trustedWorkspaces: [...readTrustedWorkspaces(), resolve(workspacePath)],
-			},
-			null,
-			2,
-		)}\n`,
-	);
-	renameSync(tempPath, filePath);
+	writeTrustedWorkspaces([
+		...readTrustedWorkspaces(),
+		canonicalize(workspacePath),
+	]);
 }
