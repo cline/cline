@@ -23,7 +23,9 @@ The main agent waits for its subagents, then continues. Their token use and cost
 
 ## Approvals
 
-Approving the `spawn_agent` call approves everything the subagent then does: its own tool calls don't ask for approval. Approval settings don't apply inside a subagent, so read the subagent's task before you approve it.
+A subagent can't ask you for approval, so the only approval prompt for its work is the `spawn_agent` call itself.
+
+In the interactive CLI, auto-approve controls what the subagent can do. With auto-approve on, its commands and edits run without asking. With auto-approve off, it can still read files, search, and fetch web content, but its commands and edits are refused and the refusal goes back to the subagent as an error. Read the subagent's task before you approve it.
 
 ## Turning Subagents Off
 
