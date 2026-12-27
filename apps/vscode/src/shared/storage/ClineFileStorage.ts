@@ -21,13 +21,24 @@ export class ClineFileStorage<T = any> extends ClineSyncStorage<T> {
 	private data: Record<string, T>
 	private readonly fsPath: string
 	private readonly fileMode?: number
+	/**
+	 * Set while the file exists but could not be loaded: the changes made since,
+	 * to apply on top of the saved values once the file can be read.
+	 */
+	private unloadedChanges?: Record<string, T | undefined>
 
 	constructor(filePath: string, name = "ClineFileStorage", options?: ClineFileStorageOptions) {
 		super()
 		this.fsPath = filePath
 		this.name = name
 		this.fileMode = options?.fileMode
-		this.data = this.readFromDisk()
+		this.data = {}
+		try {
+			this.data = this.readFromDisk()
+		} catch (error) {
+			this.unloadedChanges = {}
+			Logger.error(`[${this.name}] failed to read from ${this.fsPath}:`, error)
+		}
 	}
 
 	protected _get(key: string): T | undefined {
@@ -49,6 +60,7 @@ export class ClineFileStorage<T = any> extends ClineSyncStorage<T> {
 	 * since it only writes to disk once.
 	 */
 	public setBatch(entries: Record<string, T | undefined>): Thenable<void> {
+		this.retryLoad(entries)
 		const changedKeys: string[] = []
 		for (const [key, value] of Object.entries(entries)) {
 			if (value === undefined) {
@@ -75,17 +87,58 @@ export class ClineFileStorage<T = any> extends ClineSyncStorage<T> {
 	}
 
 	private readFromDisk(): Record<string, T> {
-		try {
-			if (fs.existsSync(this.fsPath)) {
-				return JSON.parse(fs.readFileSync(this.fsPath, "utf-8"))
-			}
-		} catch (error) {
-			Logger.error(`[${this.name}] failed to read from ${this.fsPath}:`, error)
+		if (!fs.existsSync(this.fsPath)) {
+			return {}
 		}
-		return {}
+		const content = fs.readFileSync(this.fsPath, "utf-8")
+		return content.trim() ? JSON.parse(content) : {}
+	}
+
+	/**
+	 * After a failed load, `data` is missing the saved values, so writing it would
+	 * erase them. Load them before the next change. A file with invalid JSON is
+	 * moved aside; one that still cannot be read keeps writes off (see writeToDisk).
+	 */
+	private retryLoad(entries: Record<string, T | undefined>): void {
+		if (!this.unloadedChanges) {
+			return
+		}
+		Object.assign(this.unloadedChanges, entries)
+		let saved: Record<string, T> = {}
+		try {
+			saved = this.readFromDisk()
+		} catch (error) {
+			if (!(error instanceof SyntaxError)) {
+				return
+			}
+			const backupPath = `${this.fsPath}.corrupt-${Date.now()}`
+			try {
+				fs.renameSync(this.fsPath, backupPath)
+			} catch {
+				return
+			}
+			Logger.error(`[${this.name}] ${this.fsPath} is not valid JSON, moved it to ${backupPath}`)
+		}
+		for (const [key, value] of Object.entries(this.unloadedChanges)) {
+			// setBatch applies the current entries itself.
+			if (key in entries) {
+				continue
+			}
+			if (value === undefined) {
+				delete saved[key]
+			} else {
+				saved[key] = value
+			}
+		}
+		this.data = saved
+		this.unloadedChanges = undefined
 	}
 
 	private writeToDisk(): void {
+		if (this.unloadedChanges) {
+			Logger.error(`[${this.name}] not writing to ${this.fsPath}: its saved values could not be read`)
+			return
+		}
 		try {
 			const dir = path.dirname(this.fsPath)
 			fs.mkdirSync(dir, { recursive: true })
