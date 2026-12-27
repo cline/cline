@@ -940,7 +940,14 @@ function backfillMigratedBedrockProfile(
 export function migrateLegacyProviderSettings(
 	options: MigrateLegacyProviderSettingsOptions,
 ): MigrateLegacyProviderSettingsResult {
-	const existing = options.providerSettingsManager.read();
+	let existing: StoredProviderSettings;
+	try {
+		existing = options.providerSettingsManager.readForUpdate();
+	} catch {
+		// The saved providers are unknown right now, so importing could replace
+		// them. This runs on every start, so the next one tries again.
+		return { migrated: false, providerCount: 0 };
+	}
 	const legacyStorage = resolveLegacyStorage(options);
 	if (!legacyStorage) {
 		return {
