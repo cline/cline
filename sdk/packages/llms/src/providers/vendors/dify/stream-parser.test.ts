@@ -105,6 +105,13 @@ describe("ThinkTagParser", () => {
 		expect(parser.getTextWithoutThink()).toBe("Done");
 	});
 
+	it("recognizes the closing tag after an inch mark split across chunks", () => {
+		const parser = new ThinkTagParser();
+		parser.feed("<think>Check a 15");
+		parser.feed('" display and {"size":"15"}</think>Answer');
+		expect(parser.getTextWithoutThink()).toBe("Answer");
+	});
+
 	it("keeps a partial closing tag in order before a quoted example", () => {
 		const parser = new ThinkTagParser();
 		parser.feed("<think>x <");

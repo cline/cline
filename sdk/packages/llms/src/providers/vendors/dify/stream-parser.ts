@@ -26,6 +26,7 @@ export class ThinkTagParser {
 
 	feed(chunk: string): ThinkSegment[] {
 		const raw: ThinkSegment[] = [];
+		const offset = this.accumulated.length;
 		this.accumulated += chunk;
 
 		for (let i = 0; i < chunk.length; i++) {
@@ -50,7 +51,12 @@ export class ThinkTagParser {
 				} else if (ch === "\\") {
 					this.escape = true;
 				} else if (ch === '"') {
-					this.inString = !this.inString;
+					// A numeric inch mark in prose doesn't open a quoted string.
+					const inchMark =
+						type === "reasoning" &&
+						!this.inString &&
+						/\d/.test(this.accumulated.charAt(offset + i - 1));
+					if (!inchMark) this.inString = !this.inString;
 				}
 				continue;
 			}
