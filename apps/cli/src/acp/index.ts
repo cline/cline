@@ -2,10 +2,12 @@ import { Readable, Writable } from "node:stream";
 import { registerClineClientIdentity } from "../utils/cline-client-identity";
 import { writeDiagnostic } from "../utils/output";
 import type { ResolvedCliReasoning } from "../utils/reasoning";
+import type { CliCompactionMode } from "../utils/types";
 
 export interface AcpModeOptions {
 	autoApproveTools?: boolean;
 	reasoning?: ResolvedCliReasoning;
+	compactionMode?: CliCompactionMode;
 }
 
 export async function runAcpMode(options?: AcpModeOptions): Promise<void> {
@@ -27,6 +29,7 @@ export async function runAcpMode(options?: AcpModeOptions): Promise<void> {
 		return new AcpAgent(conn, {
 			autoApproveTools: options?.autoApproveTools,
 			reasoning: options?.reasoning,
+			compactionMode: options?.compactionMode,
 		});
 	}, stream);
 

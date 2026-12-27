@@ -849,10 +849,12 @@ export async function runCli(): Promise<void> {
 	// Enters the Agent Client Protocol stdio transport and never falls through.
 	if (args.acpMode) {
 		const { runAcpMode } = await import("./acp/index");
+		const { readGlobalSettings } = await import("@cline/core");
 		// Only an explicit `--auto-approve true` (or `--yolo`) enables
 		// auto-approval in ACP mode; We do not respect the default to
 		// avoid accidental auto-approval in ACP mode.
 		await runAcpMode({
+			compactionMode: resolveStartupCompactionMode(args, readGlobalSettings()),
 			autoApproveTools: args.autoApproveOverride === true,
 			// Only an explicit `--thinking` applies here: an ACP session picks its
 			// provider later, so there are no persisted provider settings to read.
