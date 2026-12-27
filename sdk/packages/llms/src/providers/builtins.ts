@@ -891,6 +891,16 @@ const OPENAI_COMPATIBLE_SPEC_OVERRIDES: BuiltinSpecOverride[] = [
 		defaults: { baseUrl: "https://api.inference.crusoecloud.com/v1" },
 	},
 	{
+		id: "popnow",
+		name: "PopNow",
+		description:
+			"Unified pay-as-you-go USD API for frontier chat and multimodal AI models",
+		family: "openai-compatible",
+		defaultModelId: "anthropic/claude-sonnet-5.5/chat",
+		apiKeyEnv: ["POPNOW_API_KEY"],
+		defaults: { baseUrl: "https://api.popnow.ai/v1" },
+	},
+	{
 		id: "litellm",
 		name: "LiteLLM",
 		description: "Self-hosted LLM proxy",
