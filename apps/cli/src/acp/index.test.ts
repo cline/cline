@@ -33,4 +33,31 @@ describe("runAcpMode", () => {
 			expect.stringContaining("error:"),
 		);
 	});
+
+	it("passes compaction mode to the ACP agent", async () => {
+		const agentCreated = vi.fn();
+		vi.doMock("@agentclientprotocol/sdk", () => ({
+			ndJsonStream: vi.fn(() => ({})),
+			AgentSideConnection: class {
+				closed = Promise.resolve();
+				constructor(factory: (connection: unknown) => unknown) {
+					factory(this);
+				}
+			},
+		}));
+		vi.doMock("./acpAgent", () => ({
+			AcpAgent: class {
+				constructor(connection: unknown, options: unknown) {
+					agentCreated(connection, options);
+				}
+			},
+		}));
+		vi.resetModules();
+		const { runAcpMode } = await import("./index");
+		await runAcpMode({ compactionMode: "basic" });
+		expect(agentCreated).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.objectContaining({ compactionMode: "basic" }),
+		);
+	});
 });

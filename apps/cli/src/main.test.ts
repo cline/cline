@@ -94,6 +94,7 @@ const updateMocks = vi.hoisted(() => ({
 	checkForUpdates: vi.fn(async () => 0),
 	getPreferredKanbanInstaller: vi.fn(() => undefined),
 }));
+const acpMocks = vi.hoisted(() => ({ runAcpMode: vi.fn(async () => {}) }));
 const runtimeMocks = vi.hoisted(() => ({
 	runAgent: vi.fn(async () => {
 		mockState.runAgentCalls += 1;
@@ -167,6 +168,7 @@ function forcePromptModeInput() {
 	});
 }
 
+vi.mock("./acp/index", () => acpMocks);
 vi.mock("./runtime/run-agent", () => {
 	mockState.runAgentImports += 1;
 	return {
@@ -266,6 +268,7 @@ describe("runCli lightweight command dispatch", () => {
 			"global-settings.json",
 		);
 		mockState.coreImports = 0;
+		acpMocks.runAcpMode.mockClear();
 		mockState.wizardImports = [];
 		for (const wizard of Object.values(wizardMocks)) {
 			wizard.mockReset();
@@ -1326,6 +1329,40 @@ describe("runCli lightweight command dispatch", () => {
 				undefined,
 				expect.any(Object),
 			);
+		});
+
+		it.each([
+			{ settings: {}, flags: [], expected: undefined },
+			{
+				settings: { compactionStrategy: "basic" },
+				flags: [],
+				expected: "basic",
+			},
+			{
+				settings: { compactionEnabled: false },
+				flags: ["--compaction", "agentic"],
+				expected: "agentic",
+			},
+			{
+				settings: { compactionStrategy: "agentic" },
+				flags: ["--compaction", "off"],
+				expected: "off",
+			},
+		])("resolves ACP compaction at startup: $expected", async ({
+			settings,
+			flags,
+			expected,
+		}) => {
+			writePersistedSettings(settings);
+			process.argv = ["bun", "src/index.ts", "--acp", ...flags];
+			const { runCli } = await import("./main");
+
+			await expect(runCli()).resolves.toBeUndefined();
+			expect(acpMocks.runAcpMode).toHaveBeenCalledWith(
+				expect.objectContaining({ compactionMode: expected }),
+			);
+			expect(runtimeMocks.runInteractive).not.toHaveBeenCalled();
+			expect(runtimeMocks.runAgent).not.toHaveBeenCalled();
 		});
 
 		it("restores disabled compaction across restarts", async () => {

@@ -39,9 +39,10 @@ import { createCliCore } from "../session/session";
 import { isClineOrgIndividualInferenceSubscriptionErrorMessage } from "../utils/cline-pass-errors";
 import { assertClineProviderAvailable } from "../utils/cline-provider-stage";
 import { getCliBuildInfo } from "../utils/common";
+import { buildCliCompactionConfig } from "../utils/compaction-mode";
 import { randomSessionId, resolveWorkspaceRoot } from "../utils/helpers";
 import type { ResolvedCliReasoning } from "../utils/reasoning";
-import type { Config } from "../utils/types";
+import type { CliCompactionMode, Config } from "../utils/types";
 import {
 	ACP_AUTH_METHODS,
 	type AcpAuthMethodId,
@@ -114,17 +115,23 @@ export class AcpAgent implements Agent {
 	private readonly providerSettingsManager = new ProviderSettingsManager();
 	private readonly defaultAutoApproveTools: boolean;
 	private readonly reasoning: ResolvedCliReasoning;
+	private readonly compactionMode?: CliCompactionMode;
 
 	/** Set after a successful `authenticate` call. */
 	private authResult?: AcpAuthResult;
 
 	constructor(
 		conn: AgentSideConnection,
-		options?: { autoApproveTools?: boolean; reasoning?: ResolvedCliReasoning },
+		options?: {
+			autoApproveTools?: boolean;
+			reasoning?: ResolvedCliReasoning;
+			compactionMode?: CliCompactionMode;
+		},
 	) {
 		this.conn = conn;
 		this.defaultAutoApproveTools = options?.autoApproveTools ?? false;
 		this.reasoning = options?.reasoning ?? {};
+		this.compactionMode = options?.compactionMode;
 	}
 
 	async initialize(_params: InitializeRequest): Promise<InitializeResponse> {
@@ -789,6 +796,7 @@ export class AcpAgent implements Agent {
 			// reasoning, as before.
 			thinking: this.reasoning.thinking ?? false,
 			reasoningEffort: this.reasoning.reasoningEffort,
+			compaction: buildCliCompactionConfig(this.compactionMode),
 			outputMode: "text",
 			mode: session.currentMode,
 			defaultToolAutoApprove: false,
