@@ -7,6 +7,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { ModelInfo } from "@cline/shared";
 import { setHomeDir } from "@cline/shared/storage";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { version as corePackageVersion } from "../../package.json";
@@ -86,6 +87,54 @@ describe("prepareLocalRuntimeBootstrap", () => {
 			loadLatestOnInit: true,
 			loadPrivateOnAuth: true,
 		});
+	});
+
+	it("uses the selected models.json entry only when the CLI catalog omits it", async () => {
+		const { registerCustomProvider } = await import(
+			"./providers/local-provider-registry"
+		);
+		const { unregisterModel } = await import("@cline/llms");
+		const { prepareLocalRuntimeBootstrap } = await import(
+			"./local-runtime-bootstrap"
+		);
+		const providerId = "openai-compatible";
+		const modelId = "local-price-test";
+		registerCustomProvider(providerId, {
+			models: {
+				[modelId]: { contextWindow: 32768, inputPrice: 2, outputPrice: 8 },
+			},
+		});
+		try {
+			const { config } = createStartInput();
+			const start = (knownModels: Record<string, ModelInfo>) =>
+				prepareLocalRuntimeBootstrap({
+					input: { config: { ...config, providerId, modelId, knownModels } },
+					sessionId: "custom-pricing",
+					providerSettingsManager: createProviderSettingsManager() as never,
+					onPluginEvent: () => {},
+					onTeamEvent: () => {},
+					createSpawnTool,
+					readSessionMetadata: async () => undefined,
+					writeSessionMetadata: async () => {},
+				});
+
+			const catalog = { other: { id: "other" } };
+			const { providerConfig } = await start(catalog);
+			expect(providerConfig.knownModels).toMatchObject({
+				...catalog,
+				[modelId]: {
+					contextWindow: 32768,
+					pricing: { input: 2, output: 8 },
+				},
+			});
+			expect(catalog).not.toHaveProperty(modelId);
+
+			const explicit = { id: modelId, pricing: { input: 0, output: 0 } };
+			const existing = await start({ [modelId]: explicit });
+			expect(existing.providerConfig.knownModels?.[modelId]).toEqual(explicit);
+		} finally {
+			unregisterModel(providerId, modelId);
+		}
 	});
 
 	it("discovers user Agent Plugins on the execution host and ignores workspace packages", async () => {

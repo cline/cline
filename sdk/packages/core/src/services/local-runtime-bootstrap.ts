@@ -1,4 +1,8 @@
-import { resolveProviderRequestHeaders } from "@cline/llms";
+import {
+	BUILT_IN_PROVIDER,
+	getModelOverridesForProvider,
+	resolveProviderRequestHeaders,
+} from "@cline/llms";
 import type {
 	AgentConfig,
 	AgentEvent,
@@ -185,14 +189,14 @@ function resolveBootstrapSystemPrompt(
 	});
 }
 
-function buildProviderConfig(
+async function buildProviderConfig(
 	config: CoreSessionConfig,
 	sessionId: string,
 	source: ResolvedStartSessionInput["source"],
 	providerSettingsManager: ProviderSettingsManager,
 	modelCatalogDefaults?: Partial<ProviderSettings["modelCatalog"]>,
 	defaultFetch?: typeof fetch,
-): ProviderConfig {
+): Promise<ProviderConfig> {
 	const stored = providerSettingsManager.getProviderSettings(config.providerId);
 	const modelCatalog =
 		modelCatalogDefaults || stored?.modelCatalog
@@ -253,6 +257,20 @@ function buildProviderConfig(
 	}
 	if (config.knownModels) {
 		providerConfig.knownModels = config.knownModels;
+	}
+	// A CLI catalog snapshot can omit a local model registered from models.json.
+	if (
+		config.providerId === BUILT_IN_PROVIDER.OPENAI_COMPATIBLE &&
+		!providerConfig.knownModels?.[config.modelId]
+	) {
+		const overrides = await getModelOverridesForProvider(config.providerId);
+		const selected = overrides[config.modelId];
+		if (selected) {
+			providerConfig.knownModels = {
+				...providerConfig.knownModels,
+				[config.modelId]: selected,
+			};
+		}
 	}
 	if (config.extensionContext) {
 		providerConfig.extensionContext = config.extensionContext;
@@ -571,7 +589,7 @@ export async function prepareLocalRuntimeBootstrap(
 		telemetry: extensionContext.telemetry,
 		logger: extensionContext.logger,
 	};
-	const providerConfig = buildProviderConfig(
+	const providerConfig = await buildProviderConfig(
 		baseConfig,
 		sessionId,
 		input.source,

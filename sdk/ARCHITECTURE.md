@@ -471,6 +471,7 @@ Design implication:
 
 - higher-level integrations should prefer feeding those seams rather than patching agent internals directly.
 - the local runtime bootstrap lives in `packages/core/src/services/local-runtime-bootstrap.ts` and feeds the builder rather than bypassing it
+- for `openai-compatible`, bootstrap fills a missing selected model from the local registry on the session's copy of the catalog. It leaves the caller's catalog unchanged.
 
 ### 3. Runtime Host Boundary
 
