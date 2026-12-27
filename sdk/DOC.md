@@ -568,6 +568,10 @@ addition when initializing a source-backed catalog.
 Provider capabilities are inherited when registering models, so stored per-model
 capability overrides continue to take precedence after refreshes.
 
+When an `openai-compatible` session selects a model missing from its catalog,
+it uses the registered `models.json` entry for that model, including pricing
+and context limits. An explicit catalog entry takes precedence.
+
 ## Shared UI session rows
 
 `@cline/ui` exports `AgentSessionRow`, `AgentSessionRowEditor`, and
