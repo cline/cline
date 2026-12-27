@@ -63,6 +63,36 @@ const DEFAULT_FILE_READ_OPTIONS: Required<FileReadExecutorOptions> = {
 const MAX_TEXT_STREAM_BYTES = 100_000_000;
 const MAX_UNRANGED_LINE_SCAN = 50_000;
 
+function isHighSurrogate(code: number): boolean {
+	return code >= 0xd800 && code <= 0xdbff;
+}
+
+/**
+ * A cached tool result can be one very long line (an MCP JSON envelope), and
+ * readTextWindow truncates a line at MAX_LINE_CHARS without letting a later
+ * read continue it. Wrap cached text at that width so each wrapped line is a
+ * page the existing start_line/end_line reads can reach.
+ */
+function wrapLongCacheLines(text: string): string {
+	const lines: string[] = [];
+	for (const line of text.split("\n")) {
+		if (line.length <= MAX_LINE_CHARS) {
+			lines.push(line);
+			continue;
+		}
+		let start = 0;
+		while (start < line.length) {
+			let end = Math.min(start + MAX_LINE_CHARS, line.length);
+			if (end < line.length && isHighSurrogate(line.charCodeAt(end - 1))) {
+				end -= 1;
+			}
+			lines.push(line.slice(start, end));
+			start = end;
+		}
+	}
+	return lines.join("\n");
+}
+
 interface CapturedLine {
 	lineNumber: number;
 	text: string;
@@ -221,7 +251,7 @@ export function createFileReadExecutor(
 			if (!(cache instanceof ToolResultCache))
 				throw new Error(TOOL_RESULT_CACHE_MISS);
 			return readTextWindow(
-				Readable.from([cache.read(filePath)]),
+				Readable.from([wrapLongCacheLines(cache.read(filePath))]),
 				includeLineNumbers,
 				start_line,
 				end_line,
