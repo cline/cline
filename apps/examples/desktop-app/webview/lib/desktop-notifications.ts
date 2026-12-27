@@ -173,12 +173,11 @@ export async function requestDesktopNotificationPermission(): Promise<DesktopNot
 		if (await isPermissionGranted()) {
 			return "granted";
 		}
-		if (
-			typeof Notification !== "undefined" &&
-			Notification.permission === "denied"
-		) {
-			return "denied";
-		}
+		// On Windows, tauri-plugin-notification 2.3.3 initializes
+		// Notification.permission to "denied" at startup even though the desktop
+		// backend always reports Granted (tauri-apps/plugins-workspace#3512).
+		// requestPermission() re-syncs the permission from the backend, so a
+		// "denied" value from the webview must not short-circuit the request.
 		return await requestPermission();
 	} catch {
 		return "unsupported";

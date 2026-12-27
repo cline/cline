@@ -188,6 +188,41 @@ describe("desktop notifications", () => {
 		await expect(getDesktopNotificationPermission()).resolves.toBe("default");
 	});
 
+	it("requests permission when the webview reports a stale denied permission", async () => {
+		mocks.isPermissionGranted.mockResolvedValue(false);
+		mocks.requestPermission.mockResolvedValue("granted");
+		vi.stubGlobal("Notification", { permission: "denied" });
+		const { requestDesktopNotificationPermission } = await importFresh();
+
+		await expect(requestDesktopNotificationPermission()).resolves.toBe(
+			"granted",
+		);
+		expect(mocks.requestPermission).toHaveBeenCalledOnce();
+	});
+
+	it("notifies when the webview reports denied but requestPermission grants", async () => {
+		mocks.isPermissionGranted.mockResolvedValue(false);
+		mocks.requestPermission.mockResolvedValue("granted");
+		vi.stubGlobal("Notification", { permission: "denied" });
+		const { watchDesktopNotifications } = await importFresh();
+		const stop = watchDesktopNotifications();
+
+		emit("chat_session_ended", {
+			sessionId: "session-denied",
+			reason: "completed",
+		});
+
+		await vi.waitFor(() =>
+			expect(mocks.invoke).toHaveBeenCalledWith("show_session_notification", {
+				title: "Task completed",
+				body: "Cline finished working and the result is ready.",
+				sessionId: "session-denied",
+				sound: undefined,
+			}),
+		);
+		stop();
+	});
+
 	it("deduplicates session errors and includes their detail", async () => {
 		const { watchDesktopNotifications } = await importFresh();
 		const stop = watchDesktopNotifications();
