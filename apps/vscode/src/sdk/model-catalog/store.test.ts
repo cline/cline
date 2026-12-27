@@ -1,8 +1,11 @@
-import { syncStoredProviderRegistration } from "@cline/core"
+import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { readModelsFileSync, resolveModelsRegistryPath, syncStoredProviderRegistration, writeModelsFileSync } from "@cline/core"
 import { type ApiConfiguration, type ModelInfo, openAiModelInfoSafeDefaults } from "@shared/api"
-import { ApiFormat } from "@shared/proto/cline/models"
+import { ApiFormat, CommitModelSelectionRequest } from "@shared/proto/cline/models"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import type { ProviderConfigChange } from "./contracts"
+import type { ProviderCatalog, ProviderConfigChange } from "./contracts"
 import { parseProviderId } from "./provider-id"
 
 const mocks = vi.hoisted(() => {
@@ -765,6 +768,138 @@ describe("createProviderConfigStore", () => {
 			maxTokens: 8_192,
 			contextWindow: 128_000,
 		})
+	})
+
+	it("keeps saved destination overrides and inherits only into unknown models", async () => {
+		const { createProviderConfigStore } = await import("./store")
+		mocks.setApiConfiguration({ planActSeparateModelsSetting: true })
+		const store = createProviderConfigStore()
+		const providerId = parseProviderId("openai")
+		const source = { inputPrice: 3, outputPrice: 15 }
+		const destination = { contextWindow: 256_000, inputPrice: 10, cacheWritesPrice: 12.5 }
+		store.commitSelection(providerId, "plan", { providerId, modelId: "a", overrides: source })
+		store.commitSelection(providerId, "act", { providerId, modelId: "b", overrides: destination })
+		store.commitSelection(providerId, "plan", { providerId, modelId: "b", inheritOverridesFromModelId: "a" })
+		expect(store.readSelection(providerId, "plan")?.overrides).toEqual(destination)
+		store.commitSelection(providerId, "plan", { providerId, modelId: "c", inheritOverridesFromModelId: "b" })
+		expect(store.readSelection(providerId, "plan")?.overrides).toEqual(destination)
+		expect(store.readSelection(providerId, "act")?.modelId).toBe("b")
+		expect(mocks.getModelsFile().providers["openai-compatible"]?.models).toEqual({
+			a: source,
+			b: destination,
+			c: destination,
+		})
+	})
+
+	it("keeps catalog metadata authoritative for a new destination", async () => {
+		const { createProviderConfigStore } = await import("./store")
+		const store = createProviderConfigStore()
+		const providerId = parseProviderId("openai")
+		store.commitSelection(providerId, "act", { providerId, modelId: "a", overrides: { inputPrice: 3 } })
+		store.commitSelection(providerId, "act", { providerId, modelId: "b", inheritOverridesFromModelId: "a" }, modelInfoB)
+		expect(mocks.getModelsFile().providers["openai-compatible"]?.models?.b).toBeUndefined()
+	})
+
+	it("applies a quick field edit to the stored destination without replacing other fields", async () => {
+		const { createProviderConfigStore } = await import("./store")
+		const store = createProviderConfigStore()
+		const providerId = parseProviderId("openai")
+		const destination = { contextWindow: 256_000, inputPrice: 10, cacheWritesPrice: 12.5 }
+		store.commitSelection(providerId, "act", { providerId, modelId: "b", overrides: destination })
+		store.commitSelection(providerId, "act", { providerId, modelId: "a" })
+		store.commitSelection(providerId, "act", { providerId, modelId: "b", inheritOverridesFromModelId: "a" })
+		store.commitSelection(providerId, "act", {
+			providerId,
+			modelId: "b",
+			overridePatch: { set: { temperature: 0.25 }, clearFields: [] },
+		})
+		expect(store.readSelection(providerId, "act")?.overrides).toEqual({ ...destination, temperature: 0.25 })
+		store.commitSelection(providerId, "act", { providerId, modelId: "b", overridePatch: { clearFields: ["temperature"] } })
+		expect(store.readSelection(providerId, "act")?.overrides).toEqual(destination)
+		store.commitSelection(providerId, "act", { providerId, modelId: "c", inheritOverridesFromModelId: "b" })
+		expect(store.readSelection(providerId, "act")?.overrides).toEqual(destination)
+		expect(mocks.getModelsFile().providers["openai-compatible"]?.models?.b).toEqual(destination)
+	})
+
+	it("round-trips selection and quick edits through the RPC handler and a real models.json", async () => {
+		const actual = await vi.importActual<Pick<typeof import("@cline/core"), "readModelsFileSync" | "writeModelsFileSync">>(
+			"../../../../../sdk/packages/core/src/services/providers/local-provider-registry",
+		)
+		const dir = mkdtempSync(join(tmpdir(), "cline-model-switch-"))
+		try {
+			const file = join(dir, "models.json")
+			vi.mocked(resolveModelsRegistryPath).mockReturnValue(file)
+			vi.mocked(readModelsFileSync).mockImplementation(actual.readModelsFileSync)
+			vi.mocked(writeModelsFileSync).mockImplementation(actual.writeModelsFileSync)
+			const { createProviderConfigStore } = await import("./store")
+			const { commitModelSelection } = await import("@/core/controller/models/commitModelSelection")
+			const { readProviderConfig } = await import("@/core/controller/models/readProviderConfig")
+			mocks.setApiConfiguration({ planActSeparateModelsSetting: true })
+			const store = createProviderConfigStore()
+			const providerId = parseProviderId("openai")
+			const catalog: ProviderCatalog = {
+				listProviders: vi.fn(async () => []),
+				invalidateProviderListings: vi.fn(),
+				resolveModels: vi.fn(),
+				peekModels: vi.fn(),
+				subscribe: vi.fn(() => ({ dispose: vi.fn() })),
+			}
+			const controller = {
+				getProviderConfigStore: () => store,
+				getProviderCatalog: () => catalog,
+			}
+			const source = { inputPrice: 3, outputPrice: 15 }
+			const destination = { contextWindow: 256_000, inputPrice: 10, cacheWritesPrice: 12.5 }
+			const commit = (request: CommitModelSelectionRequest) =>
+				commitModelSelection(
+					controller,
+					CommitModelSelectionRequest.decode(CommitModelSelectionRequest.encode(request).finish()),
+				)
+			await commit(CommitModelSelectionRequest.create({ providerId, mode: "plan", modelId: "a", overrides: source }))
+			await commit(CommitModelSelectionRequest.create({ providerId, mode: "act", modelId: "b", overrides: destination }))
+			// Do not read the destination back before issuing its first edit.
+			await commit(
+				CommitModelSelectionRequest.create({ providerId, mode: "plan", modelId: "b", inheritOverridesFromModelId: "a" }),
+			)
+			await commit(
+				CommitModelSelectionRequest.create({
+					providerId,
+					mode: "plan",
+					modelId: "b",
+					overridePatch: { set: { temperature: 0.25 } },
+				}),
+			)
+			const stored = JSON.parse(readFileSync(file, "utf8")).providers["openai-compatible"].models
+			expect(stored).toEqual({ a: source, b: { ...destination, temperature: 0.25 } })
+			const config = await readProviderConfig(controller, { value: providerId })
+			expect(config.planSelection?.modelId).toBe("b")
+			expect(config.planSelection?.overrides).toMatchObject({ ...destination, temperature: 0.25 })
+			await commit(
+				CommitModelSelectionRequest.create({ providerId, mode: "plan", modelId: "c", inheritOverridesFromModelId: "b" }),
+			)
+			expect(JSON.parse(readFileSync(file, "utf8")).providers["openai-compatible"].models.c).toEqual({
+				...destination,
+				temperature: 0.25,
+			})
+			await commit(CommitModelSelectionRequest.create({ providerId, mode: "act", modelId: "b", overrides: {} }))
+			expect(JSON.parse(readFileSync(file, "utf8")).providers["openai-compatible"].models.b).toBeUndefined()
+		} finally {
+			vi.mocked(resolveModelsRegistryPath).mockReturnValue("/tmp/models.json")
+			vi.mocked(readModelsFileSync).mockImplementation(() => mocks.getModelsFile())
+			vi.mocked(writeModelsFileSync).mockImplementation((_file, state) => mocks.setModelsFile(state))
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
+
+	it("clears the last field through a targeted patch without changing other models", async () => {
+		const { createProviderConfigStore } = await import("./store")
+		const store = createProviderConfigStore()
+		const providerId = parseProviderId("openai")
+		store.commitSelection(providerId, "act", { providerId, modelId: "a", overrides: { temperature: 0.4 } })
+		store.commitSelection(providerId, "act", { providerId, modelId: "b", overrides: { inputPrice: 0 } })
+		store.commitSelection(providerId, "act", { providerId, modelId: "a", overridePatch: { clearFields: ["temperature"] } })
+		expect(mocks.getModelsFile().providers["openai-compatible"]?.models).toEqual({ b: { inputPrice: 0 } })
+		expect(store.readSelection(providerId, "act")?.overrides).toBeUndefined()
 	})
 
 	it("deletes a model entry when an explicit replacement override set is empty", async () => {

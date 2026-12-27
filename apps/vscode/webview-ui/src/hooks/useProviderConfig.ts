@@ -40,6 +40,8 @@ export interface ProviderModelSelection {
 	 * them wholesale.
 	 */
 	overrides?: ProviderModelOverrides
+	inheritOverridesFromModelId?: string
+	overridePatch?: { set?: ProviderModelOverrides; clearFields: (keyof ProviderModelOverrides)[] }
 }
 
 function toWriteProviderConfigPatch(patch: ProviderConfigWritePatch): WriteProviderConfigPatch {
@@ -149,9 +151,18 @@ export function useProviderConfig(providerId: ProviderId) {
 					modelId: selection.modelId,
 					overrides:
 						selection.overrides !== undefined ? toProtobufProviderModelOverrides(selection.overrides) : undefined,
+					inheritOverridesFromModelId: selection.inheritOverridesFromModelId,
+					overridePatch: selection.overridePatch
+						? {
+								set: selection.overridePatch.set
+									? toProtobufProviderModelOverrides(selection.overridePatch.set)
+									: undefined,
+								clearFields: selection.overridePatch.clearFields,
+							}
+						: undefined,
 				}),
 			)
-			await read()
+			return read()
 		},
 		[providerId, read],
 	)

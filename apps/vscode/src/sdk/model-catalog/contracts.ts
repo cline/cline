@@ -185,6 +185,12 @@ export interface ModelSelectionOverrides {
 	readonly apiFormat?: ModelInfo["apiFormat"]
 }
 
+/** An explicit edit to stored fields; absent fields are not changed. */
+export interface ModelOverridePatch {
+	readonly set?: ModelSelectionOverrides
+	readonly clearFields: readonly (keyof ModelSelectionOverrides)[]
+}
+
 /**
  * A user's committed model selection. The committed write stores only the
  * selected model id plus optional user-authored overrides. `ModelInfo` is
@@ -200,6 +206,10 @@ export interface ModelSelection {
 	readonly providerId: ProviderId
 	readonly modelId: string
 	readonly overrides?: ModelSelectionOverrides
+	/** Mutually exclusive with overrides and overridePatch. */
+	readonly inheritOverridesFromModelId?: string
+	/** Mutually exclusive with overrides and inheritOverridesFromModelId. */
+	readonly overridePatch?: ModelOverridePatch
 }
 
 /** A committed selection as read back by consumers that need display/runtime metadata. */

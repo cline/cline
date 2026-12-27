@@ -295,14 +295,52 @@ function toSelectionOverrides(overrides: ModelOverridesProto | undefined): Model
 	return fromProtobufModelOverrides(overrides)
 }
 
+const MODEL_OVERRIDE_FIELDS: ReadonlySet<string> = new Set<keyof ModelSelectionOverrides>([
+	"name",
+	"maxTokens",
+	"contextWindow",
+	"maxInputTokens",
+	"capabilities",
+	"supportsVision",
+	"supportsAttachments",
+	"supportsReasoning",
+	"inputPrice",
+	"outputPrice",
+	"cacheReadsPrice",
+	"cacheWritesPrice",
+	"temperature",
+	"apiFormat",
+])
+
+function isModelOverrideField(value: string): value is keyof ModelSelectionOverrides {
+	return MODEL_OVERRIDE_FIELDS.has(value)
+}
+
 export function toModelSelection(request: CommitModelSelectionRequest, providerId: ProviderId): ModelSelection {
 	const modelId = request.modelId.trim()
 	if (!modelId) {
 		throw new Error("model_id is required")
 	}
+	const inheritOverridesFromModelId = request.inheritOverridesFromModelId?.trim()
+	const overridePatch = request.overridePatch
+	if (
+		[request.overrides !== undefined, Boolean(inheritOverridesFromModelId), overridePatch !== undefined].filter(Boolean)
+			.length > 1
+	) {
+		throw new Error("model selection override intents are mutually exclusive")
+	}
 	return {
 		providerId,
 		modelId,
 		overrides: toSelectionOverrides(request.overrides),
+		...(inheritOverridesFromModelId ? { inheritOverridesFromModelId } : {}),
+		...(overridePatch
+			? {
+					overridePatch: {
+						set: toSelectionOverrides(overridePatch.set),
+						clearFields: overridePatch.clearFields.filter(isModelOverrideField),
+					},
+				}
+			: {}),
 	}
 }

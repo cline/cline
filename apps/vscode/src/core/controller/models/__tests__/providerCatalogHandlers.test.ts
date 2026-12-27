@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import type { EffectiveProviderConfig, ProviderCatalog, ProviderConfigStore } from "@/sdk/model-catalog/contracts"
 import { computeConfigFingerprint } from "@/sdk/model-catalog/fingerprint"
 import { parseProviderId } from "@/sdk/model-catalog/provider-id"
-import { ApiFormat, ModelOverrides } from "@/shared/proto/cline/models"
+import { ApiFormat, CommitModelSelectionRequest, ModelOverrides } from "@/shared/proto/cline/models"
 import type { ProviderCatalogController } from "../providerCatalogShared"
 
 type TestStateManager = {
@@ -323,6 +323,41 @@ describe("provider model catalog handlers", () => {
 			actModeApiModelId: "deepseek-v4-flash",
 		})
 		expect(stateManager.flushPendingState).toHaveBeenCalledTimes(1)
+	})
+
+	it("rejects mixed override intents and filters unrecognized clear fields", async () => {
+		const { commitModelSelection } = await import("../commitModelSelection")
+		const providerId = parseProviderId("openai")
+		const store = makeStore({ providerId })
+		const controller = makeController(store, makeCatalog())
+		await expect(
+			commitModelSelection(
+				controller,
+				CommitModelSelectionRequest.create({
+					providerId,
+					mode: "act",
+					modelId: "b",
+					overrides: { temperature: 0.2 },
+					inheritOverridesFromModelId: "a",
+				}),
+			),
+		).rejects.toThrow("mutually exclusive")
+		expect(store.commitSelection).not.toHaveBeenCalled()
+		await commitModelSelection(
+			controller,
+			CommitModelSelectionRequest.create({
+				providerId,
+				mode: "act",
+				modelId: "b",
+				overridePatch: { set: { supportsVision: false, inputPrice: 0 }, clearFields: ["temperature", "unknown"] },
+			}),
+		)
+		expect(store.commitSelection).toHaveBeenCalledWith(providerId, "act", {
+			providerId,
+			modelId: "b",
+			overrides: undefined,
+			overridePatch: { set: { supportsVision: false, inputPrice: 0 }, clearFields: ["temperature"] },
+		})
 	})
 
 	it("commitModelSelection carries cached dynamic model metadata into the host store", async () => {
