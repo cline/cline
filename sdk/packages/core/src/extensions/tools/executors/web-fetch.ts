@@ -152,8 +152,6 @@ export function createWebFetchExecutor(
 				signal: controller.signal,
 			});
 
-			clearTimeout(timeout);
-
 			// Check for redirect limit (if we're checking manually)
 			if (!followRedirects && response.status >= 300 && response.status < 400) {
 				const location = response.headers.get("location");
@@ -243,8 +241,6 @@ export function createWebFetchExecutor(
 
 			return outputLines.join("\n");
 		} catch (error) {
-			clearTimeout(timeout);
-
 			if (error instanceof Error) {
 				if (error.name === "AbortError") {
 					throw new Error(`Request timed out after ${timeoutMs}ms`);
@@ -253,6 +249,7 @@ export function createWebFetchExecutor(
 			}
 			throw new Error(`Fetch failed: ${String(error)}`);
 		} finally {
+			clearTimeout(timeout);
 			if (context.signal && contextAbortHandler) {
 				context.signal.removeEventListener("abort", contextAbortHandler);
 			}
