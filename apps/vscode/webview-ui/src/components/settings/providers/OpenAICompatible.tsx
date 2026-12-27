@@ -8,7 +8,12 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useExtensionState } from "@/context/ExtensionStateContext"
 import { useDynamicProviderSelection } from "@/hooks/useDynamicProviderSelection"
-import { fromProtobufProviderModelOverrides, type ProviderModelOverrides, useProviderConfig } from "@/hooks/useProviderConfig"
+import {
+	fromProtobufProviderModelOverrides,
+	type ProviderModelOverrides,
+	type ProviderModelSelection,
+	useProviderConfig,
+} from "@/hooks/useProviderConfig"
 import { ModelsServiceClient } from "@/services/grpc-client"
 import { getAsVar, VSC_DESCRIPTION_FOREGROUND } from "@/utils/vscStyles"
 import { ApiKeyField } from "../common/ApiKeyField"
@@ -41,7 +46,7 @@ export const OpenAICompatibleProvider = ({
 	currentMode,
 }: OpenAICompatibleProviderProps) => {
 	const { apiConfiguration, remoteConfigSettings } = useExtensionState()
-	const { handleFieldChange, handleModeFieldChange } = useApiConfigurationHandlers()
+	const { handleFieldChange } = useApiConfigurationHandlers()
 	const { config, write, commitSelection, reasoningEffort } = useProviderConfig(providerId)
 
 	const [modelConfigurationSelected, setModelConfigurationSelected] = useState(false)
@@ -75,7 +80,6 @@ export const OpenAICompatibleProvider = ({
 	// fields; custom/unknown providers persist via their per-provider committed
 	// selection. Prefer the committed selection and fall back to the legacy
 	// fields so the built-in provider keeps working unchanged.
-	const isOpenAiProvider = providerId === "openai" || providerId === "openai-compatible"
 	const { selectedModelId: legacySelectedModelId, selectedModelInfo: legacySelectedModelInfo } = useDynamicProviderSelection(
 		providerId,
 		apiConfiguration,
@@ -105,6 +109,7 @@ export const OpenAICompatibleProvider = ({
 	// Counts commits whose commit+read-back round-trip has not finished yet,
 	// per mode.
 	const pendingCommitsRef = useRef<Record<Mode, number>>({ plan: 0, act: 0 })
+	const latestCommitRef = useRef<Record<Mode, number>>({ plan: 0, act: 0 })
 
 	useEffect(() => {
 		// Do not reseed the pending-override accumulator from server state
@@ -119,18 +124,24 @@ export const OpenAICompatibleProvider = ({
 	}, [committedSelection?.overrides, selectedModelId, currentMode])
 
 	const commitOpenAiSelection = useCallback(
-		(modelId: string, overrides?: ProviderModelOverrides) => {
+		(modelId: string, intent: Pick<ProviderModelSelection, "inheritOverridesFromModelId" | "overridePatch"> = {}) => {
 			if (!modelId.trim()) {
 				return
 			}
 
 			const mode = currentMode
 			pendingCommitsRef.current[mode] += 1
-			void commitSelection(mode, {
-				providerId,
-				modelId,
-				...(overrides !== undefined ? { overrides } : {}),
-			})
+			const ticket = ++latestCommitRef.current[mode]
+			void commitSelection(mode, { providerId, modelId, ...intent })
+				.then((response) => {
+					const selection = mode === "plan" ? response?.planSelection : response?.actSelection
+					if (ticket === latestCommitRef.current[mode] && selection?.modelId === modelId) {
+						selectedModelOverridesRef.current[mode] = {
+							modelId,
+							overrides: fromProtobufProviderModelOverrides(selection.overrides) ?? {},
+						}
+					}
+				})
 				.catch((error) => handleProviderConfigWriteError("model selection", error))
 				.finally(() => {
 					pendingCommitsRef.current[mode] -= 1
@@ -159,7 +170,9 @@ export const OpenAICompatibleProvider = ({
 				Object.assign(nextOverrides, { [key]: value })
 			}
 			selectedModelOverridesRef.current[currentMode] = { modelId, overrides: nextOverrides }
-			commitOpenAiSelection(modelId, nextOverrides)
+			commitOpenAiSelection(modelId, {
+				overridePatch: value === undefined ? { clearFields: [key] } : { set: { [key]: value }, clearFields: [] },
+			})
 		},
 		[commitOpenAiSelection, currentMode, selectedModelId],
 	)
@@ -176,20 +189,18 @@ export const OpenAICompatibleProvider = ({
 				delete next[key]
 				return next
 			})
-			// Debounced fields fire with their initial value on mount and on
-			// model/mode switches; committing that echo would persist resolved
-			// catalog values as user overrides. Only commit actual edits.
-			// Compare against the pending override when one is in flight so a
-			// quick revert during a commit round-trip is not mistaken for an
-			// echo of the (stale) displayed value.
+			// The displayed value may still belong to the previous model.
+			// Do not treat an actual edit during this window as an echo of
+			// that model; only compare a field we've already edited locally
+			// or the currently displayed destination value.
 			const pending = selectedModelOverridesRef.current[currentMode]
-			const pendingOverrides = pending.modelId === selectedModelId?.trim() ? pending.overrides : undefined
-			const effectiveValue =
-				pendingOverrides && Object.hasOwn(pendingOverrides, key)
-					? displayedModelNumber(pendingOverrides[key] as number | undefined)
+			const hasPendingValue = Object.hasOwn(pending.overrides, key)
+			const displayedDestination = pending.modelId === selectedModelId?.trim()
+			if (hasPendingValue || displayedDestination) {
+				const effectiveValue = hasPendingValue
+					? displayedModelNumber(pending.overrides[key])
 					: displayedModelNumber(openAiModelInfo?.[key])
-			if (parsed.value === effectiveValue) {
-				return
+				if (parsed.value === effectiveValue) return
 			}
 			updateModelOverride(key, parsed.value)
 		},
@@ -273,21 +284,17 @@ export const OpenAICompatibleProvider = ({
 
 	const handleOpenAiModelSelection = useCallback(
 		(modelId: string) => {
-			if (isOpenAiProvider) {
-				handleModeFieldChange({ plan: "planModeOpenAiModelId", act: "actModeOpenAiModelId" }, modelId, currentMode)
-			}
-			// Model metadata here is user-authored (prices, context window,
-			// capabilities), not catalog data, so it must survive a model-id
-			// edit like it did when the legacy extension kept it in a single
-			// id-independent blob. Recommit the displayed overrides under the
-			// new id; otherwise an unknown id resolves to safe defaults whose
-			// zero prices misbill paid requests as $0.
-			const overrides = selectedModelOverridesRef.current[currentMode].overrides
-			const hasOverrides = Object.keys(overrides).length > 0
-			selectedModelOverridesRef.current[currentMode] = { modelId, overrides }
-			commitOpenAiSelection(modelId, hasOverrides ? overrides : undefined)
+			// The host commit also updates legacy mode-specific model IDs;
+			// do not issue a competing write of the stale full configuration.
+			// Send the source ID, not its overrides. Only the host knows
+			// whether the destination already has its own configuration.
+			const previousId = (selectedModelOverridesRef.current[currentMode].modelId ?? selectedModelId)?.trim()
+			const nextModelId = modelId.trim()
+			if (!nextModelId || previousId === nextModelId) return
+			selectedModelOverridesRef.current[currentMode] = { modelId: nextModelId, overrides: {} }
+			commitOpenAiSelection(nextModelId, previousId ? { inheritOverridesFromModelId: previousId } : {})
 		},
-		[commitOpenAiSelection, currentMode, handleModeFieldChange, isOpenAiProvider],
+		[commitOpenAiSelection, currentMode, selectedModelId],
 	)
 
 	const { savedApiKeyMask, handleApiKeyChange } = useProviderApiKeyField({
@@ -563,7 +570,15 @@ export const OpenAICompatibleProvider = ({
 							selectedModelOverridesRef.current[currentMode].overrides.supportsVision ??
 							!!openAiModelInfo?.supportsImages
 						}
-						onChange={(e: any) => updateModelOverride("supportsVision", e.target.checked === true)}>
+						onChange={(e: any) => {
+							const checked = e.target.checked === true
+							const current =
+								selectedModelOverridesRef.current[currentMode].overrides.supportsVision ??
+								!!openAiModelInfo?.supportsImages
+							// FAST can echo a programmatic checked update when the
+							// destination read-back arrives. That is not a user edit.
+							if (checked !== current) updateModelOverride("supportsVision", checked)
+						}}>
 						Supports Images
 					</VSCodeCheckbox>
 

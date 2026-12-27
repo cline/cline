@@ -320,6 +320,14 @@ message WriteProviderConfigRequest {
   WriteProviderConfigPatch patch = 2;
 }
 
+// Explicit single-field edits are merged against the destination's current
+// stored overrides, not the webview's potentially stale selection snapshot.
+message ModelOverridePatch {
+  optional ModelOverrides set = 1;
+  // Field names use the shared TypeScript override keys (e.g. inputPrice).
+  repeated string clear_fields = 2;
+}
+
 message CommitModelSelectionRequest {
   // Field 4 carried `OpenRouterModelInfo model_info` in earlier releases.
   // Reusing the number with a different message type mis-decodes on version
@@ -333,6 +341,10 @@ message CommitModelSelectionRequest {
   // explicitly EMPTY message clears them, and a populated message replaces
   // them wholesale (no per-field merge).
   optional ModelOverrides overrides = 5;
+  // Selection-only intent: inherit from an existing model only when the
+  // destination has neither persisted overrides nor catalog metadata.
+  optional string inherit_overrides_from_model_id = 6;
+  optional ModelOverridePatch override_patch = 7;
 }
 
 message ClineRecommendedModel {

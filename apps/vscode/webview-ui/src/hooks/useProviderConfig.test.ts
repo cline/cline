@@ -116,6 +116,46 @@ describe("useProviderConfig", () => {
 		})
 	})
 
+	it("serializes inheritance and field edits separately from replacement", async () => {
+		vi.mocked(ModelsServiceClient.readProviderConfig).mockResolvedValue(config())
+		vi.mocked(ModelsServiceClient.commitModelSelection).mockResolvedValue({})
+		const { result } = renderHook(() => useProviderConfig("deepseek"))
+		await waitFor(() => expect(result.current.config).toBeDefined())
+		await act(async () => {
+			await result.current.commitSelection("act", {
+				providerId: "deepseek",
+				modelId: "b",
+				inheritOverridesFromModelId: "a",
+			})
+			await result.current.commitSelection("act", {
+				providerId: "deepseek",
+				modelId: "b",
+				overridePatch: { set: { inputPrice: 0, supportsVision: false }, clearFields: ["temperature"] },
+			})
+		})
+		expect(ModelsServiceClient.commitModelSelection).toHaveBeenNthCalledWith(
+			1,
+			expect.objectContaining({
+				modelId: "b",
+				inheritOverridesFromModelId: "a",
+				overrides: undefined,
+				overridePatch: undefined,
+			}),
+		)
+		expect(ModelsServiceClient.commitModelSelection).toHaveBeenNthCalledWith(
+			2,
+			expect.objectContaining({
+				modelId: "b",
+				overrides: undefined,
+				inheritOverridesFromModelId: undefined,
+				overridePatch: {
+					set: ModelOverrides.create({ inputPrice: 0, supportsVision: false }),
+					clearFields: ["temperature"],
+				},
+			}),
+		)
+	})
+
 	it("converts every domain override field explicitly and preserves an empty override message", () => {
 		const overrides = {
 			name: "Custom",

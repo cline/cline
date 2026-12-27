@@ -972,7 +972,23 @@ export function createProviderConfigStore(): ProviderConfigStore {
 
 		commitSelection(providerId: ProviderId, mode: Mode, selection: ModelSelection, baseModelInfoHint?: ModelInfo): void {
 			writeSelectionToProviderSettings(providerId, selection)
-			if (selection.overrides !== undefined) {
+			if (selection.overridePatch) {
+				const overrides = { ...readModelOverrides(providerId, selection.modelId), ...selection.overridePatch.set }
+				for (const field of selection.overridePatch.clearFields) delete overrides[field]
+				writeModelOverrides(providerId, selection.modelId, overrides)
+			} else if (selection.inheritOverridesFromModelId) {
+				// The destination, not the form's previous snapshot, owns its
+				// overrides. Only a truly unknown destination needs carry-over.
+				if (
+					selection.inheritOverridesFromModelId !== selection.modelId &&
+					!readStoredModelEntry(providerId, selection.modelId).exists &&
+					!baseModelInfoHint &&
+					!readBaseModelInfoForProvider(providerId, selection.modelId)
+				) {
+					const inherited = readModelOverrides(providerId, selection.inheritOverridesFromModelId)
+					if (inherited) writeModelOverrides(providerId, selection.modelId, inherited)
+				}
+			} else if (selection.overrides !== undefined) {
 				writeModelOverrides(providerId, selection.modelId, selection.overrides)
 			}
 			// Prefer metadata resolved by the host catalog for this commit. Fall

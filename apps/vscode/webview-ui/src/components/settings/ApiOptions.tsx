@@ -500,6 +500,7 @@ const ApiOptions = ({
 				<OpenAICompatibleProvider
 					currentMode={currentMode}
 					isPopup={isPopup}
+					key={selectedProvider}
 					providerId={selectedProvider}
 					showModelOptions={showModelOptions}
 				/>
