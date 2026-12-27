@@ -42,6 +42,41 @@ describe("createFileReadExecutor", () => {
 		expect(lateRead).toContain("line 200:");
 		expect(lateRead).not.toContain("line 1:");
 	});
+	it("wraps a long single-line cached result so paged reads reach the whole payload", async () => {
+		const payload = JSON.stringify({
+			content: [{ type: "text", text: "a".repeat(60_000) }],
+		});
+		expect(payload).not.toContain("\n");
+		const cache = new ToolResultCache("session");
+		const uri = cache.store("mcp-call", payload) ?? "";
+		const context = {
+			agentId: "agent",
+			iteration: 1,
+			metadata: { toolResultCache: cache },
+		};
+		const reader = createFileReadExecutor();
+		const contentLines = (text: string) =>
+			text
+				.split("\n")
+				.filter((line) => /^\s*\d+ \| /.test(line))
+				.map((line) => line.replace(/^\s*\d+ \| /, ""));
+		const first = String(await reader({ path: uri }, context));
+		expect(first).not.toContain("[line truncated]");
+		const total = Number(first.match(/ of (\d+)\. Use start_line/)?.[1]);
+		expect(total).toBeGreaterThan(0);
+		let lines = contentLines(first);
+		while (lines.length < total) {
+			const rest = String(
+				await reader(
+					{ path: uri, start_line: lines.length + 1, end_line: total },
+					context,
+				),
+			);
+			expect(rest).not.toContain("[line truncated]");
+			lines = [...lines, ...contentLines(rest)];
+		}
+		expect(lines.join("")).toBe(payload);
+	});
 	it("reads cache URIs with the same inclusive ranges and line numbers", async () => {
 		const cache = new ToolResultCache("session");
 		const uri = cache.store("call", "alpha\nbeta\ngamma\ndelta") ?? "";
@@ -62,7 +97,7 @@ describe("createFileReadExecutor", () => {
 		).rejects.toThrow(TOOL_RESULT_CACHE_MISS);
 	});
 
-	it("bounds cached line output and rejects cross-session or unavailable cache reads", async () => {
+	it("pages long cached lines and rejects cross-session or unavailable cache reads", async () => {
 		const cache = new ToolResultCache("session");
 		const uri = cache.store("call", `${"x".repeat(10000)}\nend`) ?? "";
 		const context = {
@@ -71,8 +106,9 @@ describe("createFileReadExecutor", () => {
 			metadata: { toolResultCache: cache },
 		};
 		const text = await createFileReadExecutor()({ path: uri }, context);
-		expect(String(text)).toContain("[line truncated]");
-		expect(String(text).length).toBeLessThan(2100);
+		expect(String(text)).not.toContain("[line truncated]");
+		expect(String(text)).toContain("end");
+		expect(String(text).length).toBeGreaterThan(10000);
 		await expect(
 			createFileReadExecutor()(
 				{ path: uri },
