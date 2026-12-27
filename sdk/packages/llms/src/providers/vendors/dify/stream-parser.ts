@@ -36,25 +36,22 @@ export class ThinkTagParser {
 				this.hasStarted = true;
 			}
 
-			if (this.inString) {
+			if (this.inString || ch === '"') {
+				// A quote also rules out any partial tag buffered before it.
+				const type =
+					this.state === "reasoning" || this.state === "maybe-close"
+						? "reasoning"
+						: "text";
+				raw.push({ type, content: this.buffer + ch });
+				this.state = type;
+				this.buffer = "";
 				if (this.escape) {
 					this.escape = false;
-					raw.push({ type: "text", content: ch });
 				} else if (ch === "\\") {
 					this.escape = true;
-					raw.push({ type: "text", content: ch });
 				} else if (ch === '"') {
-					this.inString = false;
-					raw.push({ type: "text", content: ch });
-				} else {
-					raw.push({ type: "text", content: ch });
+					this.inString = !this.inString;
 				}
-				continue;
-			}
-
-			if (ch === '"') {
-				this.inString = true;
-				raw.push({ type: "text", content: ch });
 				continue;
 			}
 

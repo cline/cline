@@ -93,6 +93,27 @@ describe("ThinkTagParser", () => {
 		expect(parser.getTextWithoutThink()).toBe("new text");
 	});
 
+	it("keeps quoted strings inside streamed reasoning", () => {
+		const parser = new ThinkTagParser();
+		expect(parser.feed('<think>Check "the ')).toEqual([
+			{ type: "reasoning", content: 'Check "the ' },
+		]);
+		expect(parser.feed('file" first</think>Done')).toEqual([
+			{ type: "reasoning", content: 'file" first' },
+			{ type: "text", content: "Done" },
+		]);
+		expect(parser.getTextWithoutThink()).toBe("Done");
+	});
+
+	it("keeps a partial closing tag in order before a quoted example", () => {
+		const parser = new ThinkTagParser();
+		parser.feed("<think>x <");
+		expect(parser.feed('"y" and "</think>"</think>ok')).toEqual([
+			{ type: "reasoning", content: '<"y" and "</think>"' },
+			{ type: "text", content: "ok" },
+		]);
+	});
+
 	it("getTextWithoutThink removes only first block", () => {
 		const parser = new ThinkTagParser();
 		parser.reset("<think>first</think> middle <think>second</think>");
