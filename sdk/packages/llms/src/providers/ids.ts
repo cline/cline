@@ -99,5 +99,7 @@ export function isBuiltInProviderId(id: string): id is BuiltInProviderId {
 /** Normalize provider aliases to canonical IDs */
 export function normalizeProviderId(providerId: string): string {
 	const normalized = providerId.trim();
-	return PROVIDER_ID_ALIASES[normalized] ?? normalized;
+	return Object.hasOwn(PROVIDER_ID_ALIASES, normalized)
+		? PROVIDER_ID_ALIASES[normalized]
+		: normalized;
 }
