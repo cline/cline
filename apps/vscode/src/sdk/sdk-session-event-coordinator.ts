@@ -49,9 +49,12 @@ export class SdkSessionEventCoordinator {
 	}
 
 	async handleSessionEvent(event: CoreSessionEvent): Promise<void> {
+		const activeSession = this.options.sessions.getActiveSession()
+		const task = this.options.getTask()
+		const epoch = this.options.messageTranslatorState.getMinter().epoch
+
 		this.logQueueEvents(event)
 
-		const activeSession = this.options.sessions.getActiveSession()
 		if (!activeSession || event.payload.sessionId !== activeSession.sessionId) {
 			Logger.debug(
 				`[SdkController] Ignoring stale SDK event for session ${event.payload.sessionId}; active=${activeSession?.sessionId ?? "none"}`,
@@ -85,6 +88,17 @@ export class SdkSessionEventCoordinator {
 		const zeroCostPromise = this.zeroCostForFreeClineModel(result)
 		if (zeroCostPromise) {
 			await zeroCostPromise
+
+			// The displayed conversation may have changed during the await. Compare references,
+			// not sessionId: a replacement session can reuse the same id.
+			if (
+				this.options.sessions.getActiveSession() !== activeSession ||
+				this.options.getTask() !== task ||
+				this.options.messageTranslatorState.getMinter().epoch !== epoch
+			) {
+				Logger.debug(`[SdkController] Dropping stale SDK event for session ${event.payload.sessionId} after cost check`)
+				return
+			}
 		}
 
 		if (!activeSession.isRunning && result.messages.length > 0) {

@@ -286,6 +286,70 @@ describe("SdkSessionEventCoordinator", () => {
 		})
 	})
 
+	it("drops an event when the active session switches during free-model cost normalization", async () => {
+		const { options, resume } = pauseInCostNormalization()
+
+		options.sessions.getActiveSession.mockReturnValue({ ...makeActiveSession(), sessionId: "session-456" })
+		await resume()
+
+		expectNoPostAwaitSideEffects(options)
+	})
+
+	it("drops an event when the displayed task changes during free-model cost normalization", async () => {
+		const { options, resume } = pauseInCostNormalization()
+
+		const getTask = options.getTask as ReturnType<typeof vi.fn>
+		getTask.mockReturnValue({ taskId: "task-2" })
+		await resume()
+
+		expectNoPostAwaitSideEffects(options)
+	})
+
+	it("drops an event when the active session is replaced by another object with the same sessionId", async () => {
+		const { options, resume } = pauseInCostNormalization()
+
+		options.sessions.getActiveSession.mockReturnValue(makeActiveSession())
+		await resume()
+
+		expectNoPostAwaitSideEffects(options)
+	})
+
+	it("drops an event when the presentation epoch is bumped during free-model cost normalization", async () => {
+		const { options, resume } = pauseInCostNormalization()
+
+		options.messageTranslatorState.getMinter().bumpEpoch()
+		await resume()
+
+		expectNoPostAwaitSideEffects(options)
+	})
+
+	it("applies an event when nothing changes during free-model cost normalization", async () => {
+		const { options, event, resume } = pauseInCostNormalization()
+
+		expectNoPostAwaitSideEffects(options)
+		await resume()
+
+		expect(options.messages.appendAndEmit).toHaveBeenCalledWith(
+			[
+				{
+					ts: 1,
+					type: "say",
+					say: "api_req_started",
+					text: JSON.stringify({ tokensIn: 10, tokensOut: 5, cost: 0 }),
+				},
+			],
+			event,
+		)
+		expect(options.taskHistory.updateTaskUsage).toHaveBeenCalledWith("task-1", {
+			tokensIn: 10,
+			tokensOut: 5,
+			totalCost: 0,
+		})
+		expect(options.setTurnPhase).toHaveBeenCalledWith("awaiting_followup")
+		expect(options.sessions.setRunning).toHaveBeenCalledWith(false)
+		expect(options.postStateToWebview).toHaveBeenCalledOnce()
+	})
+
 	it("leaves mistake-limit recovery to the SDK callback instead of mutating tool-error events", async () => {
 		const message: ClineMessage = { ts: 1, type: "say", say: "tool", text: "{}", partial: false }
 		const { coordinator, options, event } = makeCoordinator({
@@ -441,6 +505,54 @@ function makeCoordinator(input: Partial<MakeCoordinatorInput> = {}) {
 		options,
 		event,
 	}
+}
+
+/** Starts a turn-ending event with a non-zero cost and leaves it paused in the free-model check. */
+function pauseInCostNormalization() {
+	let resolveFreeModel!: (isFree: boolean) => void
+	const isClineFreeModel = vi.fn(
+		() =>
+			new Promise<boolean>((resolve) => {
+				resolveFreeModel = resolve
+			}),
+	)
+	const { coordinator, options, event } = makeCoordinator({
+		isClineFreeModel,
+		task: { taskId: "task-1" },
+		translation: {
+			messages: [
+				{
+					ts: 1,
+					type: "say",
+					say: "api_req_started",
+					text: JSON.stringify({ tokensIn: 10, tokensOut: 5, cost: 0.0016 }),
+				},
+			],
+			sessionEnded: false,
+			turnComplete: true,
+			usage: { tokensIn: 10, tokensOut: 5, totalCost: 0.0016 },
+		},
+	})
+
+	const handled = coordinator.handleSessionEvent(event)
+	expect(isClineFreeModel).toHaveBeenCalledOnce()
+
+	return {
+		options,
+		event,
+		resume: async () => {
+			resolveFreeModel(true)
+			await handled
+		},
+	}
+}
+
+function expectNoPostAwaitSideEffects(options: ReturnType<typeof makeCoordinator>["options"]) {
+	expect(options.messages.appendAndEmit).not.toHaveBeenCalled()
+	expect(options.taskHistory.updateTaskUsage).not.toHaveBeenCalled()
+	expect(options.setTurnPhase).not.toHaveBeenCalled()
+	expect(options.sessions.setRunning).not.toHaveBeenCalled()
+	expect(options.postStateToWebview).not.toHaveBeenCalled()
 }
 
 function makeActiveSession(input: Partial<{ isRunning: boolean }> = {}) {
