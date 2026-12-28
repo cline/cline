@@ -56,6 +56,18 @@ describe("provider-ids", () => {
 		});
 	});
 
+	it("does not resolve inherited Object keys as provider aliases", () => {
+		for (const id of [
+			"toString",
+			"constructor",
+			"hasOwnProperty",
+			"__proto__",
+		]) {
+			expect(normalizeProviderId(id)).toBe(id);
+		}
+		expect(normalizeProviderId(" my-provider ")).toBe("my-provider");
+	});
+
 	it("uses openai-compatible as the OpenAI Compatible built-in provider", async () => {
 		expect(normalizeProviderId("openai")).toBe("openai-compatible");
 		expect(BUILT_IN_PROVIDER_IDS).not.toContain("openai");

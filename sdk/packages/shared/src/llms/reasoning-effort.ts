@@ -20,7 +20,7 @@ export function resolveEffectiveReasoningEffort(
 ): ReasoningEffortValue | undefined {
 	if (
 		typeof reasoningEffort === "string" &&
-		reasoningEffort.toLowerCase() in REASONING_EFFORT_RATIOS
+		Object.hasOwn(REASONING_EFFORT_RATIOS, reasoningEffort.toLowerCase())
 	) {
 		return reasoningEffort.toLowerCase() as ReasoningEffortValue;
 	}
@@ -35,7 +35,10 @@ export function resolveReasoningEffortRatio(
 	const normalizedEffort =
 		typeof effort === "string" ? effort.toLowerCase() : undefined;
 
-	if (normalizedEffort && normalizedEffort in REASONING_EFFORT_RATIOS) {
+	if (
+		normalizedEffort &&
+		Object.hasOwn(REASONING_EFFORT_RATIOS, normalizedEffort)
+	) {
 		return REASONING_EFFORT_RATIOS[normalizedEffort as ReasoningEffortValue];
 	}
 
