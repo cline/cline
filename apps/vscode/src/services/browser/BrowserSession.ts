@@ -3,10 +3,10 @@ import { Controller } from "@core/controller"
 import { BrowserActionResult } from "@shared/ExtensionMessage"
 import { fileExistsAtPath } from "@utils/fs"
 import axios from "axios"
-import { spawn } from "child_process"
+import { type ChildProcess, spawn } from "child_process"
 import * as chromeLauncher from "chrome-launcher"
 import os from "os"
-import pWaitFor from "p-wait-for"
+import pWaitFor, { TimeoutError as WaitTimeoutError } from "p-wait-for"
 import * as path from "path"
 // @ts-ignore
 import type { LoggerMessage, ScreenshotOptions } from "puppeteer-core"
@@ -25,6 +25,9 @@ export interface BrowserConnectionInfo {
 }
 
 const DEBUG_PORT = 9222 // Chrome's default debugging port
+const DEBUG_PORT_POLL_INTERVAL_MS = 250
+const DEBUG_PORT_PROBE_TIMEOUT_MS = 1_000
+const DEBUG_PORT_STARTUP_TIMEOUT_MS = 10_000 // Cold starts can take several seconds
 
 // helper function required to append custom browser arguments from UI
 function splitArgs(str?: string | null): string[] {
@@ -33,6 +36,34 @@ function splitArgs(str?: string | null): string[] {
 	}
 	// split on spaces but keep quoted chunks; strip quotes
 	return (str.match(/"[^"]+"|\S+/g) || []).map((s) => s.replace(/^"(.*)"$/, "$1"))
+}
+
+/**
+ * Best-effort termination of a Chrome spawned with `detached: true`. Never throws,
+ * so callers can rethrow the error that led here.
+ */
+function terminateDetachedChrome(chromeProcess: ChildProcess): void {
+	if (!chromeProcess.pid || chromeProcess.exitCode !== null || chromeProcess.signalCode !== null) {
+		return
+	}
+
+	if (process.platform !== "win32") {
+		try {
+			// Detached children lead their own process group; signal all of Chrome's processes
+			process.kill(-chromeProcess.pid, "SIGTERM")
+			return
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code === "ESRCH") {
+				return // Already gone
+			}
+		}
+	}
+
+	try {
+		chromeProcess.kill("SIGTERM")
+	} catch (error) {
+		Logger.warn("Failed to terminate Chrome:", error)
+	}
 }
 
 export class BrowserSession {
@@ -100,6 +131,7 @@ export class BrowserSession {
 	}
 
 	async relaunchChromeDebugMode(_controller: Controller): Promise<string> {
+		let chromeProcess: ChildProcess | undefined
 		try {
 			const userDataDir = path.join(os.tmpdir(), "chrome-debug-profile")
 			const installation = chromeLauncher.Launcher.getFirstInstallation()
@@ -119,27 +151,50 @@ export class BrowserSession {
 			]
 
 			// Spawn Chrome as a detached process
-			const chromeProcess = spawn(installation, args, {
+			const child = spawn(installation, args, {
 				detached: true, // This is key - makes the process independent of parent
 				stdio: "ignore", // Detach stdio to prevent hanging
 				shell: false, // Don't run in a shell
 			})
+			chromeProcess = child
+
+			// Spawn failures (ENOENT, EACCES) arrive as an "error" event, not a throw.
+			// The listener stays attached because an unhandled "error" event would throw.
+			let cancelled = false
+			const childError = new Promise<never>((_resolve, reject) => {
+				child.on("error", (error) => {
+					Logger.error("Chrome process error:", error)
+					cancelled = true
+					reject(error)
+				})
+			})
+			childError.catch(() => {}) // Errors may arrive when nothing is awaiting this
 
 			// Unref the process to allow Node to exit independently
-			chromeProcess.unref()
+			child.unref()
 
-			// Wait a moment to ensure Chrome has time to start
-			await new Promise((resolve) => setTimeout(resolve, 1000))
-
-			// Test if Chrome is actually running with debug port
-			const isRunning = await isPortOpen("localhost", DEBUG_PORT, 2000)
-
-			if (!isRunning) {
-				throw new Error("Chrome was launched but debug port is not responding")
+			// Poll until Chrome opens the debug port. Losing the race does not stop pWaitFor,
+			// so the predicate ends the polling itself once cancelled.
+			const debugPortOpen = pWaitFor(
+				async () => cancelled || (await isPortOpen("localhost", DEBUG_PORT, DEBUG_PORT_PROBE_TIMEOUT_MS)) || cancelled,
+				{ interval: DEBUG_PORT_POLL_INTERVAL_MS, timeout: DEBUG_PORT_STARTUP_TIMEOUT_MS, before: false },
+			)
+			try {
+				await Promise.race([debugPortOpen, childError])
+			} catch (error) {
+				if (error instanceof WaitTimeoutError) {
+					throw new Error("Chrome was launched but debug port is not responding")
+				}
+				throw error
+			} finally {
+				cancelled = true
 			}
 
 			return `Browser successfully launched with debug mode\nUsing: ${installation}`
 		} catch (error) {
+			if (chromeProcess) {
+				terminateDetachedChrome(chromeProcess)
+			}
 			throw new Error(`Failed to relaunch Chrome: ${error instanceof Error ? error.message : globalThis.String(error)}`)
 		}
 	}
