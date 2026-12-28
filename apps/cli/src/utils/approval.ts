@@ -4,7 +4,6 @@ import {
 	type ToolApprovalResult,
 	USER_REJECTED_TOOL_REASON,
 } from "@cline/shared";
-import { truncate } from "./helpers";
 import { c, getActiveCliSession, write } from "./output";
 
 const SHOW_TERMINAL_CURSOR = "\x1b[?25h";
@@ -66,6 +65,24 @@ async function requestDesktopToolApprovalFromCore(
 // Terminal tool approval
 // =============================================================================
 
+/**
+ * Format the complete tool input for an approval prompt.
+ *
+ * The prompt is the user's only chance to inspect a call before it runs, so
+ * the input must never be truncated: a shortened preview can hide a later
+ * command in a `run_commands` batch while `y` still approves all of it.
+ * JSON encoding also escapes control characters (including ESC) inside
+ * strings, so model-supplied text cannot inject terminal escape sequences
+ * or forge additional prompt lines.
+ */
+export function formatToolApprovalInput(input: unknown): string {
+	try {
+		return JSON.stringify(input, null, 2) ?? String(input);
+	} catch {
+		return String(input);
+	}
+}
+
 async function requestTerminalToolApproval(
 	request: ToolApprovalRequest,
 ): Promise<ToolApprovalResult> {
@@ -75,14 +92,14 @@ async function requestTerminalToolApproval(
 			reason: `Tool "${request.toolName}" requires approval in a TTY session`,
 		};
 	}
-	const preview = truncate(JSON.stringify(request.input), 160);
+	const input = formatToolApprovalInput(request.input);
 	const answer = await new Promise<string>((resolve) => {
 		const rl = createInterface({
 			input: process.stdin,
 			output: process.stdout,
 		});
 		rl.question(
-			`\n${c.yellow}Approve ${c.green}"${request.toolName}" ${c.dim}${preview} ${c.reset}[y/N] `,
+			`\n${c.yellow}Approve ${c.green}"${request.toolName}"${c.reset}\n${c.dim}${input}${c.reset}\n[y/N] `,
 			(value) => {
 				rl.close();
 				resolve(value);
