@@ -49,6 +49,17 @@ You'll find these settings in the Cline settings panel (click the ⚙️ icon):
 -   3. Set the Model ID: v0-1.0-md
 -   4. Click Verify to confirm the connection.
 
+### APIMODELS in Cline
+
+[APIMODELS](https://apimodels.app) provides a unified OpenAI-compatible API for frontier coding and reasoning models with transparent pay-as-you-go billing.
+
+1. Select **OpenAI Compatible** as the **API Provider**.
+2. Set **Base URL** to `https://api.apimodels.app/v1`.
+3. Enter your API key from the [APIMODELS Console](https://apimodels.app/console/api-keys).
+4. Set **Model ID** to a supported coding model such as `gpt-6-sol`, `gpt-6-luna`, or `claude-sonnet-5-5` (see the [APIMODELS documentation](https://apimodels.app/docs) for the full model catalog).
+
+To use image, vector SVG, video, audio, and 3D generation tools inside Cline, you can optionally connect the hosted Streamable HTTP MCP server at `https://api.apimodels.app/mcp` under **MCP Servers → Remote Servers** (see [MCP](/mcp/mcp-overview) and the [APIMODELS docs](https://apimodels.app/docs)).
+
 ### Troubleshooting
 
 -   **"Invalid API Key":** Double-check that you've entered the API key correctly and that it's for the correct provider.
