@@ -36,7 +36,9 @@ install.
   `fetch`. `wire.test.ts` covers this.
 - `stream-parser.ts`, `dify-chat-language-model.ts`: attachment uploads use
   that `fetch` too. Upstream always uploaded through the global `fetch`.
+- `stream-parser.ts`: quoted strings in a `<think>` block stay in reasoning
+  instead of appearing in the answer used for tool parsing.
 
-Behaviour is otherwise unchanged. Upstream's model and stream-parser tests are
-copied alongside and pass unmodified apart from the fixture change above.
+Behaviour is otherwise unchanged. Upstream tests are copied alongside with
+the fixture change above and additional parser coverage.
 `vendored.test.ts` keeps `dify-ai-provider` out of the dependency list.

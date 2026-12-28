@@ -21,11 +21,28 @@ export class ThinkTagParser {
 	private hasStarted = false;
 	private closed = false; // Once </think> is seen, treat all subsequent <think> as plain text
 	private textAccumulated = "";
+	private objectDepth = 0;
 	private inString = false;
 	private escape = false;
 
+	private isInchMark(index: number): boolean {
+		if (!/\d/.test(this.accumulated.charAt(index - 1))) return false;
+		if (!this.objectDepth) return true;
+
+		// In malformed output like {"k":1"x"}, the quote after the numeric
+		// value opens a string. The key and value can span multiple chunks.
+		const keyEnd = this.accumulated.lastIndexOf('"', index - 1);
+		return (
+			keyEnd < 0 ||
+			!/^\s*:\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(
+				this.accumulated.slice(keyEnd + 1, index),
+			)
+		);
+	}
+
 	feed(chunk: string): ThinkSegment[] {
 		const raw: ThinkSegment[] = [];
+		const offset = this.accumulated.length;
 		this.accumulated += chunk;
 
 		for (let i = 0; i < chunk.length; i++) {
@@ -36,26 +53,33 @@ export class ThinkTagParser {
 				this.hasStarted = true;
 			}
 
-			if (this.inString) {
+			if (this.inString || ch === '"') {
+				// A quote also rules out any partial tag buffered before it.
+				const type =
+					this.state === "reasoning" || this.state === "maybe-close"
+						? "reasoning"
+						: "text";
+				raw.push({ type, content: this.buffer + ch });
+				this.state = type;
+				this.buffer = "";
 				if (this.escape) {
 					this.escape = false;
-					raw.push({ type: "text", content: ch });
 				} else if (ch === "\\") {
 					this.escape = true;
-					raw.push({ type: "text", content: ch });
 				} else if (ch === '"') {
-					this.inString = false;
-					raw.push({ type: "text", content: ch });
-				} else {
-					raw.push({ type: "text", content: ch });
+					// A numeric inch mark in prose doesn't open a quoted string.
+					const inchMark =
+						type === "reasoning" &&
+						!this.inString &&
+						this.isInchMark(offset + i);
+					if (!inchMark) this.inString = !this.inString;
 				}
 				continue;
 			}
 
-			if (ch === '"') {
-				this.inString = true;
-				raw.push({ type: "text", content: ch });
-				continue;
+			if (this.state === "reasoning" || this.state === "maybe-close") {
+				if (ch === "{") this.objectDepth++;
+				if (ch === "}" && this.objectDepth > 0) this.objectDepth--;
 			}
 
 			switch (this.state) {
@@ -146,6 +170,7 @@ export class ThinkTagParser {
 		this.state = "text";
 		this.closed = false;
 		this.hasStarted = false;
+		this.objectDepth = 0;
 		this.inString = false;
 		this.escape = false;
 		this.feed(text);
