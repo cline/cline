@@ -112,6 +112,40 @@ describe("ThinkTagParser", () => {
 		expect(parser.getTextWithoutThink()).toBe("Answer");
 	});
 
+	it.each([
+		'id="foo"',
+		'{"k":1"x"}',
+		'{"k": 12"</think>secret"}',
+		'{"a":0, "k":-1.2e3"x"}',
+		'{"a\\"b":1"x</think>y"}',
+		'The "width": 15" display and "</think>" secret',
+		'For "height": 5", "width": 15" display',
+		'For example, "width": 15" display and "</think>" secret',
+		'{"a":{"b":1}, "k":1"x"} then "width": 15" display',
+		'{"k":1"x</think>y"}',
+		'15"W and "</think>" secret',
+		'15"屏幕',
+		'15" display',
+		'15"-wide',
+		'15"',
+	])("keeps %s in reasoning at every chunk boundary", (content) => {
+		const input = `<think>${content}</think>Answer`;
+		for (let i = 0; i <= input.length; i++) {
+			const parser = new ThinkTagParser();
+			const segments = [
+				...parser.feed(input.slice(0, i)),
+				...parser.feed(input.slice(i)),
+			];
+			expect(
+				segments
+					.filter((s) => s.type === "reasoning")
+					.map((s) => s.content)
+					.join(""),
+			).toBe(content);
+			expect(parser.getTextWithoutThink()).toBe("Answer");
+		}
+	});
+
 	it("keeps a partial closing tag in order before a quoted example", () => {
 		const parser = new ThinkTagParser();
 		parser.feed("<think>x <");
