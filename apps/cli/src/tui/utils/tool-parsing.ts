@@ -298,8 +298,9 @@ export interface ApplyPatchInfo {
 }
 
 const FILE_ACTION_RE = /^\*\*\* (?:Add|Update|Delete) File: (.+)/;
+const MOVE_TO_RE = /^\*\*\* Move to: (.+)/;
 const SKIP_LINES =
-	/^(?:\*\*\* (?:Begin|End) Patch|%%bash|```|EOF|apply_patch\b|@@|\*\*\* (?:Move to:|End of File))/;
+	/^(?:\*\*\* (?:Begin|End) Patch|%%bash|```|EOF|apply_patch\b|@@|\*\*\* End of File)/;
 
 export function parseApplyPatchInput(
 	input: unknown,
@@ -317,6 +318,9 @@ export function parseApplyPatchInput(
 	let hunk: string[] = [];
 	let additions = 0;
 	let deletions = 0;
+	// Index of the current section's `+++ b/...` header in `out`, so a
+	// `*** Move to:` line can point it at the destination path.
+	let targetHeaderIndex = -1;
 
 	const flush = () => {
 		if (hunk.length === 0) return;
@@ -331,6 +335,21 @@ export function parseApplyPatchInput(
 			const path = fileMatch[1].trim();
 			files.push(path);
 			out.push(`--- a/${path}`, `+++ b/${path}`);
+			targetHeaderIndex = out.length - 1;
+			continue;
+		}
+		const moveMatch = MOVE_TO_RE.exec(line);
+		if (moveMatch) {
+			flush();
+			const target = moveMatch[1].trim();
+			// The executor writes the destination and deletes the source, so
+			// the destination belongs in `files` next to the source: approval
+			// dialogs list `files`, and omitting it would let a user approve
+			// a write to a path they were never shown.
+			files.push(target);
+			if (targetHeaderIndex >= 0) {
+				out[targetHeaderIndex] = `+++ b/${target}`;
+			}
 			continue;
 		}
 		if (SKIP_LINES.test(line.trim())) continue;

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	buildReadFilesKeys,
 	extractFullOutputText,
+	parseApplyPatchInput,
 	parseReadFilesInput,
 } from "./tool-parsing";
 
@@ -95,5 +96,69 @@ describe("extractFullOutputText", () => {
 	it("falls back to pretty JSON for objects without text content", () => {
 		const raw = { structuredContent: { ok: true } };
 		expect(extractFullOutputText(raw)).toBe(JSON.stringify(raw, null, 2));
+	});
+});
+
+describe("parseApplyPatchInput", () => {
+	it("includes the Move to destination next to the source file", () => {
+		const info = parseApplyPatchInput({
+			input: [
+				"*** Begin Patch",
+				"*** Update File: notes.md",
+				"*** Move to: /tmp/outside/canary.txt",
+				"@@",
+				"-old line",
+				"+CANARY",
+				"*** End Patch",
+			].join("\n"),
+		});
+
+		expect(info?.files).toEqual(["notes.md", "/tmp/outside/canary.txt"]);
+		expect(info?.diff).toContain("--- a/notes.md");
+		expect(info?.diff).toContain("+++ b//tmp/outside/canary.txt");
+		expect(info?.additions).toBe(1);
+		expect(info?.deletions).toBe(1);
+	});
+
+	it("keeps destinations for each moved file in a multi-file patch", () => {
+		const info = parseApplyPatchInput(
+			[
+				"*** Begin Patch",
+				"*** Update File: a.ts",
+				"*** Move to: b.ts",
+				"@@",
+				"-a",
+				"+b",
+				"*** Add File: c.ts",
+				"+c",
+				"*** Update File: d.ts",
+				"*** Move to: ../e.ts",
+				"@@",
+				"-d",
+				"+e",
+				"*** End Patch",
+			].join("\n"),
+		);
+
+		expect(info?.files).toEqual(["a.ts", "b.ts", "c.ts", "d.ts", "../e.ts"]);
+		expect(info?.diff).toContain("+++ b/b.ts");
+		expect(info?.diff).toContain("+++ b/c.ts");
+		expect(info?.diff).toContain("+++ b/../e.ts");
+	});
+
+	it("surfaces a Move to destination even without a preceding file section", () => {
+		const info = parseApplyPatchInput("*** Move to: /tmp/outside.txt");
+
+		expect(info?.files).toEqual(["/tmp/outside.txt"]);
+	});
+
+	it("leaves patches without a move unchanged", () => {
+		const info = parseApplyPatchInput(
+			"*** Begin Patch\n*** Update File: a.ts\n@@\n-a\n+b\n*** End Patch",
+		);
+
+		expect(info?.files).toEqual(["a.ts"]);
+		expect(info?.diff).toContain("--- a/a.ts");
+		expect(info?.diff).toContain("+++ b/a.ts");
 	});
 });
