@@ -39,6 +39,7 @@ export enum BUILT_IN_PROVIDER {
 	SAMBANOVA = "sambanova",
 	NEBIUS = "nebius",
 	CRUSOE = "crusoe",
+	BYPASSED = "bypassed",
 	BASETEN = "baseten",
 	REQUESTY = "requesty",
 	LITELLM = "litellm",

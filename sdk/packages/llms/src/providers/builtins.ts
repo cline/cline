@@ -891,6 +891,17 @@ const OPENAI_COMPATIBLE_SPEC_OVERRIDES: BuiltinSpecOverride[] = [
 		defaults: { baseUrl: "https://api.inference.crusoecloud.com/v1" },
 	},
 	{
+		id: "bypassed",
+		name: "Bypassed",
+		description:
+			"Pay-as-you-go OpenAI- and Anthropic-compatible API for 1M-context open-weight coding models",
+		family: "openai-compatible",
+		capabilities: ["prompt-cache", "reasoning", "tools"],
+		defaultModelId: "deepseek-v4.1-flash-unlocked",
+		apiKeyEnv: ["BYPASSED_API_KEY"],
+		defaults: { baseUrl: "https://api.bypassed.sh/v1" },
+	},
+	{
 		id: "litellm",
 		name: "LiteLLM",
 		description: "Self-hosted LLM proxy",
