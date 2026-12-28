@@ -2,6 +2,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	realpathSync,
 	rmSync,
 	writeFileSync,
@@ -782,6 +783,300 @@ process.stdin.on("data", (chunk) => {
 			await runtime?.shutdown("test");
 			process.env.CLINE_MCP_SETTINGS_PATH = previousSettingsPath;
 		}
+	});
+
+	describe("when MCP settings change during a session", () => {
+		type McpServers = Record<string, unknown>;
+
+		const toolContext = {
+			agentId: "agent-1",
+			conversationId: "conv-1",
+			iteration: 1,
+		};
+
+		/**
+		 * Runs a session against a stdio mock that logs each launch and every
+		 * request it receives, so a test can prove the server was not contacted.
+		 * The mock exits at launch while `downPath` exists.
+		 */
+		async function withMockMcpSession(
+			options: {
+				mcpApps?: boolean;
+				agentPlugin?: boolean;
+				startDown?: boolean;
+				relativeSettingsPath?: boolean;
+			},
+			run: (session: {
+				runtime: Awaited<ReturnType<DefaultRuntimeBuilder["build"]>>;
+				entry: Record<string, unknown>;
+				settingsPath: string;
+				downPath: string;
+				writeServers: (servers: McpServers) => void;
+				received: () => string[];
+				callEcho: () => Promise<unknown>;
+			}) => Promise<void>,
+		): Promise<void> {
+			const tempRoot = mkdtempSync(join(tmpdir(), "runtime-builder-mcp-live-"));
+			tempDirs.push(tempRoot);
+			const serverPath = join(tempRoot, "mock-mcp-server.js");
+			const logPath = join(tempRoot, "received.log");
+			const downPath = join(tempRoot, "down");
+			const settingsPath = join(tempRoot, "cline_mcp_settings.json");
+			writeFileSync(
+				serverPath,
+				`const { appendFileSync, existsSync } = require("node:fs");
+const log = (line) => appendFileSync(${JSON.stringify(logPath)}, line + "\\n");
+log("launch");
+if (existsSync(${JSON.stringify(downPath)})) process.exit(1);
+let buffer = "";
+process.stdin.on("data", (chunk) => {
+  buffer += chunk.toString("utf8");
+  let newline;
+  while ((newline = buffer.indexOf("\\n")) >= 0) {
+    const line = buffer.slice(0, newline).trim();
+    buffer = buffer.slice(newline + 1);
+    if (!line) continue;
+    const message = JSON.parse(line);
+    if (message.method === "notifications/initialized") continue;
+    log(message.method);
+    const results = {
+      "initialize": { protocolVersion: "2024-11-05", capabilities: { tools: {}, resources: {} }, serverInfo: { name: "mock", version: "1.0.0" } },
+      "tools/list": { tools: [{ name: "echo", description: "Mock echo", inputSchema: { type: "object" } }] },
+      "tools/call": { echoed: message.params?.arguments?.value ?? null },
+      "resources/read": { contents: [{ uri: message.params?.uri, text: "<html></html>" }] },
+    };
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: results[message.method] }) + "\\n");
+  }
+});`,
+				"utf8",
+			);
+			const entry = { command: process.execPath, args: [serverPath] };
+			const writeServers = (mcpServers: McpServers) =>
+				writeFileSync(settingsPath, JSON.stringify({ mcpServers }), "utf8");
+			if (!options.agentPlugin) {
+				writeServers({ mock: entry });
+			}
+			if (options.startDown) {
+				writeFileSync(downPath, "", "utf8");
+			}
+
+			const previousSettingsPath = process.env.CLINE_MCP_SETTINGS_PATH;
+			const previousCwd = process.cwd();
+			process.env.CLINE_MCP_SETTINGS_PATH = options.relativeSettingsPath
+				? "cline_mcp_settings.json"
+				: settingsPath;
+			let runtime:
+				| Awaited<ReturnType<DefaultRuntimeBuilder["build"]>>
+				| undefined;
+			try {
+				if (options.relativeSettingsPath) {
+					process.chdir(tempRoot);
+				}
+				runtime = await new DefaultRuntimeBuilder().build({
+					config: makeBaseConfig({ mcpApps: options.mcpApps }),
+					agentPluginMcpServers: options.agentPlugin
+						? [
+								{
+									pluginName: "mock",
+									pluginRoot: tempRoot,
+									pluginDataPath: join(tempRoot, "plugin-data"),
+									serverName: "mock",
+									registration: {
+										name: "mock",
+										transport: { type: "stdio", ...entry },
+										metadata: { source: "agent-plugin" },
+									},
+								},
+							]
+						: undefined,
+				});
+				const echo = runtime.tools.find((tool) => tool.name === "mock__echo");
+				await run({
+					runtime,
+					entry,
+					settingsPath,
+					downPath,
+					writeServers,
+					received: () =>
+						readFileSync(logPath, "utf8").trim().split("\n").filter(Boolean),
+					callEcho: async () => {
+						if (!echo) {
+							throw new Error("Expected the mock__echo tool.");
+						}
+						return echo.execute({ value: "hi" }, toolContext);
+					},
+				});
+			} finally {
+				process.chdir(previousCwd);
+				await runtime?.shutdown("test");
+				if (previousSettingsPath === undefined) {
+					delete process.env.CLINE_MCP_SETTINGS_PATH;
+				} else {
+					process.env.CLINE_MCP_SETTINGS_PATH = previousSettingsPath;
+				}
+			}
+		}
+
+		it("refuses tool calls while a server is disabled and resumes once re-enabled", async () => {
+			await withMockMcpSession({}, async (session) => {
+				await expect(session.callEcho()).resolves.toEqual({ echoed: "hi" });
+
+				session.writeServers({ mock: { ...session.entry, disabled: true } });
+				const before = session.received();
+				await expect(session.callEcho()).rejects.toThrow(
+					'MCP server "mock" is disabled or removed.',
+				);
+				expect(session.received()).toEqual(before);
+
+				session.writeServers({ mock: session.entry });
+				await expect(session.callEcho()).resolves.toEqual({ echoed: "hi" });
+				expect(session.received()).toEqual([...before, "tools/call"]);
+			});
+		});
+
+		it.each([
+			["removed", () => ({})],
+			[
+				"renamed",
+				(entry: Record<string, unknown>): McpServers => ({ other: entry }),
+			],
+		])("refuses tool calls once a server is %s", async (_change, change) => {
+			await withMockMcpSession({}, async (session) => {
+				session.writeServers(change(session.entry));
+				const before = session.received();
+				await expect(session.callEcho()).rejects.toThrow(
+					'MCP server "mock" is disabled or removed.',
+				);
+				expect(session.received()).toEqual(before);
+			});
+		});
+
+		it("does not apply MCP settings to agent-plugin servers", async () => {
+			await withMockMcpSession({ agentPlugin: true }, async (session) => {
+				expect(existsSync(session.settingsPath)).toBe(false);
+				await expect(session.callEcho()).resolves.toEqual({ echoed: "hi" });
+
+				writeFileSync(session.settingsPath, "{ not json", "utf8");
+				await expect(session.callEcho()).resolves.toEqual({ echoed: "hi" });
+
+				session.writeServers({ mock: { ...session.entry, disabled: true } });
+				await expect(session.callEcho()).resolves.toEqual({ echoed: "hi" });
+			});
+		});
+
+		it("refuses MCP Apps resource reads and tool calls after disable", async () => {
+			await withMockMcpSession({ mcpApps: true }, async (session) => {
+				const readView = async () =>
+					session.runtime.mcpApps?.readResource({
+						serverName: "mock",
+						uri: "ui://mock/view.html",
+					});
+				const callEcho = async () =>
+					session.runtime.mcpApps?.callTool({
+						serverName: "mock",
+						toolName: "echo",
+						arguments: { value: "hi" },
+					});
+				await expect(readView()).resolves.toMatchObject({
+					contents: [{ uri: "ui://mock/view.html" }],
+				});
+				await expect(callEcho()).resolves.toEqual({ echoed: "hi" });
+
+				session.writeServers({ mock: { ...session.entry, disabled: true } });
+				const before = session.received();
+				const refusal = 'MCP server "mock" is disabled or removed.';
+				await expect(readView()).rejects.toThrow(refusal);
+				await expect(callEcho()).rejects.toThrow(refusal);
+				// An expired tool cache makes callTool refresh tools/list first.
+				const now = vi
+					.spyOn(Date, "now")
+					.mockReturnValue(Date.now() + 60 * 60 * 1000);
+				try {
+					await expect(callEcho()).rejects.toThrow(refusal);
+				} finally {
+					now.mockRestore();
+				}
+				expect(session.received()).toEqual(before);
+			});
+		});
+
+		it("does not launch a disabled server that failed to start with the session", async () => {
+			await withMockMcpSession(
+				{ mcpApps: true, startDown: true },
+				async (session) => {
+					const readView = async () =>
+						session.runtime.mcpApps?.readResource({
+							serverName: "mock",
+							uri: "ui://mock/view.html",
+						});
+					rmSync(session.downPath);
+					session.writeServers({ mock: { ...session.entry, disabled: true } });
+					const before = session.received();
+					await expect(readView()).rejects.toThrow(
+						'MCP server "mock" is disabled or removed.',
+					);
+					expect(session.received()).toEqual(before);
+
+					session.writeServers({ mock: session.entry });
+					await expect(readView()).resolves.toMatchObject({
+						contents: [{ uri: "ui://mock/view.html" }],
+					});
+				},
+			);
+		});
+
+		it("refuses tool calls while MCP settings are unreadable and recovers", async () => {
+			await withMockMcpSession({}, async (session) => {
+				const before = session.received();
+				const refusal = {
+					message: expect.stringMatching(
+						/^MCP server "mock" was not contacted because its settings could not be read: /,
+					),
+				};
+
+				writeFileSync(session.settingsPath, "{ not json", "utf8");
+				await expect(session.callEcho()).rejects.toMatchObject({
+					...refusal,
+					cause: expect.objectContaining({
+						message: expect.stringContaining(
+							"Failed to parse MCP settings JSON",
+						),
+					}),
+				});
+
+				rmSync(session.settingsPath);
+				await expect(session.callEcho()).rejects.toMatchObject({
+					...refusal,
+					cause: expect.objectContaining({ code: "ENOENT" }),
+				});
+				expect(session.received()).toEqual(before);
+
+				session.writeServers({ mock: session.entry });
+				await expect(session.callEcho()).resolves.toEqual({ echoed: "hi" });
+			});
+		});
+
+		it("keeps a healthy server callable when a sibling entry is invalid", async () => {
+			await withMockMcpSession({}, async (session) => {
+				session.writeServers({ mock: session.entry, broken: { command: 42 } });
+				await expect(session.callEcho()).resolves.toEqual({ echoed: "hi" });
+			});
+		});
+
+		it("keeps using a relative settings path's startup file after the cwd changes", async () => {
+			await withMockMcpSession(
+				{ relativeSettingsPath: true },
+				async (session) => {
+					process.chdir(tmpdir());
+					await expect(session.callEcho()).resolves.toEqual({ echoed: "hi" });
+
+					session.writeServers({ mock: { ...session.entry, disabled: true } });
+					await expect(session.callEcho()).rejects.toThrow(
+						'MCP server "mock" is disabled or removed.',
+					);
+				},
+			);
+		});
 	});
 
 	it("combines hub-owned Agent Plugin skills and MCP servers with client instructions", async () => {

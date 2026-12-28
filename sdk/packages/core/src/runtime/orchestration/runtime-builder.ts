@@ -1,3 +1,5 @@
+import { realpathSync } from "node:fs";
+import { isAbsolute, resolve } from "node:path";
 import { supportsModelTool } from "@cline/llms";
 import type {
 	AgentTool,
@@ -25,9 +27,11 @@ import {
 	hasMcpSettingsFile,
 	InMemoryMcpManager,
 	type McpAppsRuntime,
+	type McpServerClient,
 	type McpToolDescriptor,
 	registerMcpServersFromSettingsFile,
 	resolveDefaultMcpSettingsPath,
+	resolveMcpServerRegistration,
 } from "../../extensions/mcp";
 import {
 	createBuiltinTools,
@@ -208,6 +212,71 @@ function isSkillsToolEnabledForSession(input: {
 
 const SKILLS_PROBE_EXECUTOR = (async () => "") as SkillsExecutorWithMetadata;
 
+/**
+ * The session's MCP manager keeps the registrations it started with, so every
+ * operation that can reach a settings-backed server re-checks the settings file
+ * first. Settings that cannot be read refuse the operation: the user may have
+ * disabled the server in them.
+ */
+function gateMcpClientOnSettings(
+	client: McpServerClient,
+	serverName: string,
+	settingsPath: string,
+): McpServerClient {
+	const assertEnabled = (): void => {
+		let registration: ReturnType<typeof resolveMcpServerRegistration>;
+		try {
+			registration = resolveMcpServerRegistration(serverName, {
+				filePath: settingsPath,
+			});
+		} catch (error) {
+			const reason = error instanceof Error ? error.message : String(error);
+			throw new Error(
+				`MCP server "${serverName}" was not contacted because its settings could not be read: ${reason}`,
+				{ cause: error },
+			);
+		}
+		if (!registration || registration.disabled) {
+			throw new Error(`MCP server "${serverName}" is disabled or removed.`);
+		}
+	};
+	const readResource = client.readResource?.bind(client);
+	return {
+		connect: async () => {
+			assertEnabled();
+			return client.connect();
+		},
+		disconnect: () => client.disconnect(),
+		listTools: async () => {
+			assertEnabled();
+			return client.listTools();
+		},
+		callTool: async (request) => {
+			assertEnabled();
+			return client.callTool(request);
+		},
+		...(readResource
+			? {
+					readResource: async (request) => {
+						assertEnabled();
+						return readResource(request);
+					},
+				}
+			: {}),
+	};
+}
+
+// Pins a relative path against chdir. On POSIX, resolve() would collapse
+// `link/..` and process.cwd() can be stale after the directory is renamed.
+function pinSettingsPath(path: string): string {
+	try {
+		if (process.platform === "win32") return resolve(path);
+		return isAbsolute(path) ? path : `${realpathSync.native(".")}/${path}`;
+	} catch {
+		return path; // the cwd was deleted
+	}
+}
+
 async function loadConfiguredMcpTools(options: {
 	logger?: BasicLogger;
 	includeSettings: boolean;
@@ -220,7 +289,7 @@ async function loadConfiguredMcpTools(options: {
 	mcpApps?: McpAppsRuntime;
 	shutdown?: () => Promise<void>;
 }> {
-	const settingsPath = resolveDefaultMcpSettingsPath();
+	const settingsPath = pinSettingsPath(resolveDefaultMcpSettingsPath());
 	const hasSettings =
 		options.includeSettings && hasMcpSettingsFile({ filePath: settingsPath });
 	if (!hasSettings && !options.agentPluginServers?.length) {
@@ -236,10 +305,14 @@ async function loadConfiguredMcpTools(options: {
 		mcpApps: options.mcpApps,
 	});
 	const manager = new InMemoryMcpManager({
-		clientFactory: (registration) =>
+		clientFactory: async (registration) =>
 			registration.metadata?.source === "agent-plugin"
 				? agentPluginClientFactory(registration)
-				: settingsClientFactory(registration),
+				: gateMcpClientOnSettings(
+						await settingsClientFactory(registration),
+						registration.name,
+						settingsPath,
+					),
 	});
 
 	let registrations: Awaited<
