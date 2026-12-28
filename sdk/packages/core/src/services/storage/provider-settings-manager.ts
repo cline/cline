@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
 	chmodSync,
 	existsSync,
@@ -159,28 +160,72 @@ export class ProviderSettingsManager {
 		return this.filePath;
 	}
 
+	/** Settings for display and lookup. A file that cannot be used reads as empty. */
 	read(): StoredProviderSettings {
-		if (!existsSync(this.filePath)) {
+		try {
+			return this.readForUpdate();
+		} catch {
 			return emptyStoredProviderSettings();
 		}
+	}
 
-		try {
-			const raw = readFileSync(this.filePath, "utf8");
-			const parsed = JSON.parse(raw) as unknown;
-			const result = StoredProviderSettingsSchema.safeParse(parsed);
-			if (result.success) {
-				registerConfiguredProvidersFromSettings(result.data);
-				const clineAuth = result.data.providers["cline"]?.settings?.auth;
-				sdkDebug(
-					`providers.read providers=[${Object.keys(result.data.providers).join(",")}] lastUsed=${result.data.lastUsedProvider ?? "none"} clineAuthPresent=${!!clineAuth?.accessToken} clineAccessTokenHash=${hashSecret(clineAuth?.accessToken)} clineRefreshTokenHash=${hashSecret(clineAuth?.refreshToken)}`,
-				);
-				return result.data;
-			}
-		} catch {
-			// Invalid content falls back to a clean state.
+	/**
+	 * Settings to change and pass back to `write()`. Unlike `read()`, this throws
+	 * when the file exists but cannot be read, so a passing I/O error is never
+	 * mistaken for "no saved providers" and written back over the real ones.
+	 */
+	readForUpdate(): StoredProviderSettings {
+		const settings = this.parse(this.readRaw());
+		if (!settings) {
+			return emptyStoredProviderSettings();
 		}
+		registerConfiguredProvidersFromSettings(settings);
+		const clineAuth = settings.providers["cline"]?.settings?.auth;
+		sdkDebug(
+			`providers.read providers=[${Object.keys(settings.providers).join(",")}] lastUsed=${settings.lastUsedProvider ?? "none"} clineAuthPresent=${!!clineAuth?.accessToken} clineAccessTokenHash=${hashSecret(clineAuth?.accessToken)} clineRefreshTokenHash=${hashSecret(clineAuth?.refreshToken)}`,
+		);
+		return settings;
+	}
 
-		return emptyStoredProviderSettings();
+	/** The file's bytes, or undefined when there is no file. Other errors throw. */
+	private readRaw(): Buffer | undefined {
+		try {
+			return readFileSync(this.filePath);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+				return undefined;
+			}
+			throw error;
+		}
+	}
+
+	private parse(raw: Buffer | undefined): StoredProviderSettings | undefined {
+		if (!raw) {
+			return undefined;
+		}
+		try {
+			const result = StoredProviderSettingsSchema.safeParse(
+				JSON.parse(raw.toString("utf8")),
+			);
+			return result.success ? result.data : undefined;
+		} catch {
+			return undefined;
+		}
+	}
+
+	/**
+	 * One value this version does not know makes the whole file invalid, and it
+	 * then reads as empty. Keep the old bytes before they are replaced, because
+	 * they can hold the only copy of the user's other logins. The name comes from
+	 * the content, so the same bytes coming back do not add another copy.
+	 */
+	private backUpInvalidFile(): void {
+		const raw = this.readRaw();
+		if (!raw?.length || this.parse(raw)) {
+			return;
+		}
+		const hash = createHash("sha256").update(raw).digest("hex").slice(0, 12);
+		writeFileSync(`${this.filePath}.unreadable-${hash}`, raw, { mode: 0o600 });
 	}
 
 	write(state: StoredProviderSettings): void {
@@ -189,6 +234,7 @@ export class ProviderSettingsManager {
 		if (!existsSync(dir)) {
 			mkdirSync(dir, { recursive: true, mode: 0o700 });
 		}
+		this.backUpInvalidFile();
 		// Stage to a pid-unique temp file and rename into place. Concurrent
 		// Cline processes (CLI, extension, hub) share this file; a bare
 		// writeFileSync lets readers catch a partial file, which read() treats
@@ -220,7 +266,7 @@ export class ProviderSettingsManager {
 		const validatedSettings = sanitizeCredentialFields(
 			ProviderSettingsSchema.parse(settings),
 		);
-		const previous = this.read();
+		const previous = this.readForUpdate();
 		const providerId = validatedSettings.provider;
 		const shouldSetLastUsed = options.setLastUsed !== false;
 		const previousEntry = previous.providers[providerId];
@@ -291,7 +337,7 @@ export class ProviderSettingsManager {
 	setVoiceInputSettings(
 		settings: VoiceInputSettings | undefined,
 	): StoredProviderSettings {
-		const state = this.read();
+		const state = this.readForUpdate();
 		if (settings) {
 			state.modes.voiceInput = VoiceInputSettingsSchema.parse(settings);
 		} else {

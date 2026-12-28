@@ -437,7 +437,7 @@ function removeProviderFromSettingsState(
 	manager: ProviderSettingsManager,
 	providerId: string,
 ): void {
-	const state = manager.read();
+	const state = manager.readForUpdate();
 	let mutated = false;
 	if (state.providers[providerId]) {
 		delete state.providers[providerId];
@@ -490,7 +490,7 @@ async function persistProviderUpdate(
 	update: PreparedProviderUpdate,
 ): Promise<void> {
 	const { providerId, modelsPath, modelsState, nextSettings } = update;
-	const previousEntry = manager.read().providers[providerId];
+	const previousEntry = manager.readForUpdate().providers[providerId];
 	const saved = manager.saveProviderSettings(nextSettings, {
 		setLastUsed: false,
 	});
@@ -503,7 +503,7 @@ async function persistProviderUpdate(
 		await writeModelsFile(modelsPath, modelsState);
 	} catch (error) {
 		try {
-			const state = manager.read();
+			const state = manager.readForUpdate();
 			// Direct settings writers (e.g. auth) need not use the catalog queue.
 			// Roll back only our own write, never a newer save or a removal.
 			if (isDeepStrictEqual(state.providers[providerId], writtenEntry)) {
@@ -1340,7 +1340,7 @@ async function saveLocalProviderSettingsUnlocked(
 	const providerId = request.providerId.trim();
 
 	if (request.enabled === false) {
-		const state = manager.read();
+		const state = manager.readForUpdate();
 		delete state.providers[providerId];
 		if (state.lastUsedProvider === providerId) delete state.lastUsedProvider;
 		if (state.modes.voiceInput?.providerId === providerId) {

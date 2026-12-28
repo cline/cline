@@ -4,13 +4,31 @@ import {
 	readdirSync,
 	readFileSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import * as LlmsModels from "@cline/llms";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProviderSettingsManager } from "./provider-settings-manager";
+
+const failReadsOf = vi.hoisted(() => ({
+	path: undefined as string | undefined,
+}));
+
+vi.mock("node:fs", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("node:fs")>();
+	return {
+		...actual,
+		readFileSync: ((...args: Parameters<typeof actual.readFileSync>) => {
+			if (failReadsOf.path !== undefined && args[0] === failReadsOf.path) {
+				throw Object.assign(new Error("EIO: i/o error, read"), { code: "EIO" });
+			}
+			return actual.readFileSync(...args);
+		}) as typeof actual.readFileSync,
+	};
+});
 
 describe("ProviderSettingsManager", () => {
 	const tempDirs: string[] = [];
@@ -784,5 +802,126 @@ describe("ProviderSettingsManager", () => {
 				"X-Custom": "plain-value",
 			});
 		});
+	});
+});
+
+describe("ProviderSettingsManager keeping saved logins", () => {
+	const tempDirs: string[] = [];
+
+	afterEach(() => {
+		LlmsModels.resetRegistry();
+		for (const dir of tempDirs.splice(0)) {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	function setup() {
+		const tempDir = mkdtempSync(
+			path.join(os.tmpdir(), "core-provider-settings-"),
+		);
+		tempDirs.push(tempDir);
+		const filePath = path.join(tempDir, "provider-settings.json");
+		const manager = new ProviderSettingsManager({ filePath });
+		for (const provider of ["anthropic", "openrouter", "gemini"]) {
+			manager.saveProviderSettings({ provider, apiKey: `${provider}-key` });
+		}
+		const backups = () =>
+			readdirSync(tempDir).filter((name) => name.includes(".unreadable-"));
+		return { tempDir, filePath, manager, backups };
+	}
+
+	it("keeps a copy when one entry has a value this version does not know", () => {
+		const { tempDir, filePath, manager, backups } = setup();
+		const stored = JSON.parse(readFileSync(filePath, "utf8"));
+		stored.providers.gemini.settings.client = "client-from-a-newer-version";
+		const before = JSON.stringify(stored);
+		writeFileSync(filePath, before);
+
+		manager.saveProviderSettings({ provider: "deepseek", apiKey: "new-key" });
+
+		expect(manager.getProviderSettings("deepseek")?.apiKey).toBe("new-key");
+		expect(backups()).toHaveLength(1);
+		const backupPath = path.join(tempDir, backups()[0]);
+		expect(readFileSync(backupPath, "utf8")).toBe(before);
+		if (process.platform !== "win32") {
+			expect(statSync(backupPath).mode & 0o777).toBe(0o600);
+		}
+	});
+
+	it("keeps a copy of a cut-off file, and only one", () => {
+		const { tempDir, filePath, manager, backups } = setup();
+		const before = readFileSync(filePath, "utf8").slice(0, -20);
+		writeFileSync(filePath, before);
+
+		manager.saveProviderSettings({ provider: "deepseek", apiKey: "new-key" });
+		manager.saveProviderSettings({ provider: "groq", apiKey: "other-key" });
+
+		expect(backups()).toHaveLength(1);
+		expect(readFileSync(path.join(tempDir, backups()[0]), "utf8")).toBe(before);
+		expect(Object.keys(manager.read().providers)).toEqual(["deepseek", "groq"]);
+	});
+
+	it("keeps one copy when the same invalid content comes back", () => {
+		const { filePath, manager, backups } = setup();
+		const valid = readFileSync(filePath, "utf8");
+		const saveOver = (content: string) => {
+			writeFileSync(filePath, content);
+			manager.saveProviderSettings({ provider: "deepseek", apiKey: "k" });
+		};
+		vi.useFakeTimers();
+		try {
+			for (let i = 0; i < 3; i++) {
+				vi.advanceTimersByTime(1_000);
+				saveOver(valid.slice(0, -20));
+			}
+			expect(backups()).toHaveLength(1);
+
+			saveOver(valid.slice(0, -30));
+			expect(backups()).toHaveLength(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("does not save over the file when it cannot be read", () => {
+		const { filePath, manager } = setup();
+		const before = readFileSync(filePath, "utf8");
+		failReadsOf.path = filePath;
+		try {
+			expect(() =>
+				manager.saveProviderSettings({ provider: "deepseek", apiKey: "k" }),
+			).toThrow("EIO");
+			expect(() => manager.setVoiceInputSettings(undefined)).toThrow("EIO");
+			expect(manager.read().providers).toEqual({});
+		} finally {
+			failReadsOf.path = undefined;
+		}
+		expect(readFileSync(filePath, "utf8")).toBe(before);
+	});
+
+	it("starts, and skips the legacy import, when the file cannot be read", () => {
+		const { tempDir, filePath } = setup();
+		writeFileSync(
+			path.join(tempDir, "globalState.json"),
+			JSON.stringify({ actModeApiProvider: "deepseek" }),
+		);
+		writeFileSync(
+			path.join(tempDir, "secrets.json"),
+			JSON.stringify({ deepSeekApiKey: "legacy-key" }),
+		);
+		const before = readFileSync(filePath, "utf8");
+		failReadsOf.path = filePath;
+		try {
+			new ProviderSettingsManager({ filePath, dataDir: tempDir });
+		} finally {
+			failReadsOf.path = undefined;
+		}
+		expect(readFileSync(filePath, "utf8")).toBe(before);
+	});
+
+	it("makes no copy during normal saves", () => {
+		const { manager, backups } = setup();
+		expect(Object.keys(manager.read().providers)).toHaveLength(3);
+		expect(backups()).toEqual([]);
 	});
 });
