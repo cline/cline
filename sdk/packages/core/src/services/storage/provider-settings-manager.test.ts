@@ -861,6 +861,28 @@ describe("ProviderSettingsManager keeping saved logins", () => {
 		expect(Object.keys(manager.read().providers)).toEqual(["deepseek", "groq"]);
 	});
 
+	it("keeps one copy when the same invalid content comes back", () => {
+		const { filePath, manager, backups } = setup();
+		const valid = readFileSync(filePath, "utf8");
+		const saveOver = (content: string) => {
+			writeFileSync(filePath, content);
+			manager.saveProviderSettings({ provider: "deepseek", apiKey: "k" });
+		};
+		vi.useFakeTimers();
+		try {
+			for (let i = 0; i < 3; i++) {
+				vi.advanceTimersByTime(1_000);
+				saveOver(valid.slice(0, -20));
+			}
+			expect(backups()).toHaveLength(1);
+
+			saveOver(valid.slice(0, -30));
+			expect(backups()).toHaveLength(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("does not save over the file when it cannot be read", () => {
 		const { filePath, manager } = setup();
 		const before = readFileSync(filePath, "utf8");

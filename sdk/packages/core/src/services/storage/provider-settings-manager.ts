@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
 	chmodSync,
 	existsSync,
@@ -203,9 +204,10 @@ export class ProviderSettingsManager {
 			return undefined;
 		}
 		try {
-			return StoredProviderSettingsSchema.safeParse(
+			const result = StoredProviderSettingsSchema.safeParse(
 				JSON.parse(raw.toString("utf8")),
-			).data;
+			);
+			return result.success ? result.data : undefined;
 		} catch {
 			return undefined;
 		}
@@ -214,18 +216,16 @@ export class ProviderSettingsManager {
 	/**
 	 * One value this version does not know makes the whole file invalid, and it
 	 * then reads as empty. Keep the old bytes before they are replaced, because
-	 * they can hold the only copy of the user's other logins.
+	 * they can hold the only copy of the user's other logins. The name comes from
+	 * the content, so the same bytes coming back do not add another copy.
 	 */
 	private backUpInvalidFile(): void {
 		const raw = this.readRaw();
 		if (!raw?.length || this.parse(raw)) {
 			return;
 		}
-		writeFileSync(
-			`${this.filePath}.unreadable-${Date.now()}-${process.pid}`,
-			raw,
-			{ mode: 0o600 },
-		);
+		const hash = createHash("sha256").update(raw).digest("hex").slice(0, 12);
+		writeFileSync(`${this.filePath}.unreadable-${hash}`, raw, { mode: 0o600 });
 	}
 
 	write(state: StoredProviderSettings): void {
