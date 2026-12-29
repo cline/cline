@@ -1,5 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { getHistoryNavigationAction } from "./use-input-history";
+import { describe, expect, it, vi } from "vitest";
+import type { TextareaHandle } from "../components/input-bar";
+import {
+	expandPastedTextSnippets,
+	formatPastedTextSnippetMarker,
+} from "../utils/pasted-snippets";
+import {
+	getHistoryNavigationAction,
+	useInputHistory,
+} from "./use-input-history";
 
 const basePosition = {
 	cursorOffset: 4,
@@ -88,4 +96,48 @@ describe("history navigation boundaries", () => {
 			}),
 		).toBe("ignore");
 	});
+});
+
+vi.mock("react", () => ({
+	useCallback: (callback: unknown) => callback,
+	useRef: (current: unknown) => ({ current }),
+	useState: (init: () => unknown) => [init(), vi.fn()],
+}));
+
+vi.mock("../../utils/input-history", () => ({
+	loadInputHistory: () => ["previous prompt"],
+}));
+
+it("restores compacted pastes only when returning to the unsent draft", () => {
+	const text = "one\ntwo\nthree\nfour\nfive";
+	const marker = formatPastedTextSnippetMarker(text);
+	const snippets = { current: [{ marker, text }] };
+	const textarea = {
+		height: 1,
+		virtualLineCount: 1,
+		cursorOffset: 0,
+		plainText: marker,
+		visualCursor: { visualRow: 0 },
+		setText(value: string) {
+			this.plainText = value;
+			// The prompt controller prunes snippets absent from the new input.
+			snippets.current = snippets.current.filter((item) =>
+				value.includes(item.marker),
+			);
+		},
+	};
+	const history = useInputHistory(
+		{ current: textarea as TextareaHandle },
+		snippets,
+	);
+
+	history.navigateHistory("up", marker);
+	expect(textarea.plainText).toBe("previous prompt");
+	expect(snippets.current).toEqual([]);
+
+	textarea.cursorOffset = textarea.plainText.length;
+	history.navigateHistory("down", textarea.plainText);
+	expect(expandPastedTextSnippets(textarea.plainText, snippets.current)).toBe(
+		text,
+	);
 });

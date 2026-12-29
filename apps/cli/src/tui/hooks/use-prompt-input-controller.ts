@@ -71,7 +71,7 @@ export function usePromptInputController(input: {
 	const localCommandInFlightRef = useRef(false);
 	inputValueRef.current = inputValue;
 
-	const inputHistory = useInputHistory(textareaRef);
+	const inputHistory = useInputHistory(textareaRef, pastedTextSnippetsRef);
 
 	const focusTextarea = useCallback(() => {
 		textareaRef.current?.focus();

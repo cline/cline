@@ -5,6 +5,7 @@ import {
 	prependInputHistoryEntry,
 } from "../../utils/input-history";
 import type { TextareaHandle } from "../components/input-bar";
+import type { PastedTextSnippet } from "../utils/pasted-snippets";
 
 type HistoryDirection = "up" | "down";
 type HistoryNavigationAction = "navigate" | "move-to-boundary" | "ignore";
@@ -38,11 +39,15 @@ export function getHistoryNavigationAction(
 
 export function useInputHistory(
 	textareaRef: React.MutableRefObject<TextareaHandle | null>,
+	pastedTextSnippetsRef: React.MutableRefObject<PastedTextSnippet[]>,
 ) {
 	const [history, setHistory] = useState<string[]>(() => loadInputHistory());
 	const historyRef = useRef(history);
 	const indexRef = useRef(-1);
-	const savedInputRef = useRef("");
+	const savedInputRef = useRef<{
+		text: string;
+		snippets: PastedTextSnippet[];
+	} | null>(null);
 	const pendingHistoryTextRef = useRef<string | null>(null);
 	historyRef.current = history;
 
@@ -72,7 +77,10 @@ export function useInputHistory(
 
 			if (indexRef.current === -1) {
 				if (direction === "down") return false;
-				savedInputRef.current = currentInput;
+				savedInputRef.current = {
+					text: currentInput,
+					snippets: pastedTextSnippetsRef.current,
+				};
 			}
 
 			if (direction === "up") {
@@ -89,21 +97,22 @@ export function useInputHistory(
 				}
 			}
 
-			const text =
-				indexRef.current === -1
-					? savedInputRef.current
-					: (entries[indexRef.current] ?? "");
+			const draft = indexRef.current === -1 ? savedInputRef.current : null;
+			const text = draft?.text ?? entries[indexRef.current] ?? "";
+			pastedTextSnippetsRef.current = draft?.snippets ?? [];
+			if (draft) savedInputRef.current = null;
 
 			pendingHistoryTextRef.current = text;
 			ta.setText(text);
 			ta.cursorOffset = direction === "up" ? 0 : text.length;
 			return true;
 		},
-		[textareaRef],
+		[textareaRef, pastedTextSnippetsRef],
 	);
 
 	const resetHistoryIndex = useCallback(() => {
 		indexRef.current = -1;
+		savedInputRef.current = null;
 	}, []);
 
 	const recordHistoryEntry = useCallback(
