@@ -61,7 +61,7 @@ const ContextWindow: React.FC<ContextWindowProgressProps> = ({
 	contextWindow = 0,
 	compactDisabled,
 	compactTask,
-	lastApiReqTotalTokens = 0,
+	lastApiReqTotalTokens,
 	onSendMessage,
 	useAutoCondense,
 	tokensIn,
@@ -99,7 +99,12 @@ const ContextWindow: React.FC<ContextWindowProgressProps> = ({
 	}, [])
 
 	const tokenData = useMemo(() => {
-		if (!contextWindow) {
+		if (
+			!contextWindow ||
+			lastApiReqTotalTokens == null ||
+			!Number.isFinite(lastApiReqTotalTokens) ||
+			lastApiReqTotalTokens <= 0
+		) {
 			return null
 		}
 		return {
