@@ -47,7 +47,20 @@ export function decodeJwtPayload(
 			"=",
 		);
 		const decoded = decodeBase64Utf8(padded);
-		return decoded ? (JSON.parse(decoded) as Record<string, unknown>) : null;
+		if (!decoded) {
+			return null;
+		}
+		const parsed: unknown = JSON.parse(decoded);
+		// A JWT claims set must be a JSON object; a payload that parses to a
+		// string, number, boolean, array, or null is not a valid claims set.
+		if (
+			typeof parsed !== "object" ||
+			parsed === null ||
+			Array.isArray(parsed)
+		) {
+			return null;
+		}
+		return parsed as Record<string, unknown>;
 	} catch {
 		return null;
 	}
