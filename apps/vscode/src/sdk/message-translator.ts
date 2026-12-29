@@ -31,6 +31,7 @@ import { PATCH_MARKERS, projectSessionMessagesForDisplay, resolveMessageDisplayR
 import type { MessageWithMetadata as SdkMessage } from "@cline/llms"
 import { type AgentEvent, formatDisplayUserInput, type ProviderErrorClass } from "@cline/shared"
 import { COMMAND_OUTPUT_STRING } from "@shared/combineCommandSequences"
+import { truncateMcpResponseForDisplay } from "@shared/content-limits"
 import type {
 	ClineApiReqInfo,
 	ClineAskUseMcpServer,
@@ -1791,7 +1792,7 @@ function translateAgentEvent(event: AgentEvent, state: MessageTranslatorState): 
 								ts: state.nextTs(),
 								type: "say",
 								say: "mcp_server_response" as ClineSay,
-								text: mcpOutputStr,
+								text: truncateMcpResponseForDisplay(mcpOutputStr),
 								partial: false,
 							})
 						}
