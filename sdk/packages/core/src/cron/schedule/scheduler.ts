@@ -14,8 +14,14 @@ function parseCronField(
 				return index + min;
 			}
 		}
+		// Number("") is 0 and Number also accepts hex, decimal points and
+		// signs, so a typo such as ",9" or "-5" would silently schedule an
+		// extra midnight run instead of failing validation.
+		if (!/^\d+$/.test(raw)) {
+			throw new Error(`Invalid cron value "${raw}" for range [${min}-${max}]`);
+		}
 		const value = Number(raw);
-		if (!Number.isInteger(value) || value < min || value > max) {
+		if (value < min || value > max) {
 			throw new Error(`Invalid cron value "${raw}" for range [${min}-${max}]`);
 		}
 		return value;
@@ -32,9 +38,10 @@ function parseCronField(
 		const stepSeparator = part.indexOf("/");
 		if (stepSeparator !== -1) {
 			const rangePart = part.slice(0, stepSeparator);
-			const step = Number(part.slice(stepSeparator + 1));
+			const stepRaw = part.slice(stepSeparator + 1);
+			const step = /^\d+$/.test(stepRaw) ? Number(stepRaw) : Number.NaN;
 			if (!Number.isInteger(step) || step < 1) {
-				throw new Error(`Invalid step "${part.slice(stepSeparator + 1)}"`);
+				throw new Error(`Invalid step "${stepRaw}"`);
 			}
 			let from = min;
 			let to = max;
