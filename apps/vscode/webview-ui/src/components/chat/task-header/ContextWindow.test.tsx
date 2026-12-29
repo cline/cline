@@ -73,4 +73,21 @@ describe("ContextWindow compact button", () => {
 
 		expect(screen.getByRole("button", { name: /compact task/i })).toBeDisabled()
 	})
+
+	it.each([undefined, 0, Number.NaN])(
+		"hides the progress bar when token usage is unavailable (%s)",
+		(lastApiReqTotalTokens) => {
+			const { container } = render(
+				<ContextWindow
+					compactDisabled={false}
+					compactTask={vi.fn()}
+					contextWindow={200_000}
+					lastApiReqTotalTokens={lastApiReqTotalTokens}
+					useAutoCondense={false}
+				/>,
+			)
+
+			expect(container).toBeEmptyDOMElement()
+		},
+	)
 })
