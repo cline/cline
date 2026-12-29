@@ -35,4 +35,15 @@ describe("decodeJwtPayload", () => {
 	])("returns null for an invalid token (%s)", (token) => {
 		expect(decodeJwtPayload(token)).toBeNull();
 	});
+
+	it.each([
+		'"hello"',
+		"123",
+		"true",
+		'["x"]',
+		"null",
+	])("returns null when the payload is not a JSON object (%s)", (raw) => {
+		const token = `header.${Buffer.from(raw, "utf8").toString("base64url")}.sig`;
+		expect(decodeJwtPayload(token)).toBeNull();
+	});
 });
