@@ -34,7 +34,8 @@ const NewRuleRow: React.FC<NewRuleRowProps> = ({ isGlobal, ruleType, existingHoo
 	const componentRef = useRef<HTMLDivElement | null>(null)
 	// Portal target for the hook-type dropdown. Rendering the dropdown inside
 	// this component (instead of document.body) keeps clicks on its options
-	// from triggering the rules modal's click-away handler.
+	// from triggering the rules modal's click-away handler. The wrapper must not
+	// carry opacity because the portalled dropdown would inherit it.
 	const [dropdownContainer, setDropdownContainer] = useState<HTMLDivElement | null>(null)
 
 	// Calculate available hook types by filtering out existing hooks
@@ -153,10 +154,7 @@ const NewRuleRow: React.FC<NewRuleRowProps> = ({ isGlobal, ruleType, existingHoo
 	return (
 		<>
 			<div
-				className={cn("mb-2.5 transition-all duration-300 ease-in-out", {
-					"opacity-100": isExpanded,
-					"opacity-70 hover:opacity-100": !isExpanded,
-				})}
+				className="mb-2.5"
 				onClick={() => !isExpanded && ruleType !== "hook" && setIsExpanded(true)}
 				ref={(node) => {
 					componentRef.current = node
@@ -166,6 +164,8 @@ const NewRuleRow: React.FC<NewRuleRowProps> = ({ isGlobal, ruleType, existingHoo
 					className={cn(
 						"flex items-center px-2 py-4 rounded bg-input-background transition-all duration-300 ease-in-out h-5",
 						{
+							"opacity-100": isExpanded,
+							"opacity-70 hover:opacity-100": !isExpanded,
 							"shadow-sm": isExpanded,
 						},
 					)}>

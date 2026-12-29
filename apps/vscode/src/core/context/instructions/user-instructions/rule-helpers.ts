@@ -384,7 +384,10 @@ export const createRuleFile = async (isGlobal: boolean, filename: string, cwd: s
 			return { filePath, fileExists }
 		}
 
-		await fs.writeFile(filePath, "", "utf8")
+		// The SDK does not load a rule with an empty body, so an empty file shows
+		// as off and its toggle cannot turn it on.
+		const initialContent = type === "workflow" ? "" : `# ${path.parse(filename).name}\n`
+		await fs.writeFile(filePath, initialContent, "utf8")
 
 		return { filePath, fileExists: false }
 	} catch (_error) {
