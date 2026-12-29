@@ -838,7 +838,7 @@ export function formatMessagesForAiSdk(
 		const hasToolResults = toolResultParts.length > 0;
 		if (
 			message.role === "user" &&
-			!hasToolResults &&
+			(!hasToolResults || messageParts.length > 0) &&
 			pendingAssistantMedia.length > 0
 		) {
 			messageParts.push(...takePendingAssistantMedia());
@@ -861,10 +861,15 @@ export function formatMessagesForAiSdk(
 				text: EMPTY_CONTENT_TEXT,
 			});
 		}
+		// The AI SDK rejects a user message while the preceding assistant's
+		// tool calls are unresolved. Assistant turns must still emit calls first.
+		if (hasToolResults && message.role === "user") {
+			pushAiSdkMessage(result, { role: "tool", content: toolResultParts });
+		}
 		if (messageParts.length > 0) {
 			pushAiSdkMessage(result, { role: message.role, content: messageParts });
 		}
-		if (hasToolResults) {
+		if (hasToolResults && message.role !== "user") {
 			pushAiSdkMessage(result, { role: "tool", content: toolResultParts });
 		}
 	}

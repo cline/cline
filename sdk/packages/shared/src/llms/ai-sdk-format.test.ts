@@ -220,8 +220,19 @@ describe("formatMessagesForAiSdk", () => {
 		]);
 	});
 
-	it("splits mixed user text and tool results into valid messages", () => {
+	it("keeps tool results next to their calls when a user turn also contains text", () => {
+		const image = imageData(8);
+		const call = {
+			type: "tool-call",
+			toolCallId: "call_2",
+			toolName: "read_file",
+			input: { path: "example.txt" },
+		} as const;
 		const messages = formatMessagesForAiSdk(undefined, [
+			{
+				role: "assistant",
+				content: [{ type: "image", image, mediaType: "image/png" }, call],
+			},
 			{
 				role: "user",
 				content: [
@@ -238,8 +249,8 @@ describe("formatMessagesForAiSdk", () => {
 
 		expect(messages).toEqual([
 			{
-				role: "user",
-				content: [{ type: "text", text: "Here is the tool output." }],
+				role: "assistant",
+				content: [{ type: "text", text: "[generated image]" }, call],
 			},
 			{
 				role: "tool",
@@ -250,6 +261,13 @@ describe("formatMessagesForAiSdk", () => {
 						toolName: "read_file",
 						output: { type: "text", value: "contents" },
 					},
+				],
+			},
+			{
+				role: "user",
+				content: [
+					{ type: "text", text: "Here is the tool output." },
+					{ type: "file", data: image, mediaType: "image/png" },
 				],
 			},
 		]);
