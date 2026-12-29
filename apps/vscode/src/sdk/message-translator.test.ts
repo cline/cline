@@ -3,6 +3,7 @@ import { MAX_COMMAND_OUTPUT_CHARS } from "@cline/core"
 import type { Message as SdkMessage } from "@cline/llms"
 import type { AgentEvent, MessageWithMetadata } from "@cline/shared"
 import { COMMAND_OUTPUT_STRING } from "@shared/combineCommandSequences"
+import { MAX_MCP_RESPONSE_DISPLAY_CHARS } from "@shared/content-limits"
 import type { ClineAskUseMcpServer, ClineSayTool } from "@shared/ExtensionMessage"
 import { describe, expect, it } from "vitest"
 import { getDesktopDir } from "@/utils/path"
@@ -4154,6 +4155,57 @@ describe("MCP tool rendering (serverName__toolName convention)", () => {
 		expect(result.messages).toHaveLength(2)
 		expect(result.messages[1].say).toBe("mcp_server_response")
 		expect(result.messages[1].text).toBe("Error: Auth failed")
+	})
+
+	describe("oversized responses (#15470)", () => {
+		const oversized = `first-row ${"x".repeat(3_000_000)} last-row`
+
+		function expectCapped(text: string | undefined) {
+			expect(text!.length).toBeLessThan(MAX_MCP_RESPONSE_DISPLAY_CHARS + 200)
+			expect(text).toContain("first-row")
+			expect(text).toContain("last-row")
+			expect(text).toContain("characters not shown in chat")
+		}
+
+		it.each([
+			["output", { output: oversized }],
+			["structured output", { output: { content: [{ type: "text", text: oversized }] } }],
+			["error", { error: oversized }],
+		])("caps a live %s", (_label, result) => {
+			const { messages } = translateSessionEvent(
+				{
+					type: "agent_event",
+					payload: {
+						sessionId: "s1",
+						event: {
+							type: "content_end",
+							contentType: "tool",
+							toolName: "playwright__browser_snapshot",
+							toolCallId: "c1",
+							...result,
+						} as AgentEvent,
+					},
+				},
+				new MessageTranslatorState(),
+			)
+			expectCapped(messages.find((m) => m.say === "mcp_server_response")?.text)
+		})
+
+		it("caps a response reloaded from task history without changing the transcript", () => {
+			const transcript = [
+				{
+					role: "assistant",
+					content: [{ type: "tool_use", id: "t1", name: "playwright__browser_snapshot", input: {} }],
+				},
+				{ role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: oversized }] },
+			] as SdkMessage[]
+			const before = structuredClone(transcript)
+
+			const messages = sdkMessagesToClineMessages(transcript)
+
+			expectCapped(messages.find((m) => m.say === "mcp_server_response")?.text)
+			expect(transcript).toEqual(before)
+		})
 	})
 
 	it("MCP tool with empty input omits arguments", () => {
