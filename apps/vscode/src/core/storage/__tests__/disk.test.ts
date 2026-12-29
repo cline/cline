@@ -24,7 +24,13 @@ mock.module("@/utils/fs", fsUtilsMock)
 const isWorkspaceTrustedStub: sinon.SinonStub = sinon.stub()
 mock.module("@cline/shared/storage", () => ({ ...actualStorage, isWorkspaceTrusted: isWorkspaceTrustedStub }))
 
-import { getAllHooksDirs, getWindowWorkspaceRoots, getWorkspaceHooksDirs, setRuntimeHooksDir } from "../disk"
+import {
+	getAllHooksDirs,
+	getMcpSettingsFilePath,
+	getWindowWorkspaceRoots,
+	getWorkspaceHooksDirs,
+	setRuntimeHooksDir,
+} from "../disk"
 
 describe("disk - hooks functionality", () => {
 	let sandbox: sinon.SinonSandbox
@@ -288,5 +294,48 @@ describe("disk - atomic writes", () => {
 
 	afterEach(async () => {
 		sandbox.restore()
+	})
+
+	it("allows reading existing MCP settings when the settings directory is read-only", async () => {
+		const dir = await fs.mkdtemp(path.join(testGlobalStorageDir, "mcp-"))
+		const file = path.join(dir, "cline_mcp_settings.json")
+		const settings = JSON.stringify({ mcpServers: { example: { command: "example" } } })
+		await fs.writeFile(file, settings)
+		const write = sandbox.stub(fs, "writeFile").rejects(Object.assign(new Error("Read-only file system"), { code: "EROFS" }))
+		const link = sandbox.spy(fs, "link")
+
+		const result = await getMcpSettingsFilePath(dir)
+		const contents = await fs.readFile(result, "utf8")
+
+		result.should.equal(file)
+		contents.should.equal(settings)
+		sinon.assert.notCalled(write)
+		sinon.assert.notCalled(link)
+	})
+
+	it("creates default MCP settings and removes the temporary file on first use", async () => {
+		const dir = await fs.mkdtemp(path.join(testGlobalStorageDir, "mcp-"))
+		const file = await getMcpSettingsFilePath(dir)
+		const files = await fs.readdir(dir)
+
+		JSON.parse(await fs.readFile(file, "utf8")).should.eql({ mcpServers: {} })
+		files.should.eql(["cline_mcp_settings.json"])
+	})
+
+	it("preserves settings created by another process during first use", async () => {
+		const dir = await fs.mkdtemp(path.join(testGlobalStorageDir, "mcp-"))
+		const settings = JSON.stringify({ mcpServers: { other: { command: "other" } } })
+		const link = fs.link
+		sandbox.stub(fs, "link").callsFake(async (temp, target) => {
+			await fs.writeFile(target, settings, { flag: "wx" })
+			await link(temp, target)
+		})
+
+		const file = await getMcpSettingsFilePath(dir)
+		const contents = await fs.readFile(file, "utf8")
+		const files = await fs.readdir(dir)
+
+		contents.should.equal(settings)
+		files.should.eql(["cline_mcp_settings.json"])
 	})
 })
