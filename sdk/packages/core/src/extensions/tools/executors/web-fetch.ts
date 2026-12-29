@@ -129,7 +129,11 @@ export function createWebFetchExecutor(
 
 		// Create abort controller for timeout
 		const controller = new AbortController();
-		const timeout = setTimeout(() => controller.abort(), timeoutMs);
+		let timedOut = false;
+		const timeout = setTimeout(() => {
+			timedOut = true;
+			controller.abort();
+		}, timeoutMs);
 		let contextAbortHandler: (() => void) | undefined;
 
 		// Combine with context abort signal
@@ -242,7 +246,7 @@ export function createWebFetchExecutor(
 			return outputLines.join("\n");
 		} catch (error) {
 			if (error instanceof Error) {
-				if (error.name === "AbortError") {
+				if (timedOut && error.name === "AbortError") {
 					throw new Error(`Request timed out after ${timeoutMs}ms`);
 				}
 				throw error;
