@@ -129,7 +129,11 @@ export function createWebFetchExecutor(
 
 		// Create abort controller for timeout
 		const controller = new AbortController();
-		const timeout = setTimeout(() => controller.abort(), timeoutMs);
+		let timedOut = false;
+		const timeout = setTimeout(() => {
+			timedOut = true;
+			controller.abort();
+		}, timeoutMs);
 		let contextAbortHandler: (() => void) | undefined;
 
 		// Combine with context abort signal
@@ -151,8 +155,6 @@ export function createWebFetchExecutor(
 				redirect: followRedirects ? "follow" : "manual",
 				signal: controller.signal,
 			});
-
-			clearTimeout(timeout);
 
 			// Check for redirect limit (if we're checking manually)
 			if (!followRedirects && response.status >= 300 && response.status < 400) {
@@ -243,16 +245,15 @@ export function createWebFetchExecutor(
 
 			return outputLines.join("\n");
 		} catch (error) {
-			clearTimeout(timeout);
-
 			if (error instanceof Error) {
-				if (error.name === "AbortError") {
+				if (timedOut && error.name === "AbortError") {
 					throw new Error(`Request timed out after ${timeoutMs}ms`);
 				}
 				throw error;
 			}
 			throw new Error(`Fetch failed: ${String(error)}`);
 		} finally {
+			clearTimeout(timeout);
 			if (context.signal && contextAbortHandler) {
 				context.signal.removeEventListener("abort", contextAbortHandler);
 			}
