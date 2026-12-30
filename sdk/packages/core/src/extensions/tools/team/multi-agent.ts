@@ -1411,15 +1411,21 @@ export class AgentTeamsRuntime {
 		return { ...run };
 	}
 
-	async awaitAllRuns(pollIntervalMs = 250): Promise<TeamRunRecord[]> {
+	async awaitAllRuns(
+		pollIntervalMs = 250,
+		requesterId?: string,
+	): Promise<TeamRunRecord[]> {
+		// A teammate cannot finish its own run (or execute its queued runs)
+		// until its current tool call returns.
+		const isOtherRun = (run: TeamRunRecord) => run.agentId !== requesterId;
 		while (
-			Array.from(this.runs.values()).some((run) =>
-				["queued", "running"].includes(run.status),
+			Array.from(this.runs.values()).some(
+				(run) => isOtherRun(run) && ["queued", "running"].includes(run.status),
 			)
 		) {
 			await sleep(pollIntervalMs);
 		}
-		return this.listRuns();
+		return this.listRuns().filter(isOtherRun);
 	}
 
 	/**

@@ -599,7 +599,7 @@ export function createAgentTeamsTools(
 		createTool<TeamAwaitRunsInput, TeamRunToolSummary | TeamRunToolSummary[]>({
 			name: "team_await_runs",
 			description:
-				"Wait for async teammate runs. Provide runId to wait for one run, or omit it to wait for all active async runs. Uses a long timeout for legitimate teammate work.",
+				"Wait for async teammate runs. Provide runId to wait for one run, or omit it to wait for all active async runs other than your own. Uses a long timeout for legitimate teammate work.",
 			inputSchema: zodToJsonSchema(TeamAwaitRunsInputSchema),
 			timeoutMs: TEAM_AWAIT_TIMEOUT_MS,
 			execute: async (input) => {
@@ -609,7 +609,10 @@ export function createAgentTeamsTools(
 					assertAwaitedRunSucceeded(run);
 					return validateWithZod(TeamRunToolSummarySchema, summarizeRun(run));
 				}
-				const runs = await options.runtime.awaitAllRuns();
+				const runs = await options.runtime.awaitAllRuns(
+					undefined,
+					options.requesterId,
+				);
 				const failedRuns = runs.filter((run) =>
 					["failed", "cancelled", "interrupted"].includes(run.status),
 				);
