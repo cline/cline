@@ -15,7 +15,9 @@ import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	type RemoteCommandResult,
+	type RemoteEnvironmentConnection,
 	type RemoteEnvironmentDependencies,
+	type RemoteEnvironmentProfile,
 	RemoteEnvironmentService,
 	type RemoteEnvironmentServiceOptions,
 	type RemoteTunnelProcess,
@@ -48,14 +50,18 @@ function success(stdout = "", stderr = ""): RemoteCommandResult {
 	return { stdout, stderr, exitCode: 0 };
 }
 
+const TEST_NOW_MS = Date.parse("2026-08-06T12:00:00.000Z");
+const TEST_NOW_SECONDS = Math.floor(TEST_NOW_MS / 1000);
+
 function inspection(
 	platform: string,
 	arch: string,
 	home: string,
 	prefix = "",
+	clockSeconds = String(TEST_NOW_SECONDS),
 ): RemoteCommandResult {
 	return success(
-		`${prefix}\0CLINE_REMOTE_INSPECT_V1\0${platform}\0${arch}\0${home}\0`,
+		`${prefix}\0CLINE_REMOTE_INSPECT_V1\0${platform}\0${arch}\0${home}\0${clockSeconds}\0`,
 	);
 }
 
@@ -1003,6 +1009,117 @@ describe("RemoteEnvironmentService", () => {
 		expect((error as Error).message).toContain(
 			"Timed out waiting for detached hub startup",
 		);
+	});
+
+	async function connectWithInspection(
+		inspect: () => RemoteCommandResult,
+		overrides: Partial<RemoteEnvironmentDependencies> = {},
+	): Promise<{
+		service: RemoteEnvironmentService;
+		profile: RemoteEnvironmentProfile;
+		connection: RemoteEnvironmentConnection;
+	}> {
+		const service = createService({
+			runProcess: async (_executable, args) => {
+				const command = args.at(-1) ?? "";
+				if (command.includes("uname -s")) return inspect();
+				if (command.includes("'hub' 'ensure'")) {
+					return success(
+						'{"url":"ws://127.0.0.1:25463/hub","authToken":"token"}\n',
+					);
+				}
+				return success();
+			},
+			resolveHelperBinary: async () => "/opt/cline/helper",
+			fileReadable: async () => true,
+			hashFile: async () => "0123456789abcdef",
+			reservePort: async () => 42_000,
+			spawnTunnel: () => new FakeTunnel(),
+			waitForTunnel: async () => undefined,
+			...overrides,
+		});
+		const profile = await service.upsert({ name: "Test", host: "test" });
+		const connection = await service.connect(profile.id);
+		return { service, profile, connection };
+	}
+
+	it("measures a positive clock offset when the remote clock is behind", async () => {
+		const remoteSeconds = String(
+			Math.floor((TEST_NOW_MS - 54 * 60_000) / 1000),
+		);
+		const { service, profile, connection } = await connectWithInspection(() =>
+			inspection("Linux", "x86_64", "/home/dev", "", remoteSeconds),
+		);
+		expect(connection.clockOffsetMs).toBe(54 * 60_000 - 1000);
+		expect(connection.clockOffsetMs).toBeGreaterThan(0);
+		const status = service
+			.getStatuses()
+			.find((entry) => entry.profileId === profile.id);
+		expect(status).toMatchObject({ state: "connected" });
+		expect(status).not.toHaveProperty("clockOffsetMs");
+	});
+
+	it("measures a negative clock offset when the remote clock is ahead", async () => {
+		const remoteSeconds = String(
+			Math.floor((TEST_NOW_MS + 54 * 60_000) / 1000),
+		);
+		const { connection } = await connectWithInspection(() =>
+			inspection("Linux", "x86_64", "/home/dev", "", remoteSeconds),
+		);
+		expect(connection.clockOffsetMs).toBe(-54 * 60_000);
+		expect(connection.clockOffsetMs).toBeLessThan(0);
+	});
+
+	it.each([
+		["in sync", 0],
+		["sub-second behind", -500],
+		["sub-second ahead", 500],
+	])("reports zero offset when the clock is %s", async (_label, skewMs) => {
+		const remoteSeconds = String(Math.floor((TEST_NOW_MS + skewMs) / 1000));
+		const { connection } = await connectWithInspection(() =>
+			inspection("Linux", "x86_64", "/home/dev", "", remoteSeconds),
+		);
+		expect(connection.clockOffsetMs).toBe(0);
+	});
+
+	it("reports zero offset after a slow handshake with an advancing clock", async () => {
+		let currentMs = TEST_NOW_MS;
+		const { connection } = await connectWithInspection(
+			() => {
+				currentMs += 3000;
+				return inspection(
+					"Linux",
+					"x86_64",
+					"/home/dev",
+					"",
+					String(Math.floor(currentMs / 1000)),
+				);
+			},
+			{ now: () => new Date(currentMs) },
+		);
+		expect(connection.clockOffsetMs).toBe(0);
+	});
+
+	it("connects with zero offset when the remote clock field is garbage", async () => {
+		const { connection } = await connectWithInspection(() =>
+			success(
+				"\0CLINE_REMOTE_INSPECT_V1\0Linux\0x86_64\0/home/dev\0not-a-clock\0",
+			),
+		);
+		expect(connection.clockOffsetMs).toBe(0);
+		expect(connection.state).toBe("connected");
+	});
+
+	it("rejects inspection payloads without the terminating clock field", async () => {
+		const service = createService({
+			runProcess: async () =>
+				success("\0CLINE_REMOTE_INSPECT_V1\0Linux\0x86_64\0/home/dev\0"),
+		});
+		const profile = await service.upsert({ name: "Test", host: "test" });
+		await expect(service.test(profile.id)).resolves.toMatchObject({
+			state: "error",
+			message: expect.stringContaining("invalid inspection payload"),
+		});
 	});
 
 	it("deletes profiles", async () => {
