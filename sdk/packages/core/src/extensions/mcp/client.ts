@@ -374,7 +374,7 @@ class StdioMcpClient implements McpServerClient {
 			tools?: Array<{
 				name?: string;
 				description?: string;
-				inputSchema?: Record<string, unknown>;
+				inputSchema?: unknown;
 				annotations?: unknown;
 				_meta?: Record<string, unknown>;
 			}>;
@@ -386,18 +386,22 @@ class StdioMcpClient implements McpServerClient {
 				): tool is {
 					name: string;
 					description?: string;
-					inputSchema: Record<string, unknown>;
+					inputSchema?: unknown;
 					annotations?: unknown;
 					_meta?: Record<string, unknown>;
-				} =>
-					typeof tool?.name === "string" &&
-					typeof tool.inputSchema === "object" &&
-					tool.inputSchema !== null,
+				} => typeof tool?.name === "string",
 			)
 			.map((tool) => ({
 				name: tool.name,
 				description: tool.description,
-				inputSchema: tool.inputSchema,
+				// Same fallback as the HTTP client: keep the tool callable when
+				// the server omits a usable object schema.
+				inputSchema:
+					tool.inputSchema &&
+					typeof tool.inputSchema === "object" &&
+					!Array.isArray(tool.inputSchema)
+						? (tool.inputSchema as Record<string, unknown>)
+						: {},
 				...withAnnotations(tool.annotations),
 				...(tool._meta &&
 				typeof tool._meta === "object" &&
