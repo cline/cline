@@ -961,4 +961,174 @@ describe("remote environment command routing", () => {
 		expect(deleteSession).toHaveBeenCalledWith("remote-session");
 		expect(sessionStoreDeleteMock).not.toHaveBeenCalled();
 	});
+
+	it("translates remote session and message timestamps for display", async () => {
+		const { handleCommand } = await import("./commands");
+		const { createSidecarContext } = await import("./context");
+		const offsetMs = 54 * 60_000;
+		const base = "2026-08-06T12:00:00.000Z";
+		const remoteRecord = {
+			sessionId: "remote-session",
+			prompt: "Remote task",
+			status: "completed",
+			createdAt: base,
+			startedAt: base,
+			updatedAt: "2026-08-06T12:05:00.000Z",
+			endedAt: "2026-08-06T12:10:00.000Z",
+			lastActivityAt: "2026-08-06T12:10:00.000Z",
+			workspaceRoot: "/remote/workspace",
+		};
+		const localRecord = {
+			sessionId: "local-session",
+			prompt: "Local task",
+			status: "completed",
+			createdAt: base,
+			startedAt: base,
+			updatedAt: "2026-08-06T12:01:00.000Z",
+			endedAt: "2026-08-06T12:02:00.000Z",
+			workspaceRoot: "/local/project",
+		};
+		const remoteTs = Date.parse(base);
+		const readMessages = vi.fn(async () => [
+			{ role: "user", content: "first", ts: remoteTs },
+			{ role: "user", content: "second", createdAt: String(remoteTs + 1000) },
+		]);
+		const ctx = createSidecarContext("/local/project");
+		ctx.runtimeBindings.set("local", {
+			...createExistingRemoteBinding("local"),
+			kind: "local",
+			workspaceRoot: "/local/project",
+			sessionManager: {
+				list: vi.fn(async () => [localRecord]),
+				get: vi.fn(async () => localRecord),
+				readMessages: vi.fn(async () => []),
+				dispose: vi.fn(async () => undefined),
+			} as unknown as SessionRuntimeBinding["sessionManager"],
+		});
+		ctx.runtimeBindings.set(profile.id, {
+			...createExistingRemoteBinding(profile.id),
+			remote: { ...connection, clockOffsetMs: offsetMs },
+			sessionManager: {
+				list: vi.fn(async () => [remoteRecord]),
+				get: vi.fn(async () => remoteRecord),
+				readMessages,
+				dispose: vi.fn(async () => undefined),
+			} as unknown as SessionRuntimeBinding["sessionManager"],
+		});
+
+		const listed = (await handleCommand(ctx, "list_cli_sessions", {})) as Array<
+			Record<string, unknown>
+		>;
+		expect(
+			listed.find((session) => session.sessionId === "remote-session"),
+		).toMatchObject({
+			environmentId: profile.id,
+			startedAt: "2026-08-06T12:54:00.000Z",
+			createdAt: "2026-08-06T12:54:00.000Z",
+			updatedAt: "2026-08-06T12:59:00.000Z",
+			endedAt: "2026-08-06T13:04:00.000Z",
+			lastActivityAt: "2026-08-06T13:04:00.000Z",
+		});
+		expect(
+			listed.find((session) => session.sessionId === "local-session"),
+		).toMatchObject({
+			environmentId: "local",
+			startedAt: base,
+			createdAt: base,
+			updatedAt: "2026-08-06T12:01:00.000Z",
+			endedAt: "2026-08-06T12:02:00.000Z",
+		});
+
+		await expect(
+			handleCommand(ctx, "get_discovered_session", {
+				environmentId: profile.id,
+				sessionId: "remote-session",
+			}),
+		).resolves.toMatchObject({
+			createdAt: "2026-08-06T12:54:00.000Z",
+			startedAt: "2026-08-06T12:54:00.000Z",
+			updatedAt: "2026-08-06T12:59:00.000Z",
+			endedAt: "2026-08-06T13:04:00.000Z",
+			lastActivityAt: "2026-08-06T13:04:00.000Z",
+		});
+		await expect(
+			handleCommand(ctx, "get_discovered_session", {
+				environmentId: "local",
+				sessionId: "local-session",
+			}),
+		).resolves.toMatchObject({
+			createdAt: base,
+			startedAt: base,
+			updatedAt: "2026-08-06T12:01:00.000Z",
+			endedAt: "2026-08-06T12:02:00.000Z",
+		});
+
+		const messages = (await handleCommand(ctx, "read_session_messages", {
+			environmentId: profile.id,
+			sessionId: "remote-session",
+		})) as Array<{ createdAt: number }>;
+		expect(messages.map((message) => message.createdAt)).toEqual([
+			remoteTs + offsetMs,
+			remoteTs + 1000 + offsetMs,
+		]);
+	});
+
+	it("sorts a remote session created now above an older local session", async () => {
+		const { handleCommand } = await import("./commands");
+		const { createSidecarContext } = await import("./context");
+		const offsetMs = 54 * 60_000;
+		const now = Date.now();
+		const remoteNow = new Date(now - offsetMs).toISOString();
+		const localOlder = new Date(now - 60_000).toISOString();
+		const remoteRecord = {
+			sessionId: "remote-now",
+			prompt: "Remote now",
+			status: "completed",
+			createdAt: remoteNow,
+			startedAt: remoteNow,
+			updatedAt: remoteNow,
+		};
+		const localRecord = {
+			sessionId: "local-older",
+			prompt: "Local older",
+			status: "completed",
+			createdAt: localOlder,
+			startedAt: localOlder,
+			updatedAt: localOlder,
+		};
+		const ctx = createSidecarContext("/local/project");
+		ctx.runtimeBindings.set("local", {
+			...createExistingRemoteBinding("local"),
+			kind: "local",
+			workspaceRoot: "/local/project",
+			sessionManager: {
+				list: vi.fn(async () => [localRecord]),
+				get: vi.fn(async () => localRecord),
+				readMessages: vi.fn(async () => []),
+				dispose: vi.fn(async () => undefined),
+			} as unknown as SessionRuntimeBinding["sessionManager"],
+		});
+		ctx.runtimeBindings.set(profile.id, {
+			...createExistingRemoteBinding(profile.id),
+			remote: { ...connection, clockOffsetMs: offsetMs },
+			sessionManager: {
+				list: vi.fn(async () => [remoteRecord]),
+				get: vi.fn(async () => remoteRecord),
+				readMessages: vi.fn(async () => []),
+				dispose: vi.fn(async () => undefined),
+			} as unknown as SessionRuntimeBinding["sessionManager"],
+		});
+
+		const sessions = (await handleCommand(
+			ctx,
+			"list_cli_sessions",
+			{},
+		)) as Array<Record<string, unknown>>;
+		expect(sessions.map((session) => session.sessionId)).toEqual([
+			"remote-now",
+			"local-older",
+		]);
+		expect(sessions[0]?.updatedAt).toBe(new Date(now).toISOString());
+		expect(sessions[1]?.updatedAt).toBe(localOlder);
+	});
 });

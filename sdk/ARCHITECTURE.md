@@ -1272,6 +1272,10 @@ authenticated loopback endpoint, then instantiate the ordinary `ClineCore` remot
 backend. The helper uploads are content-addressed and the remote Hub binds only
 to loopback. SSH forwards that endpoint to a local ephemeral port. The helper's
 explicit discovery record is separate from the remote account's default Hub.
+Connecting also measures the remote clock offset via the same inspection command
+and exposes it as `clockOffsetMs` on the connection. Consumers use that offset to
+translate remote timestamps for display or ordering; stored data and data sent
+back to the remote Hub stay in the remote clock.
 
 Desktop retains presentation, packaged-resource lookup, and its environment-to-
 runtime bindings. Settings and the chat environment selector call the shared

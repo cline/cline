@@ -75,6 +75,8 @@ export interface RemoteEnvironmentConnection {
 	remoteHubUrl: string;
 	localPort: number;
 	connectedAt: string;
+	/** Milliseconds to add to remote timestamps to get local time. */
+	clockOffsetMs?: number;
 }
 
 export interface RemoteCommandInput {
@@ -114,6 +116,7 @@ export interface RemoteProcessOptions {
 
 interface RemoteInspection extends RemoteHelperTarget {
 	home: string;
+	clockOffsetMs: number;
 }
 
 export interface RemoteEnvironmentDependencies {
@@ -182,6 +185,33 @@ const DEFAULT_HUB_SHUTDOWN_TIMEOUT_MS = 2_000;
 const REMOTE_HELPER_DIRECTORY = ".cline/remote";
 const REMOTE_DISCOVERY_DIRECTORY = ".cline/data/remote";
 const REMOTE_INSPECTION_SENTINEL = "CLINE_REMOTE_INSPECT_V1";
+
+/**
+ * Milliseconds to add to a remote timestamp to get local time. The remote read
+ * its clock, truncated to a second, at some point between `startedAt` and
+ * `finishedAt`, so only a range is known. Uses the end of that range closest to
+ * zero so slow handshakes never over-correct; unreadable clocks count as in sync.
+ */
+function estimateClockOffsetMs(
+	remoteSeconds: string | undefined,
+	startedAt: number,
+	finishedAt: number,
+): number {
+	const trimmed = remoteSeconds?.trim() ?? "";
+	if (!/^\d+$/.test(trimmed)) {
+		return 0;
+	}
+	const seconds = Number(trimmed);
+	if (!Number.isSafeInteger(seconds)) {
+		return 0;
+	}
+	const low = startedAt - (seconds + 1) * 1000;
+	const high = finishedAt - seconds * 1000;
+	if (low <= 0 && high >= 0) {
+		return 0;
+	}
+	return high < 0 ? high : low;
+}
 
 export class RemoteEnvironmentService {
 	private readonly profilesPath: string;
@@ -383,6 +413,7 @@ export class RemoteEnvironmentService {
 				remoteHubUrl: `ws://127.0.0.1:${hub.port}${hub.pathname}`,
 				localPort,
 				connectedAt,
+				clockOffsetMs: inspection.clockOffsetMs,
 			};
 			const managed = {
 				connection,
@@ -631,18 +662,21 @@ export class RemoteEnvironmentService {
 		profile: RemoteEnvironmentProfile,
 	): Promise<RemoteInspection> {
 		const script =
-			`printf '\\000${REMOTE_INSPECTION_SENTINEL}\\000%s\\000%s\\000%s\\000' ` +
-			'"$(uname -s)" "$(uname -m)" "$HOME"';
+			`printf '\\000${REMOTE_INSPECTION_SENTINEL}\\000%s\\000%s\\000%s\\000%s\\000' ` +
+			'"$(uname -s)" "$(uname -m)" "$HOME" "$(date +%s)"';
+		const startedAt = this.dependencies.now().getTime();
 		const result = await this.execRemote(profile, {
 			command: "sh",
 			args: ["-c", script],
 		});
+		const finishedAt = this.dependencies.now().getTime();
 		const fields = result.stdout.split("\0");
 		const sentinelIndex = fields.lastIndexOf(REMOTE_INSPECTION_SENTINEL);
 		const rawPlatform = fields[sentinelIndex + 1];
 		const rawArch = fields[sentinelIndex + 2];
 		const home = fields[sentinelIndex + 3] ?? "";
-		if (sentinelIndex < 0 || fields[sentinelIndex + 4] !== "") {
+		const rawClock = fields[sentinelIndex + 4];
+		if (sentinelIndex < 0 || fields[sentinelIndex + 5] !== "") {
 			throw new Error("The SSH host returned an invalid inspection payload");
 		}
 		const platform = normalizePlatform(rawPlatform?.trim());
@@ -656,7 +690,12 @@ export class RemoteEnvironmentService {
 		if (!home.startsWith("/") || /[\0\r\n]/.test(home)) {
 			throw new Error("The SSH host returned an invalid HOME directory");
 		}
-		return { platform, arch, home };
+		return {
+			platform,
+			arch,
+			home,
+			clockOffsetMs: estimateClockOffsetMs(rawClock, startedAt, finishedAt),
+		};
 	}
 
 	private async validateDirectory(

@@ -182,6 +182,7 @@ import {
 } from "./project-files";
 import { getPullRequestStatus } from "./pull-request";
 import { capturePullRequestEvent } from "./pull-request-telemetry";
+import { toLocalMessages, toLocalSessionRecord } from "./remote-clock";
 import { resolveDesktopRemoteHelper } from "./remote-helper";
 import {
 	getSessionChanges,
@@ -634,9 +635,13 @@ async function getSessionFromSidecarManager(
 	if (binding) {
 		const session = await binding.sessionManager.get(sessionId);
 		if (session) {
+			const record = toLocalSessionRecord(
+				session as unknown as JsonRecord,
+				binding,
+			);
 			const merged = mergePersistedSessionRecord(
 				sessionId,
-				session as unknown as JsonRecord,
+				record,
 				binding.kind === "local"
 					? (store.get(sessionId) as unknown as JsonRecord | undefined)
 					: undefined,
@@ -687,7 +692,10 @@ async function listSessionsFromSidecarManager(
 			});
 			for (const item of sessions) {
 				if (!item || typeof item !== "object") continue;
-				const record = item as unknown as JsonRecord;
+				const record = toLocalSessionRecord(
+					item as unknown as JsonRecord,
+					binding,
+				);
 				const sessionId = String(record.sessionId ?? "").trim();
 				if (!sessionId) continue;
 				getEnvironmentContext(
@@ -2325,7 +2333,7 @@ export async function handleCommand(
 			ctx,
 			sessionId,
 			maxMessages,
-			remoteMessages,
+			toLocalMessages(remoteMessages, binding),
 			remoteSession?.workspaceRoot || remoteSession?.cwd || undefined,
 		);
 	}
