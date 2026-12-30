@@ -33,7 +33,9 @@ function normalizePublicUrl(
 	port: number,
 ): string {
 	const fallbackHost = host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host;
-	const raw = value?.trim() || `http://${fallbackHost}:${port}`;
+	// IPv6 literals need brackets in a URL authority: http://[::1]:8787.
+	const urlHost = isIP(fallbackHost) === 6 ? `[${fallbackHost}]` : fallbackHost;
+	const raw = value?.trim() || `http://${urlHost}:${port}`;
 	let parsed: URL;
 	try {
 		parsed = new URL(raw);
