@@ -1,10 +1,12 @@
 import type { AgentConfig, AgentEvent, AgentResult } from "@cline/shared";
 import { describe, expect, it, vi } from "vitest";
+import { createDelegatedAgentConfigProvider } from "./delegated-agent";
 import {
 	AgentTeamsRuntime,
 	type TeamEvent,
 	TeamMessageType,
 } from "./multi-agent";
+import { createAgentTeamsTools } from "./team-tools";
 
 const { createSessionRuntimeMock } = vi.hoisted(() => {
 	// The mock must work with `new SessionRuntime(...)` which the
@@ -93,6 +95,100 @@ function createAbortedResult(): AgentResult {
 }
 
 describe("AgentTeamsRuntime teammate lifecycle events", () => {
+	it("lets a running teammate await other runs without awaiting itself", async () => {
+		const runtime = new AgentTeamsRuntime({
+			teamName: "test-team",
+			maxConcurrentRuns: 2,
+		});
+		const provider = createDelegatedAgentConfigProvider({
+			providerId: "anthropic",
+			modelId: "claude-sonnet-4-5-20250929",
+		});
+		const awaitTool = createAgentTeamsTools({
+			runtime,
+			requesterId: "alice",
+			teammateConfigProvider: provider,
+		}).find((tool) => tool.name === "team_await_runs");
+		const leadTool = createAgentTeamsTools({
+			runtime,
+			requesterId: "lead",
+			teammateConfigProvider: provider,
+		}).find((tool) => tool.name === "team_await_runs");
+		if (!awaitTool || !leadTool) {
+			throw new Error("Expected team_await_runs tools to be defined");
+		}
+		const completed: AgentResult = {
+			...createAbortedResult(),
+			text: "done",
+			finishReason: "completed",
+		};
+		let resolveBob!: (result: AgentResult) => void;
+		let resolveAlice!: (result: AgentResult) => void;
+		let aliceSummaries: unknown;
+		const aliceGate = new Promise<AgentResult>((resolve) => {
+			resolveAlice = resolve;
+		});
+		const bobGate = new Promise<AgentResult>((resolve) => {
+			resolveBob = resolve;
+		});
+		mockNextSessionRuntime({
+			run: vi.fn(async () => {
+				aliceSummaries = await awaitTool.execute(
+					{},
+					{
+						agentId: "alice",
+						conversationId: "alice-conversation",
+						iteration: 1,
+					},
+				);
+				return aliceGate;
+			}),
+			abort: vi.fn(() => resolveAlice(createAbortedResult())),
+		});
+		spawnTestTeammate(runtime, "alice");
+		mockNextSessionRuntime({
+			run: vi.fn(() => bobGate),
+			abort: vi.fn(() => resolveBob(createAbortedResult())),
+		});
+		spawnTestTeammate(runtime, "bob");
+		// Register both runs before Alice's first poll of the pending run set.
+		const bob = runtime.startTeammateRun("bob", "work");
+		const alice = runtime.startTeammateRun("alice", "await Bob");
+		let leadSummaries: unknown;
+		const leadAwait = (async () => {
+			leadSummaries = await leadTool.execute(
+				{},
+				{ agentId: "lead", conversationId: "lead-conversation", iteration: 1 },
+			);
+		})();
+		// Attach a handler immediately so cleanup on the red path cannot leak a rejection.
+		void leadAwait.catch(() => {});
+		try {
+			expect(aliceSummaries).toBeUndefined();
+			resolveBob(completed);
+			await vi.waitFor(
+				() =>
+					expect(aliceSummaries).toEqual([
+						expect.objectContaining({ id: bob.id, status: "completed" }),
+					]),
+				{ timeout: 1200 },
+			);
+			expect(runtime.getRun(alice.id)?.status).toBe("running");
+			expect(leadSummaries).toBeUndefined();
+			resolveAlice(completed);
+			await leadAwait;
+			expect(leadSummaries).toEqual([
+				expect.objectContaining({ id: bob.id, status: "completed" }),
+				expect.objectContaining({ id: alice.id, status: "completed" }),
+			]);
+		} finally {
+			runtime.cancelOutstandingWork("test_cleanup");
+			resolveBob(completed);
+			resolveAlice(completed);
+			await leadAwait.catch(() => {});
+		}
+	});
+
 	it("spawns teammates with a 10 minute API timeout", () => {
 		// biome-ignore lint/complexity/useArrowFunction: `new SessionRuntime(...)` requires a non-arrow callable.
 		createSessionRuntimeMock.mockImplementationOnce(function () {
