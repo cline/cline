@@ -371,6 +371,48 @@ describe("mcp client request timeout", () => {
 		}
 	});
 
+	it("keeps stdio tools whose inputSchema is missing or not an object", async () => {
+		const factory = createDefaultMcpServerClientFactory();
+		const client = await factory(
+			fakeServerRegistration({
+				delayMs: 0,
+				tools: [
+					{ name: "with_schema", inputSchema: { type: "object" } },
+					{ name: "no_schema", description: "takes no arguments" },
+					{ name: "null_schema", inputSchema: null },
+					{ name: "array_schema", inputSchema: [] },
+				],
+			}),
+		);
+		try {
+			await client.connect();
+			expect(await client.listTools()).toEqual([
+				{
+					name: "with_schema",
+					description: undefined,
+					inputSchema: { type: "object" },
+				},
+				{
+					name: "no_schema",
+					description: "takes no arguments",
+					inputSchema: {},
+				},
+				{
+					name: "null_schema",
+					description: undefined,
+					inputSchema: {},
+				},
+				{
+					name: "array_schema",
+					description: undefined,
+					inputSchema: {},
+				},
+			]);
+		} finally {
+			await client.disconnect();
+		}
+	});
+
 	it("lets a slow server respond beyond the old 5s default when configured higher", async () => {
 		const factory = createDefaultMcpServerClientFactory();
 		const client = await factory(
