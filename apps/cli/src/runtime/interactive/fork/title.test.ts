@@ -40,6 +40,15 @@ describe("deriveForkSessionTitle", () => {
 		).toBe("Fix the CLI history UX (fork)");
 	});
 
+	it("keeps whole code points when making room for the fork suffix", () => {
+		const prefix = "a".repeat(111);
+		const fork = (sourceTitle: string) =>
+			deriveForkSessionTitle({ sourceTitle, messages: [] });
+
+		expect(fork(`${prefix}🚀tail`)).toBe(`${prefix}🚀 (fork)`);
+		expect(fork(`${prefix}b🚀tail`)).toBe(`${prefix}b (fork)`);
+	});
+
 	it("preserves the fork suffix when truncating long titles", () => {
 		const title = deriveForkSessionTitle({
 			sourceTitle: "a".repeat(200),

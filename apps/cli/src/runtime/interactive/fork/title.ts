@@ -19,7 +19,12 @@ function truncateForForkSuffix(base: string): string {
 	if (base.length <= maxBaseLength) {
 		return base;
 	}
-	return base.slice(0, maxBaseLength).trimEnd();
+	// A supplementary code point starting in the last available slot needs two UTF-16 units.
+	const end =
+		(base.codePointAt(maxBaseLength - 1) ?? 0) > 0xffff
+			? maxBaseLength - 1
+			: maxBaseLength;
+	return base.slice(0, end).trimEnd();
 }
 
 function extractMessageText(message: Message): string | undefined {
