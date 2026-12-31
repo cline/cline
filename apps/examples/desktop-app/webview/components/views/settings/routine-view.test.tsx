@@ -20,10 +20,14 @@ vi.mock("@/hooks/use-feature-flags", () => ({
 vi.mock("@/lib/desktop-client", () => ({
 	desktopClient: { invoke, subscribe },
 }));
+const catalog = vi.hoisted(() => ({
+	providerNames: {} as Record<string, string>,
+}));
 vi.mock("@/lib/provider-model-catalog", () => ({
 	loadProviderModelCatalog: async () => ({
 		providerModels: {},
 		enabledProviderIds: [],
+		providerNames: catalog.providerNames,
 	}),
 	loadProviderModels: async () => [],
 }));
@@ -80,6 +84,7 @@ beforeEach(() => {
 	flags.stage = undefined;
 	handlers = new Map();
 	unsubscribers = [];
+	catalog.providerNames = {};
 	invoke.mockReset().mockResolvedValue(overview());
 	subscribe
 		.mockReset()
@@ -304,6 +309,13 @@ describe("Cline provider stage", () => {
 		flags.stage = stage;
 		await openNew();
 		expect(providerInput()).toBe(provider);
+	});
+
+	it("shows the provider's display name", async () => {
+		flags.stage = undefined;
+		catalog.providerNames = { cline: "Cline (usage-billing)" };
+		await openNew();
+		expect(providerInput()).toBe("Cline (usage-billing)");
 	});
 
 	it("blocks submit until a provider is chosen in the removed stage", async () => {
