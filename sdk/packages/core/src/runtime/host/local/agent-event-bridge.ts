@@ -30,6 +30,7 @@ export interface AgentEventBridgeDeps {
 	aggregateUsageBySession: Map<string, SessionAccumulatedUsage>;
 	emit(event: CoreSessionEvent): void;
 	persistMessages: AgentEventContext["persistMessages"];
+	persistUsageMetadata?: (sessionId: string) => Promise<void>;
 	enqueuePendingPrompt(
 		sessionId: string,
 		entry: { prompt: string; delivery: "queue" | "steer" },
@@ -67,6 +68,11 @@ export class AgentEventBridge {
 			usageBySession: this.deps.usageBySession,
 			aggregateUsageBySession: this.deps.aggregateUsageBySession,
 			persistMessages: this.deps.persistMessages,
+			persistUsageMetadata: this.deps.persistUsageMetadata
+				? (sid) => {
+						void this.deps.persistUsageMetadata?.(sid);
+					}
+				: undefined,
 			emit: this.deps.emit,
 		};
 		const eventMetadata = extractAgentEventMetadata(event);
@@ -128,45 +134,59 @@ export class AgentEventBridge {
 		const session = this.deps.getSession(rootSessionId);
 		if (session) {
 			trackTeamRunState(session, event);
-			if (event.type === "agent_event") {
-				const ctx: AgentEventContext = {
-					sessionId: rootSessionId,
-					// The config the team was started with, not the live session's:
-					// a teammate's tool can finish after the session was rebuilt
-					// under the same id, e.g. on a switch from plan to act.
-					config,
-					liveSession: session,
-					usageBySession: this.deps.usageBySession,
-					aggregateUsageBySession: this.deps.aggregateUsageBySession,
-					persistMessages: this.deps.persistMessages,
-					emit: this.deps.emit,
-				};
-				handleAgentEvent(ctx, event.event, {
-					agentId: event.agentId,
-					teamRole: "teammate",
-					teamAgentId: event.agentId,
-					isPrimaryAgentEvent: false,
+		}
+		if (event.type === "agent_event") {
+			const ctx: AgentEventContext = {
+				sessionId: rootSessionId,
+				// The config the team was started with, not the live session's:
+				// a teammate's tool can finish after the session was rebuilt
+				// under the same id, e.g. on a switch from plan to act.
+				config,
+				liveSession: session,
+				usageBySession: this.deps.usageBySession,
+				aggregateUsageBySession: this.deps.aggregateUsageBySession,
+				persistMessages: this.deps.persistMessages,
+				persistUsageMetadata: this.deps.persistUsageMetadata
+					? (sid) => {
+							void this.deps.persistUsageMetadata?.(sid);
+						}
+					: undefined,
+				emit: this.deps.emit,
+			};
+			handleAgentEvent(ctx, event.event, {
+				agentId: event.agentId,
+				teamRole: "teammate",
+				teamAgentId: event.agentId,
+				isPrimaryAgentEvent: false,
+			});
+		}
+		if (
+			!session?.turnUsageBaseline &&
+			(event.type === "run_completed" ||
+				event.type === "run_failed" ||
+				event.type === "run_cancelled" ||
+				event.type === "run_interrupted")
+		) {
+			await this.deps.persistUsageMetadata?.(rootSessionId);
+		}
+		if (session && event.type === "teammate_spawned") {
+			const agentIdentity = buildTelemetryAgentIdentity({
+				agentId: event.teammate.runtimeAgentId ?? event.agentId,
+				conversationId: event.teammate.conversationId,
+				parentAgentId: event.teammate.parentAgentId,
+				createdByAgentId: readAgentId(session.agent),
+				teamId: session.runtime.teamRuntime?.getTeamId(),
+				teamName: session.runtime.teamRuntime?.getTeamName(),
+				teamRole: "teammate",
+				teamAgentId: event.agentId,
+			});
+			if (agentIdentity) {
+				captureAgentCreated(session.config.telemetry, {
+					ulid: rootSessionId,
+					modelId: event.teammate.modelId ?? session.config.modelId,
+					provider: session.config.providerId,
+					...agentIdentity,
 				});
-			}
-			if (event.type === "teammate_spawned") {
-				const agentIdentity = buildTelemetryAgentIdentity({
-					agentId: event.teammate.runtimeAgentId ?? event.agentId,
-					conversationId: event.teammate.conversationId,
-					parentAgentId: event.teammate.parentAgentId,
-					createdByAgentId: readAgentId(session.agent),
-					teamId: session.runtime.teamRuntime?.getTeamId(),
-					teamName: session.runtime.teamRuntime?.getTeamName(),
-					teamRole: "teammate",
-					teamAgentId: event.agentId,
-				});
-				if (agentIdentity) {
-					captureAgentCreated(session.config.telemetry, {
-						ulid: rootSessionId,
-						modelId: event.teammate.modelId ?? session.config.modelId,
-						provider: session.config.providerId,
-						...agentIdentity,
-					});
-				}
 			}
 		}
 

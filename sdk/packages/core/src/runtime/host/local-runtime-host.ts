@@ -312,6 +312,8 @@ export class LocalRuntimeHost implements RuntimeHost {
 	private readonly sessions = new Map<string, ActiveSession>();
 	// Serializes manifest read-modify-writes per session; see mutateSessionManifest.
 	private readonly manifestMutationQueues = new Map<string, Promise<void>>();
+	// Serializes out-of-turn usage metadata flushes per session.
+	private readonly usagePersistQueues = new Map<string, Promise<void>>();
 	private readonly usageBySession = new Map<string, SessionAccumulatedUsage>();
 	private readonly aggregateUsageBySession = new Map<
 		string,
@@ -467,6 +469,7 @@ export class LocalRuntimeHost implements RuntimeHost {
 					});
 				});
 			},
+			persistUsageMetadata: (sid) => this.persistCurrentUsageMetadata(sid),
 			enqueuePendingPrompt: (sid, entry) =>
 				this.pendingPromptsController.enqueue(sid, entry),
 			invokeBackendOptional: (method, ...args) =>
@@ -2275,6 +2278,21 @@ export class LocalRuntimeHost implements RuntimeHost {
 					modelId: session.config.modelId,
 				},
 			});
+			const currentUsage = this.usageBySession.get(session.sessionId);
+			const currentAggregateUsage = this.aggregateUsageBySession.get(
+				session.sessionId,
+			);
+			if (
+				(currentUsage &&
+					!areAccumulatedUsagesEqual(usageBaseline, currentUsage)) ||
+				(currentAggregateUsage &&
+					!areAccumulatedUsagesEqual(
+						aggregateUsageBaseline,
+						currentAggregateUsage,
+					))
+			) {
+				await this.persistCurrentUsageMetadata(session.sessionId);
+			}
 			try {
 				await this.invoke<void>(
 					"persistSessionMessages",
@@ -2536,7 +2554,7 @@ export class LocalRuntimeHost implements RuntimeHost {
 		const metadata = resolveMetadata(
 			currentManifest?.metadata as Record<string, unknown> | undefined,
 		);
-		if (!session?.artifacts) {
+		if (!session?.artifacts && !currentManifest) {
 			return;
 		}
 		const result = await this.invokeOptionalValue<{ updated?: boolean }>(
@@ -2549,8 +2567,49 @@ export class LocalRuntimeHost implements RuntimeHost {
 		if (result?.updated === false) {
 			return;
 		}
-		session.sessionMetadata = metadata;
-		session.artifacts.manifest.metadata = metadata;
+		if (session) {
+			session.sessionMetadata = metadata;
+			if (session.artifacts) {
+				session.artifacts.manifest.metadata = metadata;
+			}
+		}
+	}
+
+	private persistCurrentUsageMetadata(sessionId: string): Promise<void> {
+		const previous =
+			this.usagePersistQueues.get(sessionId) ?? Promise.resolve();
+		const next = previous
+			.catch(() => undefined)
+			.then(async () => {
+				const accumulatedUsage =
+					this.usageBySession.get(sessionId) ?? createInitialAccumulatedUsage();
+				const aggregateUsage =
+					this.aggregateUsageBySession.get(sessionId) ?? accumulatedUsage;
+				try {
+					await this.persistSessionMetadata(sessionId, (current) => ({
+						...(current ?? {}),
+						totalCost: accumulatedUsage.totalCost,
+						aggregatedAgentsCost: aggregateUsage.totalCost,
+						usage: accumulatedUsage,
+						aggregateUsage,
+					}));
+					void this.emitSessionSnapshot(sessionId);
+				} catch (error) {
+					const session = this.sessions.get(sessionId);
+					const logger = session?.config.logger ?? this.defaultLogger;
+					logger?.error?.("Failed to persist session usage metadata", {
+						sessionId,
+						error,
+					});
+				}
+			});
+		const tracked = next.finally(() => {
+			if (this.usagePersistQueues.get(sessionId) === tracked) {
+				this.usagePersistQueues.delete(sessionId);
+			}
+		});
+		this.usagePersistQueues.set(sessionId, tracked);
+		return tracked;
 	}
 
 	private async finalizeSingleRun(
@@ -2656,6 +2715,7 @@ export class LocalRuntimeHost implements RuntimeHost {
 		} catch (error) {
 			recordCleanupError("runtime_shutdown", error);
 		}
+		await this.usagePersistQueues.get(session.sessionId);
 		try {
 			await session.pluginSandboxShutdown?.();
 		} catch (error) {
@@ -3040,4 +3100,17 @@ export class LocalRuntimeHost implements RuntimeHost {
 	): Promise<T | undefined> {
 		return invokeBackendOptionalValue<T>(this.sessionService, method, ...args);
 	}
+}
+
+function areAccumulatedUsagesEqual(
+	a: SessionAccumulatedUsage,
+	b: SessionAccumulatedUsage,
+): boolean {
+	return (
+		a.inputTokens === b.inputTokens &&
+		a.outputTokens === b.outputTokens &&
+		a.cacheReadTokens === b.cacheReadTokens &&
+		a.cacheWriteTokens === b.cacheWriteTokens &&
+		a.totalCost === b.totalCost
+	);
 }

@@ -197,4 +197,83 @@ describe("handleAgentEvent task.tokens emission", () => {
 
 		expect(tokenUsageEmits(adapter)).toHaveLength(0);
 	});
+
+	it("accumulates non-primary usage onto aggregateUsageBySession when no lead turn is open", () => {
+		const { telemetry } = createTelemetryHarness();
+		const ctx = createContext(telemetry);
+		const persistUsageMetadata = vi.fn();
+		ctx.persistUsageMetadata = persistUsageMetadata;
+		if (ctx.liveSession) {
+			ctx.liveSession.turnUsageBaseline = undefined;
+		}
+		ctx.usageBySession.set("sess-tokens", {
+			inputTokens: 300,
+			outputTokens: 100,
+			cacheReadTokens: 0,
+			cacheWriteTokens: 0,
+			totalCost: 0.04,
+		});
+		ctx.aggregateUsageBySession.set("sess-tokens", {
+			inputTokens: 300,
+			outputTokens: 100,
+			cacheReadTokens: 0,
+			cacheWriteTokens: 0,
+			totalCost: 0.04,
+		});
+
+		handleAgentEvent(
+			ctx,
+			usageEvent({
+				inputTokens: 2000,
+				outputTokens: 1000,
+				cacheReadTokens: 100,
+				cacheWriteTokens: 50,
+				cost: 0.3,
+			}),
+			{
+				agentId: "investigator",
+				teamRole: "teammate",
+				teamAgentId: "investigator",
+				isPrimaryAgentEvent: false,
+			},
+		);
+
+		expect(ctx.usageBySession.get("sess-tokens")).toEqual({
+			inputTokens: 300,
+			outputTokens: 100,
+			cacheReadTokens: 0,
+			cacheWriteTokens: 0,
+			totalCost: 0.04,
+		});
+		expect(ctx.aggregateUsageBySession.get("sess-tokens")).toMatchObject({
+			inputTokens: 2300,
+			outputTokens: 1100,
+			cacheReadTokens: 100,
+			cacheWriteTokens: 50,
+		});
+		expect(
+			ctx.aggregateUsageBySession.get("sess-tokens")?.totalCost,
+		).toBeCloseTo(0.34);
+		expect(persistUsageMetadata).toHaveBeenCalledWith("sess-tokens");
+	});
+
+	it("ignores late primary-agent usage events when no lead turn is open", () => {
+		const { telemetry } = createTelemetryHarness();
+		const ctx = createContext(telemetry);
+		const persistUsageMetadata = vi.fn();
+		ctx.persistUsageMetadata = persistUsageMetadata;
+		if (ctx.liveSession) {
+			ctx.liveSession.turnUsageBaseline = undefined;
+		}
+
+		handleAgentEvent(
+			ctx,
+			usageEvent({ inputTokens: 100, outputTokens: 25, cost: 0.01 }),
+			{ agentId: "agent-root", isPrimaryAgentEvent: true },
+		);
+
+		expect(ctx.usageBySession.get("sess-tokens")).toBeUndefined();
+		expect(ctx.aggregateUsageBySession.get("sess-tokens")).toBeUndefined();
+		expect(persistUsageMetadata).not.toHaveBeenCalled();
+	});
 });
