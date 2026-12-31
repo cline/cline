@@ -40,6 +40,7 @@ export interface AgentEventContext {
 		messages: unknown[],
 		systemPrompt?: string,
 	) => void;
+	persistUsageMetadata?: (sessionId: string) => void;
 	emit: (event: CoreSessionEvent) => void;
 }
 
@@ -252,62 +253,75 @@ export function handleAgentEvent(
 		}
 	}
 
-	if (event.type === "usage" && liveSession?.turnUsageBaseline) {
+	if (event.type === "usage") {
 		const usageDelta = usageDeltaFromEvent(event);
-		if (isPrimaryAgentEvent) {
-			liveSession.turnPrimaryUsage = accumulateUsageTotals(
-				liveSession.turnPrimaryUsage ?? createInitialAccumulatedUsage(),
-				usageDelta,
-			);
-			const mainUsage = accumulateUsageTotals(
-				liveSession.turnUsageBaseline,
-				liveSession.turnPrimaryUsage,
-			);
-			ctx.usageBySession.set(sessionId, mainUsage);
-			captureConversationTurnEvent(telemetry, {
-				ulid: sessionId,
-				provider: config.providerId,
-				model: config.modelId,
-				source: "assistant",
-				mode: config.mode,
-				...agentIdentity,
-			});
-			captureTokenUsage(telemetry, {
-				ulid: sessionId,
-				...legacyTokenUsageFromUsageEvent(event),
-				provider: config.providerId,
-				model: config.modelId,
-				...agentIdentity,
-			});
-		} else {
-			const agentKey = resolveUsageAgentKey({
-				isPrimaryAgentEvent,
-				overrides,
-				eventMetadata,
-			});
-			const turnUsageByAgent =
-				liveSession.turnUsageByAgent ??
-				new Map<string, SessionAccumulatedUsage>();
-			liveSession.turnUsageByAgent = turnUsageByAgent;
-			turnUsageByAgent.set(
-				agentKey,
-				accumulateUsageTotals(
-					turnUsageByAgent.get(agentKey) ?? createInitialAccumulatedUsage(),
+		if (liveSession?.turnUsageBaseline) {
+			if (isPrimaryAgentEvent) {
+				liveSession.turnPrimaryUsage = accumulateUsageTotals(
+					liveSession.turnPrimaryUsage ?? createInitialAccumulatedUsage(),
 					usageDelta,
+				);
+				const mainUsage = accumulateUsageTotals(
+					liveSession.turnUsageBaseline,
+					liveSession.turnPrimaryUsage,
+				);
+				ctx.usageBySession.set(sessionId, mainUsage);
+				captureConversationTurnEvent(telemetry, {
+					ulid: sessionId,
+					provider: config.providerId,
+					model: config.modelId,
+					source: "assistant",
+					mode: config.mode,
+					...agentIdentity,
+				});
+				captureTokenUsage(telemetry, {
+					ulid: sessionId,
+					...legacyTokenUsageFromUsageEvent(event),
+					provider: config.providerId,
+					model: config.modelId,
+					...agentIdentity,
+				});
+			} else {
+				const agentKey = resolveUsageAgentKey({
+					isPrimaryAgentEvent,
+					overrides,
+					eventMetadata,
+				});
+				const turnUsageByAgent =
+					liveSession.turnUsageByAgent ??
+					new Map<string, SessionAccumulatedUsage>();
+				liveSession.turnUsageByAgent = turnUsageByAgent;
+				turnUsageByAgent.set(
+					agentKey,
+					accumulateUsageTotals(
+						turnUsageByAgent.get(agentKey) ?? createInitialAccumulatedUsage(),
+						usageDelta,
+					),
+				);
+			}
+			const aggregateTurnUsage = accumulateUsageTotals(
+				liveSession.turnPrimaryUsage ?? createInitialAccumulatedUsage(),
+				sumUsageTotals(liveSession.turnUsageByAgent?.values() ?? []),
+			);
+			ctx.aggregateUsageBySession.set(
+				sessionId,
+				accumulateUsageTotals(
+					liveSession.turnAggregateUsageBaseline ??
+						liveSession.turnUsageBaseline,
+					aggregateTurnUsage,
 				),
 			);
+		} else if (!isPrimaryAgentEvent) {
+			const baseAggregate =
+				ctx.aggregateUsageBySession.get(sessionId) ??
+				ctx.usageBySession.get(sessionId) ??
+				createInitialAccumulatedUsage();
+			ctx.aggregateUsageBySession.set(
+				sessionId,
+				accumulateUsageTotals(baseAggregate, usageDelta),
+			);
+			ctx.persistUsageMetadata?.(sessionId);
 		}
-		const aggregateTurnUsage = accumulateUsageTotals(
-			liveSession.turnPrimaryUsage ?? createInitialAccumulatedUsage(),
-			sumUsageTotals(liveSession.turnUsageByAgent?.values() ?? []),
-		);
-		ctx.aggregateUsageBySession.set(
-			sessionId,
-			accumulateUsageTotals(
-				liveSession.turnAggregateUsageBaseline ?? liveSession.turnUsageBaseline,
-				aggregateTurnUsage,
-			),
-		);
 	}
 
 	if (event.type === "iteration_end" && isPrimaryAgentEvent) {

@@ -5588,6 +5588,367 @@ describe("LocalRuntimeHost", () => {
 		expect(persistedAggregateUsage.totalCost as number).toBeCloseTo(0.23);
 	});
 
+	it("records and persists async teammate usage after the lead turn ends early on provider error", async () => {
+		const sessionId = "sess-team-usage-after-provider-error";
+		const manifest = createManifest(sessionId);
+		const sessionService = {
+			ensureSessionsDir: vi.fn().mockReturnValue("/tmp/sessions"),
+			readSessionManifest: vi.fn(() => manifest),
+			createRootSessionWithArtifacts: vi.fn().mockResolvedValue({
+				manifestPath: "/tmp/manifest-team-usage-err.json",
+				messagesPath: "/tmp/messages-team-usage-err.json",
+				manifest,
+			}),
+			persistSessionMessages: vi.fn(),
+			updateSessionStatus: vi.fn().mockResolvedValue({ updated: true }),
+			updateSession: vi
+				.fn()
+				.mockImplementation(
+					async (input: { metadata?: Record<string, unknown> }) => {
+						if (input.metadata) {
+							manifest.metadata = input.metadata as typeof manifest.metadata;
+						}
+						return { updated: true, metadata: manifest.metadata };
+					},
+				),
+			writeSessionManifest: vi.fn(),
+			listSessions: vi.fn().mockResolvedValue([]),
+			deleteSession: vi.fn().mockResolvedValue({ deleted: true }),
+		};
+		let onTeamEvent: ((event: unknown) => void) | undefined;
+		const runtimeBuilder = {
+			build: vi
+				.fn()
+				.mockImplementation(
+					(input: { onTeamEvent?: (event: unknown) => void }) => {
+						onTeamEvent = input.onTeamEvent;
+						return {
+							tools: [],
+							shutdown: vi.fn(),
+						};
+					},
+				),
+		};
+		let onAgentEvent: ((event: AgentEvent) => void) | undefined;
+		const run = vi.fn().mockImplementation(async () => {
+			onAgentEvent?.({
+				type: "usage",
+				inputTokens: 300,
+				outputTokens: 100,
+				cost: 0.04,
+				totalInputTokens: 300,
+				totalOutputTokens: 100,
+				totalCost: 0.04,
+			});
+			onTeamEvent?.({
+				type: "run_started",
+				run: {
+					id: "run-teammate-1",
+					agentId: "investigator",
+					status: "running",
+				},
+			});
+			throw new Error("upstream provider 503");
+		});
+		const manager = new RuntimeHostUnderTest({
+			distinctId,
+			sessionService: sessionService as never,
+			runtimeBuilder,
+			createAgent: () =>
+				({
+					run,
+					continue: vi.fn(),
+					abort: vi.fn(),
+					subscribeEvents: vi.fn((listener: (event: AgentEvent) => void) => {
+						onAgentEvent = listener;
+						return () => {};
+					}),
+					canStartRun: vi.fn().mockReturnValue(true),
+					getAgentId: vi.fn().mockReturnValue("agent-root-1"),
+					getConversationId: vi.fn().mockReturnValue("conv-root-1"),
+					shutdown: vi.fn().mockResolvedValue(undefined),
+					getMessages: vi.fn().mockReturnValue([]),
+					messages: [],
+				}) as never,
+		});
+
+		await manager.startSession(
+			normalizeStartInput({
+				config: createConfig({ sessionId, enableAgentTeams: true }),
+				interactive: true,
+			}),
+		);
+
+		await expect(
+			manager.runTurn({ sessionId, prompt: "delegate and fail" }),
+		).rejects.toThrow("upstream provider 503");
+
+		// Now the lead's turn has ended (turnUsageBaseline is cleared), and the
+		// async teammate finishes its work.
+		onTeamEvent?.({
+			type: "agent_event",
+			agentId: "investigator",
+			event: {
+				type: "usage",
+				agentId: "agent-teammate-1",
+				conversationId: "conv-teammate-1",
+				inputTokens: 2000,
+				outputTokens: 1000,
+				cost: 0.3,
+				totalInputTokens: 2000,
+				totalOutputTokens: 1000,
+				totalCost: 0.3,
+			},
+		});
+		onTeamEvent?.({
+			type: "run_completed",
+			run: {
+				id: "run-teammate-1",
+				agentId: "investigator",
+				status: "completed",
+			},
+		});
+		await new Promise((resolve) => setTimeout(resolve, 10));
+
+		const usageSummary = await manager.getAccumulatedUsage(sessionId);
+		expect(usageSummary?.usage).toMatchObject({
+			inputTokens: 300,
+			outputTokens: 100,
+		});
+		expect(usageSummary?.usage?.totalCost).toBeCloseTo(0.04);
+		expect(usageSummary?.aggregateUsage).toMatchObject({
+			inputTokens: 2300,
+			outputTokens: 1100,
+		});
+		expect(usageSummary?.aggregateUsage?.totalCost).toBeCloseTo(0.34);
+
+		const lastPersisted = sessionService.updateSession.mock.calls.at(-1)?.[0]
+			.metadata as Record<string, unknown>;
+		const persistedUsage = lastPersisted.usage as Record<string, unknown>;
+		const persistedAggregateUsage = lastPersisted.aggregateUsage as Record<
+			string,
+			unknown
+		>;
+		expect(persistedUsage).toMatchObject({
+			inputTokens: 300,
+			outputTokens: 100,
+		});
+		expect(persistedAggregateUsage).toMatchObject({
+			inputTokens: 2300,
+			outputTokens: 1100,
+		});
+		expect(lastPersisted.aggregatedAgentsCost as number).toBeCloseTo(0.34);
+	});
+
+	it("records async teammate usage emitted between auto-continued turns and after max_iterations", async () => {
+		const sessionId = "sess-team-usage-after-iteration-limit";
+		const manifest = createManifest(sessionId);
+		const sessionService = {
+			ensureSessionsDir: vi.fn().mockReturnValue("/tmp/sessions"),
+			readSessionManifest: vi.fn(() => manifest),
+			createRootSessionWithArtifacts: vi.fn().mockResolvedValue({
+				manifestPath: "/tmp/manifest-team-usage-iter.json",
+				messagesPath: "/tmp/messages-team-usage-iter.json",
+				manifest,
+			}),
+			persistSessionMessages: vi.fn(),
+			updateSessionStatus: vi.fn().mockResolvedValue({ updated: true }),
+			updateSession: vi
+				.fn()
+				.mockImplementation(
+					async (input: { metadata?: Record<string, unknown> }) => {
+						if (input.metadata) {
+							manifest.metadata = input.metadata as typeof manifest.metadata;
+						}
+						return { updated: true, metadata: manifest.metadata };
+					},
+				),
+			writeSessionManifest: vi.fn(),
+			listSessions: vi.fn().mockResolvedValue([]),
+			deleteSession: vi.fn().mockResolvedValue({ deleted: true }),
+		};
+		let onTeamEvent: ((event: unknown) => void) | undefined;
+		const runtimeBuilder = {
+			build: vi
+				.fn()
+				.mockImplementation(
+					(input: { onTeamEvent?: (event: unknown) => void }) => {
+						onTeamEvent = input.onTeamEvent;
+						return {
+							tools: [],
+							shutdown: vi.fn(),
+						};
+					},
+				),
+		};
+		let onAgentEvent: ((event: AgentEvent) => void) | undefined;
+		const run = vi.fn().mockImplementation(async () => {
+			onAgentEvent?.({
+				type: "usage",
+				inputTokens: 150,
+				outputTokens: 50,
+				cost: 0.02,
+				totalInputTokens: 150,
+				totalOutputTokens: 50,
+				totalCost: 0.02,
+			});
+			onTeamEvent?.({
+				type: "run_started",
+				run: {
+					id: "run-teammate-iter-1",
+					agentId: "worker-a",
+					status: "running",
+				},
+			});
+			onTeamEvent?.({
+				type: "run_started",
+				run: {
+					id: "run-teammate-iter-2",
+					agentId: "worker-b",
+					status: "running",
+				},
+			});
+			// Worker A finishes while executeTurn is parked in waitForTeamRunUpdates
+			// between lead turns (when turnUsageBaseline is undefined).
+			setTimeout(() => {
+				onTeamEvent?.({
+					type: "agent_event",
+					agentId: "worker-a",
+					event: {
+						type: "usage",
+						agentId: "agent-worker-a",
+						conversationId: "conv-worker-a",
+						inputTokens: 1200,
+						outputTokens: 300,
+						cost: 0.15,
+						totalInputTokens: 1200,
+						totalOutputTokens: 300,
+						totalCost: 0.15,
+					},
+				});
+				onTeamEvent?.({
+					type: "run_completed",
+					run: {
+						id: "run-teammate-iter-1",
+						agentId: "worker-a",
+						status: "completed",
+					},
+				});
+			}, 10);
+			return createResult({
+				text: "hit iteration limit",
+				finishReason: "max_iterations",
+				usage: {
+					inputTokens: 150,
+					outputTokens: 50,
+					totalCost: 0.02,
+				},
+			});
+		});
+		const continueTurn = vi.fn().mockImplementation(async () => {
+			onAgentEvent?.({
+				type: "usage",
+				inputTokens: 150,
+				outputTokens: 50,
+				cost: 0.02,
+				totalInputTokens: 150,
+				totalOutputTokens: 50,
+				totalCost: 0.02,
+			});
+			// End continuation with "error" so executeTurn exits while worker-b is still running.
+			return createResult({
+				text: "provider error on continuation",
+				finishReason: "error",
+				usage: {
+					inputTokens: 150,
+					outputTokens: 50,
+					totalCost: 0.02,
+				},
+			});
+		});
+		const manager = new RuntimeHostUnderTest({
+			distinctId,
+			sessionService: sessionService as never,
+			runtimeBuilder,
+			createAgent: () =>
+				({
+					run,
+					continue: continueTurn,
+					abort: vi.fn(),
+					subscribeEvents: vi.fn((listener: (event: AgentEvent) => void) => {
+						onAgentEvent = listener;
+						return () => {};
+					}),
+					canStartRun: vi.fn().mockReturnValue(true),
+					getAgentId: vi.fn().mockReturnValue("agent-root-1"),
+					getConversationId: vi.fn().mockReturnValue("conv-root-1"),
+					shutdown: vi.fn().mockResolvedValue(undefined),
+					getMessages: vi.fn().mockReturnValue([]),
+					messages: [],
+				}) as never,
+		});
+
+		await manager.startSession(
+			normalizeStartInput({
+				config: createConfig({ sessionId, enableAgentTeams: true }),
+				interactive: true,
+			}),
+		);
+
+		await manager.runTurn({ sessionId, prompt: "start two workers" });
+
+		// Worker B finishes after executeTurn has completely returned.
+		onTeamEvent?.({
+			type: "agent_event",
+			agentId: "worker-b",
+			event: {
+				type: "usage",
+				agentId: "agent-worker-b",
+				conversationId: "conv-worker-b",
+				inputTokens: 400,
+				outputTokens: 100,
+				cost: 0.05,
+				totalInputTokens: 400,
+				totalOutputTokens: 100,
+				totalCost: 0.05,
+			},
+		});
+		onTeamEvent?.({
+			type: "run_completed",
+			run: {
+				id: "run-teammate-iter-2",
+				agentId: "worker-b",
+				status: "completed",
+			},
+		});
+		await new Promise((resolve) => setTimeout(resolve, 10));
+
+		// Lead used 200 + 200 = 400 tokens; teammates used 1500 + 500 = 2000 tokens -> 2400 total.
+		const usageSummary = await manager.getAccumulatedUsage(sessionId);
+		expect(usageSummary?.usage).toMatchObject({
+			inputTokens: 300,
+			outputTokens: 100,
+		});
+		expect(usageSummary?.usage?.totalCost).toBeCloseTo(0.04);
+		expect(usageSummary?.aggregateUsage).toMatchObject({
+			inputTokens: 1900,
+			outputTokens: 500,
+		});
+		expect(usageSummary?.aggregateUsage?.totalCost).toBeCloseTo(0.24);
+
+		const lastPersisted = sessionService.updateSession.mock.calls.at(-1)?.[0]
+			.metadata as Record<string, unknown>;
+		const persistedAggregateUsage = lastPersisted.aggregateUsage as Record<
+			string,
+			unknown
+		>;
+		expect(persistedAggregateUsage).toMatchObject({
+			inputTokens: 1900,
+			outputTokens: 500,
+		});
+		expect(lastPersisted.aggregatedAgentsCost as number).toBeCloseTo(0.24);
+	});
+
 	it("queues sends with explicit queue or steer delivery and emits snapshots", async () => {
 		const sessionId = "sess-delivery-queue";
 		const manifest = createManifest(sessionId);
