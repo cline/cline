@@ -477,21 +477,12 @@ describe("AgentTeamsRuntime teammate lifecycle events", () => {
 		});
 		runtime.cancelOutstandingWork("parent_session_abort");
 
+		// The cancelled run still occupies the teammate until its agent stops.
 		const replacement = runtime.startTeammateRun(
 			"python-poet",
 			"replacement task",
-			{ maxRetries: 1 },
 		);
-		await vi.waitFor(() => {
-			expect(runtime.getRun(replacement.id)).toEqual(
-				expect.objectContaining({
-					status: "queued",
-					error:
-						"Cannot start a new run while another run is already in progress",
-					retryCount: 1,
-				}),
-			);
-		});
+		expect(runtime.getRun(replacement.id)?.status).toBe("queued");
 		expect(
 			events.filter(
 				(event) =>
@@ -502,11 +493,98 @@ describe("AgentTeamsRuntime teammate lifecycle events", () => {
 
 		resolveRun?.();
 		await vi.waitFor(() => {
-			expect(runtime.getSnapshot().members).toContainEqual(
-				expect.objectContaining({ agentId: "python-poet", status: "idle" }),
-			);
+			expect(runtime.getRun(replacement.id)?.status).toBe("running");
 		});
 		runtime.cancelOutstandingWork("test_cleanup");
+	});
+
+	describe("async runs for a busy teammate", () => {
+		function spawnTrackedTeammate(runtime: AgentTeamsRuntime, agentId: string) {
+			const started: string[] = [];
+			let finish: ((error?: Error) => void) | undefined;
+			mockNextSessionRuntime({
+				canStartRun: vi.fn(() => finish === undefined),
+				run: vi.fn((message: string) => {
+					started.push(message);
+					return new Promise<AgentResult>((resolve, reject) => {
+						finish = (error) => {
+							finish = undefined;
+							if (error) {
+								reject(error);
+							} else {
+								resolve({
+									...createAbortedResult(),
+									finishReason: "completed",
+								});
+							}
+						};
+					});
+				}),
+			});
+			spawnTestTeammate(runtime, agentId);
+			return { started, finish: (error?: Error) => finish?.(error) };
+		}
+
+		it("queues a second async run until the first one ends", async () => {
+			const runtime = new AgentTeamsRuntime({ teamName: "test-team" });
+			const poet = spawnTrackedTeammate(runtime, "poet");
+
+			const first = runtime.startTeammateRun("poet", "first task");
+			const second = runtime.startTeammateRun("poet", "second task");
+			await vi.waitFor(() => expect(poet.started).toEqual(["first task"]));
+			expect(runtime.getRun(second.id)?.status).toBe("queued");
+
+			poet.finish();
+			await vi.waitFor(() =>
+				expect(poet.started).toEqual(["first task", "second task"]),
+			);
+			expect(runtime.getRun(first.id)?.status).toBe("completed");
+
+			poet.finish();
+			await expect(runtime.awaitAllRuns(1)).resolves.toEqual([
+				expect.objectContaining({ id: first.id, status: "completed" }),
+				expect.objectContaining({ id: second.id, status: "completed" }),
+			]);
+		});
+
+		it.each([
+			["completes", undefined],
+			["fails", new Error("provider unavailable")],
+		])("starts a queued run when a sync run %s", async (_outcome, error) => {
+			const runtime = new AgentTeamsRuntime({ teamName: "test-team" });
+			const poet = spawnTrackedTeammate(runtime, "poet");
+
+			const sync = runtime.routeToTeammate("poet", "sync task");
+			const settledSync = sync.catch((reason) => reason);
+			const queued = runtime.startTeammateRun("poet", "async task");
+			expect(runtime.getRun(queued.id)?.status).toBe("queued");
+
+			poet.finish(error);
+			await settledSync;
+			await vi.waitFor(() =>
+				expect(poet.started).toEqual(["sync task", "async task"]),
+			);
+			poet.finish();
+			await expect(runtime.awaitRun(queued.id, 1)).resolves.toMatchObject({
+				status: "completed",
+			});
+		});
+
+		it("does not hold back runs for idle teammates", async () => {
+			const runtime = new AgentTeamsRuntime({ teamName: "test-team" });
+			const poet = spawnTrackedTeammate(runtime, "poet");
+			const critic = spawnTrackedTeammate(runtime, "critic");
+
+			runtime.startTeammateRun("poet", "first task");
+			const waiting = runtime.startTeammateRun("poet", "second task", {
+				priority: 1,
+			});
+			runtime.startTeammateRun("critic", "review");
+			await vi.waitFor(() => expect(critic.started).toEqual(["review"]));
+			expect(poet.started).toEqual(["first task"]);
+			expect(runtime.getRun(waiting.id)?.status).toBe("queued");
+			runtime.cancelOutstandingWork("test_cleanup");
+		});
 	});
 
 	it("does not cancel idle teammates or work owned by another team runtime", async () => {

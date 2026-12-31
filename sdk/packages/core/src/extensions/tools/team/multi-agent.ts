@@ -1174,6 +1174,8 @@ export class AgentTeamsRuntime {
 			) {
 				member.status = "idle";
 			}
+			// Async runs queued behind this one can start now.
+			this.dispatchQueuedRuns();
 		}
 	}
 
@@ -1254,12 +1256,32 @@ export class AgentTeamsRuntime {
 				}
 				continue;
 			}
+			if (this.isTeammateBusy(run.agentId)) {
+				continue;
+			}
 			if (run.priority > bestPriority) {
 				bestPriority = run.priority;
 				selectedIndex = index;
 			}
 		}
 		return { index: selectedIndex, nextDelayedAttemptAt };
+	}
+
+	/**
+	 * A teammate runs one task at a time. It is busy while its agent is working,
+	 * including sync runs and cancelled runs that are still winding down, and
+	 * until an async run that finished has been settled.
+	 */
+	private isTeammateBusy(agentId: string): boolean {
+		if ((this.members.get(agentId)?.runningCount ?? 0) > 0) {
+			return true;
+		}
+		for (const run of this.runs.values()) {
+			if (run.status === "running" && run.agentId === agentId) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private scheduleQueuedRunDispatch(nextAttemptAt: Date | undefined): void {
