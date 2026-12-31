@@ -997,6 +997,12 @@ export class AgentTeamsRuntime {
 			}
 		}
 		member.status = "stopped";
+		// cancelRun removes the ID from runQueue as it emits the cancellation.
+		for (const runId of [...this.runQueue]) {
+			if (this.runs.get(runId)?.agentId === agentId) {
+				this.cancelRun(runId, reason ?? "teammate_shutdown");
+			}
+		}
 		this.emitEvent({ type: TeamMessageType.TeammateShutdown, agentId, reason });
 	}
 
