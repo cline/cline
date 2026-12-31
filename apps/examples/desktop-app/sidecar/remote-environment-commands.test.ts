@@ -4,6 +4,7 @@ import {
 	mkdtempSync,
 	realpathSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -825,6 +826,44 @@ describe("remote environment command routing", () => {
 			expect(result.entries).toHaveLength(200);
 		} finally {
 			rmSync(temporaryRoot, { recursive: true, force: true });
+		}
+	});
+
+	it("reports a local workspace as missing only when its folder is gone", async () => {
+		const { handleCommand } = await import("./commands");
+		const { createSidecarContext } = await import("./context");
+		const root = mkdtempSync(join(tmpdir(), "validate-workspace-"));
+		try {
+			const file = join(root, "file");
+			writeFileSync(file, "");
+			// A symlink loop fails with ELOOP: something is there, but it can't be read.
+			const unreadable = join(root, "loop");
+			symlinkSync(unreadable, unreadable);
+			const ctx = createSidecarContext(root);
+			ctx.runtimeBindings.set("local", {
+				...createExistingRemoteBinding("local"),
+				kind: "local",
+				workspaceRoot: root,
+			});
+			const validate = (path: string) =>
+				handleCommand(ctx, "validate_workspace_directory", {
+					environmentId: "local",
+					path,
+				});
+
+			await expect(validate(root)).resolves.toMatchObject({ valid: true });
+			for (const path of [join(root, "deleted"), join(file, "child")]) {
+				await expect(validate(path)).resolves.toMatchObject({
+					valid: false,
+					missing: true,
+				});
+			}
+			await expect(validate(unreadable)).resolves.toMatchObject({
+				valid: false,
+				missing: false,
+			});
+		} finally {
+			rmSync(root, { recursive: true, force: true });
 		}
 	});
 

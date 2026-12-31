@@ -3894,11 +3894,15 @@ export async function handleCommand(
 				valid: statSync(resolved).isDirectory(),
 				path: resolved,
 			};
-		} catch {
+		} catch (error) {
+			// A folder that exists but can't be read right now (permissions,
+			// offline share) is invalid, but not missing.
+			const code = (error as NodeJS.ErrnoException).code;
 			return {
 				environmentId: binding.environmentId,
 				valid: false,
 				path: resolved,
+				missing: code === "ENOENT" || code === "ENOTDIR",
 			};
 		}
 	}
