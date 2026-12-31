@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createForkSessionMetadata } from "./fork-metadata";
+import {
+	createForkSessionMetadata,
+	isForkSessionMetadata,
+	readForkInheritedMessageCount,
+} from "./fork-metadata";
 
 const origin = {
 	forkedFromSessionId: "source",
@@ -33,5 +37,24 @@ describe("createForkSessionMetadata", () => {
 		expect(createForkSessionMetadata({ ...origin, metadata })).toEqual({
 			fork: origin,
 		});
+	});
+});
+
+describe("fork metadata readers", () => {
+	it("detects fork metadata objects and reads non-negative inheritedMessageCount", () => {
+		expect(isForkSessionMetadata(undefined)).toBe(false);
+		expect(isForkSessionMetadata({ fork: null })).toBe(false);
+		expect(isForkSessionMetadata({ fork: [] })).toBe(false);
+		expect(isForkSessionMetadata({ fork: { forkedFromSessionId: "s1" } })).toBe(
+			true,
+		);
+
+		expect(
+			readForkInheritedMessageCount({ fork: { inheritedMessageCount: 4 } }),
+		).toBe(4);
+		expect(
+			readForkInheritedMessageCount({ fork: { inheritedMessageCount: -1 } }),
+		).toBeUndefined();
+		expect(readForkInheritedMessageCount(undefined)).toBeUndefined();
 	});
 });

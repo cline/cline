@@ -87,6 +87,10 @@ import {
 	withSessionGitMetadata,
 } from "../../services/workspace/workspace-manifest";
 import {
+	isForkSessionMetadata,
+	readForkInheritedMessageCount,
+} from "../../session/fork-metadata";
+import {
 	readSessionHistoryOriginMetadata,
 	withSessionHistoryOriginMetadata,
 } from "../../session/history-origin";
@@ -245,6 +249,61 @@ function maxAccumulatedUsage(
 		cacheReadTokens: Math.max(left.cacheReadTokens, right.cacheReadTokens),
 		cacheWriteTokens: Math.max(left.cacheWriteTokens, right.cacheWriteTokens),
 		totalCost: Math.max(left.totalCost, right.totalCost),
+	};
+}
+
+function resolveInitialSessionUsage(input: {
+	isNewFork: boolean;
+	resumedArtifacts: RootSessionArtifacts | undefined;
+	initialMessages: LlmsProviders.MessageWithMetadata[];
+}): SessionAccumulatedUsage {
+	if (input.isNewFork) {
+		return createInitialAccumulatedUsage();
+	}
+	const resumedMetadata = input.resumedArtifacts?.manifest.metadata;
+	const persistedUsage = parseAccumulatedUsage(resumedMetadata?.usage);
+	if (persistedUsage) {
+		return persistedUsage;
+	}
+	if (isForkSessionMetadata(resumedMetadata)) {
+		const inheritedCount = readForkInheritedMessageCount(resumedMetadata);
+		if (inheritedCount !== undefined) {
+			return summarizeUsageFromMessages(
+				input.initialMessages.slice(inheritedCount),
+			);
+		}
+		if (resumedMetadata?.totalCost === 0) {
+			return createInitialAccumulatedUsage();
+		}
+	}
+	return input.initialMessages.length > 0
+		? summarizeUsageFromMessages(input.initialMessages)
+		: createInitialAccumulatedUsage();
+}
+
+function sanitizeNewForkSessionMetadata(
+	metadata: Record<string, unknown>,
+	inheritedMessageCount: number,
+): Record<string, unknown> {
+	const initialUsage = createInitialAccumulatedUsage();
+	const forkRecord =
+		metadata.fork &&
+		typeof metadata.fork === "object" &&
+		!Array.isArray(metadata.fork)
+			? (metadata.fork as Record<string, unknown>)
+			: {};
+	return {
+		...metadata,
+		fork: {
+			...forkRecord,
+			...(readForkInheritedMessageCount(metadata) === undefined
+				? { inheritedMessageCount }
+				: {}),
+		},
+		totalCost: 0,
+		aggregatedAgentsCost: 0,
+		usage: initialUsage,
+		aggregateUsage: { ...initialUsage },
 	};
 }
 
@@ -576,10 +635,6 @@ export class LocalRuntimeHost implements RuntimeHost {
 		const startInput: ResolvedStartSessionInput =
 			await this.applyInitialOAuthCredentials(input);
 		const initialMessages = startInput.initialMessages ?? [];
-		const initialUsage =
-			initialMessages.length > 0
-				? summarizeUsageFromMessages(initialMessages)
-				: createInitialAccumulatedUsage();
 
 		const sessionsDir =
 			((await this.invokeOptionalValue("ensureSessionsDir")) as
@@ -651,12 +706,21 @@ export class LocalRuntimeHost implements RuntimeHost {
 					);
 			}
 		}
-		const initialAggregateUsage = await this.seedAggregateUsageFromArtifacts({
-			initialUsage,
-			sessionDir,
-			rootMessagesPath: resumedArtifacts?.messagesPath ?? messagesPath,
-			manifest,
+		const isNewFork =
+			!resumedArtifacts && isForkSessionMetadata(startInput.sessionMetadata);
+		const initialUsage = resolveInitialSessionUsage({
+			isNewFork,
+			resumedArtifacts,
+			initialMessages,
 		});
+		const initialAggregateUsage = isNewFork
+			? createInitialAccumulatedUsage()
+			: await this.seedAggregateUsageFromArtifacts({
+					initialUsage,
+					sessionDir,
+					rootMessagesPath: resumedArtifacts?.messagesPath ?? messagesPath,
+					manifest,
+				});
 		this.usageBySession.set(sessionId, initialUsage);
 		this.aggregateUsageBySession.set(sessionId, initialAggregateUsage);
 
@@ -781,12 +845,18 @@ export class LocalRuntimeHost implements RuntimeHost {
 				await this.persistSessionMetadata(sessionId, () => metadata);
 			},
 		});
+		const rawInitialSessionMetadata = {
+			...(resumedArtifacts?.manifest.metadata ?? {}),
+			...(startInput.sessionMetadata ?? {}),
+		};
 		const initialSessionMetadata = withSessionHistoryOriginMetadata(
 			withSessionGitMetadata(
-				{
-					...(resumedArtifacts?.manifest.metadata ?? {}),
-					...(startInput.sessionMetadata ?? {}),
-				},
+				isNewFork
+					? sanitizeNewForkSessionMetadata(
+							rawInitialSessionMetadata,
+							initialMessages.length,
+						)
+					: rawInitialSessionMetadata,
 				bootstrap.gitState,
 			),
 			{

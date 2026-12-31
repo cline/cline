@@ -187,6 +187,7 @@ export function useLocalCommandActions(input: {
 		try {
 			const result = await onFork();
 			if (result) {
+				session.setLastTotalCost(0);
 				session.updateLastEntry(() => ({
 					kind: "status",
 					text: `Forked into new session ${result.newSessionId}. This is now the active session. Use /history to switch sessions.`,
