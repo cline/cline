@@ -447,6 +447,271 @@ describe("AgentTeamsRuntime teammate lifecycle events", () => {
 		);
 	});
 
+	it("aborts the teammate agent and holds the concurrency slot until a cancelled running run settles", async () => {
+		const events: TeamEvent[] = [];
+		let resolveAliceRun: ((result: AgentResult) => void) | undefined;
+		const aliceAbort = vi.fn();
+		const createCompletedResult = (text: string): AgentResult => ({
+			text,
+			iterations: 1,
+			finishReason: "completed",
+			durationMs: 5,
+			usage: {
+				inputTokens: 5,
+				outputTokens: 5,
+				cacheReadTokens: 0,
+				cacheWriteTokens: 0,
+				totalCost: 0,
+			},
+			messages: [],
+			toolCalls: [],
+			model: { id: "mock-model", provider: "mock-provider" },
+			startedAt: new Date("2026-01-01T00:00:00.000Z"),
+			endedAt: new Date("2026-01-01T00:00:00.005Z"),
+		});
+		const bobRunMock = vi.fn(async () => createCompletedResult("bob done"));
+		const charlieRunMock = vi.fn(async () =>
+			createCompletedResult("charlie done"),
+		);
+
+		mockNextSessionRuntime({
+			abort: aliceAbort,
+			run: vi.fn(
+				() =>
+					new Promise<AgentResult>((resolve) => {
+						resolveAliceRun = resolve;
+					}),
+			),
+		});
+		mockNextSessionRuntime({
+			run: bobRunMock,
+		});
+		mockNextSessionRuntime({
+			run: charlieRunMock,
+		});
+
+		const runtime = new AgentTeamsRuntime({
+			teamName: "test-team",
+			maxConcurrentRuns: 1,
+			onTeamEvent: (event) => events.push(event),
+		});
+		spawnTestTeammate(runtime, "alice");
+		spawnTestTeammate(runtime, "bob");
+		spawnTestTeammate(runtime, "charlie");
+
+		const aliceRun = runtime.startTeammateRun("alice", "long task");
+		const bobRun = runtime.startTeammateRun("bob", "queued task");
+		await vi.waitFor(() => {
+			expect(runtime.getRun(aliceRun.id)?.status).toBe("running");
+			expect(runtime.getRun(bobRun.id)?.status).toBe("queued");
+		});
+
+		const cancelled = runtime.cancelRun(aliceRun.id, "no longer needed");
+		expect(cancelled).toEqual(
+			expect.objectContaining({
+				id: aliceRun.id,
+				status: "cancelled",
+				error: "no longer needed",
+			}),
+		);
+		expect(aliceAbort).toHaveBeenCalledTimes(1);
+		expect(aliceAbort).toHaveBeenCalledWith(
+			expect.objectContaining({ message: "no longer needed" }),
+		);
+
+		// Duplicate cancelRun must not double-abort or overwrite reason
+		const duplicateCancel = runtime.cancelRun(aliceRun.id, "second reason");
+		expect(duplicateCancel.error).toBe("no longer needed");
+		expect(aliceAbort).toHaveBeenCalledTimes(1);
+
+		// While alice's run promise is still settling, its concurrency slot stays occupied:
+		// neither already-queued bob nor newly-submitted charlie may start yet.
+		const charlieRun = runtime.startTeammateRun("charlie", "newly queued task");
+		expect(runtime.getSnapshot().activeRuns).toBe(1);
+		expect(runtime.getRun(bobRun.id)?.status).toBe("queued");
+		expect(runtime.getRun(charlieRun.id)?.status).toBe("queued");
+		expect(bobRunMock).not.toHaveBeenCalled();
+		expect(charlieRunMock).not.toHaveBeenCalled();
+
+		// Once alice's in-flight promise settles, the slot frees and queued runs proceed.
+		resolveAliceRun?.(createAbortedResult());
+
+		await expect(runtime.awaitRun(bobRun.id, 1)).resolves.toEqual(
+			expect.objectContaining({ id: bobRun.id, status: "completed" }),
+		);
+		await expect(runtime.awaitRun(charlieRun.id, 1)).resolves.toEqual(
+			expect.objectContaining({ id: charlieRun.id, status: "completed" }),
+		);
+		expect(bobRunMock).toHaveBeenCalledTimes(1);
+		expect(charlieRunMock).toHaveBeenCalledTimes(1);
+		expect(runtime.getSnapshot().activeRuns).toBe(0);
+		expect(runtime.isTeammateActive("alice")).toBe(true);
+		expect(runtime.getSnapshot().members).toContainEqual(
+			expect.objectContaining({ agentId: "alice", status: "idle" }),
+		);
+		expect(
+			events.filter(
+				(event) =>
+					event.type === TeamMessageType.RunCancelled &&
+					event.run.id === aliceRun.id,
+			),
+		).toHaveLength(1);
+		expect(
+			events.filter(
+				(event) =>
+					(event.type === TeamMessageType.RunCompleted ||
+						event.type === TeamMessageType.RunFailed) &&
+					event.run.id === aliceRun.id,
+			),
+		).toHaveLength(0);
+		expect(
+			events.filter(
+				(event) =>
+					event.type === TeamMessageType.TaskEnd && event.agentId === "alice",
+			),
+		).toEqual([
+			expect.objectContaining({
+				agentId: "alice",
+				status: "cancelled",
+			}),
+		]);
+	});
+
+	it("does not abort an active teammate when cancelling queued or completed runs", async () => {
+		const events: TeamEvent[] = [];
+		let resolveRunning: ((result: AgentResult) => void) | undefined;
+		const aliceAbort = vi.fn();
+		const completedResult: AgentResult = {
+			text: "done",
+			iterations: 1,
+			finishReason: "completed",
+			durationMs: 2,
+			usage: {
+				inputTokens: 1,
+				outputTokens: 1,
+				cacheReadTokens: 0,
+				cacheWriteTokens: 0,
+				totalCost: 0,
+			},
+			messages: [],
+			toolCalls: [],
+			model: { id: "mock-model", provider: "mock-provider" },
+			startedAt: new Date("2026-01-01T00:00:00.000Z"),
+			endedAt: new Date("2026-01-01T00:00:00.002Z"),
+		};
+		let callCount = 0;
+		mockNextSessionRuntime({
+			abort: aliceAbort,
+			run: vi.fn(() => {
+				callCount++;
+				if (callCount === 1) {
+					return Promise.resolve(completedResult);
+				}
+				return new Promise<AgentResult>((resolve) => {
+					resolveRunning = resolve;
+				});
+			}),
+		});
+
+		const runtime = new AgentTeamsRuntime({
+			teamName: "test-team",
+			maxConcurrentRuns: 1,
+			onTeamEvent: (event) => events.push(event),
+		});
+		spawnTestTeammate(runtime, "alice");
+
+		const first = runtime.startTeammateRun("alice", "quick task");
+		await expect(runtime.awaitRun(first.id, 1)).resolves.toEqual(
+			expect.objectContaining({ id: first.id, status: "completed" }),
+		);
+
+		const afterCompletedCancel = runtime.cancelRun(first.id, "too late");
+		expect(afterCompletedCancel.status).toBe("completed");
+		expect(afterCompletedCancel.error).toBeUndefined();
+		expect(aliceAbort).not.toHaveBeenCalled();
+
+		const running = runtime.startTeammateRun("alice", "active task");
+		const queued = runtime.startTeammateRun("alice", "queued task");
+		await vi.waitFor(() => {
+			expect(runtime.getRun(running.id)?.status).toBe("running");
+			expect(runtime.getRun(queued.id)?.status).toBe("queued");
+		});
+
+		const cancelledQueued = runtime.cancelRun(queued.id);
+		expect(cancelledQueued.status).toBe("cancelled");
+		expect(cancelledQueued.error).toBeUndefined();
+		expect(aliceAbort).not.toHaveBeenCalled();
+		expect(runtime.getRun(running.id)?.status).toBe("running");
+
+		resolveRunning?.(completedResult);
+		await expect(runtime.awaitRun(running.id, 1)).resolves.toEqual(
+			expect.objectContaining({ id: running.id, status: "completed" }),
+		);
+		expect(aliceAbort).not.toHaveBeenCalled();
+	});
+
+	it("aborts a running teammate whose run rejects with AbortError on cancelRun without recording a failure", async () => {
+		const events: TeamEvent[] = [];
+		let rejectRun: ((error: Error) => void) | undefined;
+		const abort = vi.fn(() => {
+			rejectRun?.(new DOMException("This operation was aborted", "AbortError"));
+		});
+		mockNextSessionRuntime({
+			abort,
+			run: vi.fn(
+				() =>
+					new Promise<AgentResult>((_, reject) => {
+						rejectRun = reject;
+					}),
+			),
+		});
+
+		const runtime = new AgentTeamsRuntime({
+			teamName: "test-team",
+			onTeamEvent: (event) => events.push(event),
+		});
+		spawnTestTeammate(runtime, "alice");
+
+		const run = runtime.startTeammateRun("alice", "streaming work");
+		await vi.waitFor(() => {
+			expect(runtime.getRun(run.id)?.status).toBe("running");
+		});
+
+		const cancelled = runtime.cancelRun(run.id);
+		expect(cancelled.status).toBe("cancelled");
+		expect(cancelled.error).toBeUndefined();
+		expect(abort).toHaveBeenCalledTimes(1);
+
+		await vi.waitFor(() => {
+			expect(runtime.getSnapshot().members).toContainEqual(
+				expect.objectContaining({ agentId: "alice", status: "idle" }),
+			);
+		});
+		expect(runtime.getRun(run.id)?.status).toBe("cancelled");
+		expect(runtime.getRun(run.id)?.error).toBeUndefined();
+		expect(
+			events.filter(
+				(event) =>
+					event.type === TeamMessageType.RunCancelled &&
+					event.run.id === run.id,
+			),
+		).toEqual([
+			expect.objectContaining({
+				type: TeamMessageType.RunCancelled,
+				reason: undefined,
+			}),
+		]);
+		expect(
+			events.filter((event) => event.type === TeamMessageType.TaskEnd),
+		).toEqual([
+			expect.objectContaining({
+				agentId: "alice",
+				status: "cancelled",
+			}),
+		]);
+		expect(runtime.listMissionLog()).toEqual([]);
+	});
+
 	it("does not inherit stale abort state on a replacement async run", async () => {
 		const events: TeamEvent[] = [];
 		let busy = false;
@@ -466,7 +731,7 @@ describe("AgentTeamsRuntime teammate lifecycle events", () => {
 		});
 		const runtime = new AgentTeamsRuntime({
 			teamName: "test-team",
-			maxConcurrentRuns: 1,
+			maxConcurrentRuns: 2,
 			onTeamEvent: (event) => events.push(event),
 		});
 		spawnTestTeammate(runtime, "python-poet");
