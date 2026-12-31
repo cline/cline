@@ -577,6 +577,7 @@ export function createWorkerReviewerTeam(configs: {
 interface TeamMemberState extends TeamMemberSnapshot {
 	agent?: SessionRuntime;
 	runningCount: number;
+	activeRunId?: string;
 	abortRequested?: boolean;
 	abortReason?: string;
 	lastMissionStep: number;
@@ -606,6 +607,7 @@ export class AgentTeamsRuntime {
 	> = new Map();
 	private dirty: TeamDirtySet = createDirtySet();
 	private readonly runQueue: string[] = [];
+	private readonly inFlightRunIds: Set<string> = new Set();
 	private queuedRunDispatchTimer: ReturnType<typeof setTimeout> | undefined;
 	private readonly outcomes: Map<string, TeamOutcome> = new Map();
 	private readonly outcomeFragments: Map<string, TeamOutcomeFragment> =
@@ -765,9 +767,7 @@ export class AgentTeamsRuntime {
 			taskCounts,
 			unreadMessages: this.mailbox.filter((message) => !message.readAt).length,
 			missionLogEntries: this.missionLog.length,
-			activeRuns: Array.from(this.runs.values()).filter(
-				(run) => run.status === "running",
-			).length,
+			activeRuns: this.countActiveRuns(),
 			queuedRuns: Array.from(this.runs.values()).filter(
 				(run) => run.status === "queued",
 			).length,
@@ -814,6 +814,7 @@ export class AgentTeamsRuntime {
 		this.missionLog.push(...state.missionLog.map((entry) => ({ ...entry })));
 
 		this.runs.clear();
+		this.inFlightRunIds.clear();
 		for (const run of state.runs ?? []) {
 			// Older persisted runs may carry a full AgentResult; compact on load.
 			this.runs.set(run.id, {
@@ -1096,6 +1097,15 @@ export class AgentTeamsRuntime {
 		message: string,
 		options?: RouteToTeammateOptions,
 	): Promise<AgentResult> {
+		return this.executeTeammateRoute(agentId, message, options);
+	}
+
+	private async executeTeammateRoute(
+		agentId: string,
+		message: string,
+		options?: RouteToTeammateOptions,
+		runId?: string,
+	): Promise<AgentResult> {
 		const member = this.members.get(agentId);
 		if (!member || member.role !== "teammate" || !member.agent) {
 			throw new Error(`Teammate "${agentId}" was not found`);
@@ -1108,11 +1118,18 @@ export class AgentTeamsRuntime {
 
 		member.abortRequested = false;
 		member.abortReason = undefined;
+		member.activeRunId = runId;
 		member.runningCount++;
 		member.status = "running";
 		this.emitEvent({ type: TeamMessageType.TaskStart, agentId, message });
 
 		try {
+			if (member.abortRequested) {
+				throw new DOMException(
+					member.abortReason ?? "This operation was aborted",
+					"AbortError",
+				);
+			}
 			const unreadMail = this.listMailbox(agentId, {
 				unreadOnly: true,
 				markRead: true,
@@ -1168,6 +1185,9 @@ export class AgentTeamsRuntime {
 			throw err;
 		} finally {
 			member.runningCount--;
+			if (member.activeRunId === runId) {
+				member.activeRunId = undefined;
+			}
 			if (
 				member.runningCount <= 0 &&
 				this.members.get(agentId)?.status !== "stopped"
@@ -1284,7 +1304,7 @@ export class AgentTeamsRuntime {
 	private countActiveRuns(): number {
 		let count = 0;
 		for (const run of this.runs.values()) {
-			if (run.status === "running") {
+			if (run.status === "running" || this.inFlightRunIds.has(run.id)) {
 				count++;
 			}
 		}
@@ -1294,6 +1314,7 @@ export class AgentTeamsRuntime {
 	private async executeQueuedRun(
 		run: TeamRunRecord & { result?: TeamRunResultRecord },
 	): Promise<void> {
+		this.inFlightRunIds.add(run.id);
 		const recoveredRun = run.currentActivity === RECOVERED_QUEUED_ACTIVITY;
 		run.nextAttemptAt = undefined;
 		run.status = "running";
@@ -1310,13 +1331,21 @@ export class AgentTeamsRuntime {
 		}, 2000);
 
 		try {
+			if (this.runs.get(run.id)?.status !== "running") {
+				return;
+			}
 			const runMessage = recoveredRun
 				? buildRecoveredRunMessage(run)
 				: run.message;
-			const result = await this.routeToTeammate(run.agentId, runMessage, {
-				taskId: run.taskId,
-				continueConversation: run.continueConversation,
-			});
+			const result = await this.executeTeammateRoute(
+				run.agentId,
+				runMessage,
+				{
+					taskId: run.taskId,
+					continueConversation: run.continueConversation,
+				},
+				run.id,
+			);
 			if (this.runs.get(run.id)?.status !== "running") {
 				return;
 			}
@@ -1369,6 +1398,7 @@ export class AgentTeamsRuntime {
 			}
 		} finally {
 			clearInterval(heartbeatTimer);
+			this.inFlightRunIds.delete(run.id);
 			this.dispatchQueuedRuns();
 		}
 	}
@@ -1440,7 +1470,13 @@ export class AgentTeamsRuntime {
 
 		for (const run of this.runs.values()) {
 			if (run.status === "queued" || run.status === "running") {
-				this.cancelRun(run.id, message);
+				try {
+					this.cancelRun(run.id, message);
+				} catch (error) {
+					if (!isAbortLikeError(error) && firstAbortError === undefined) {
+						firstAbortError = error;
+					}
+				}
 			}
 		}
 		for (const member of this.members.values()) {
@@ -1467,6 +1503,34 @@ export class AgentTeamsRuntime {
 		}
 	}
 
+	private abortMemberForRun(
+		runId: string,
+		agentId: string,
+		reason?: string,
+	): void {
+		const member = this.members.get(agentId);
+		if (
+			!member ||
+			member.role !== "teammate" ||
+			!member.agent ||
+			member.runningCount <= 0 ||
+			member.activeRunId !== runId ||
+			member.abortRequested
+		) {
+			return;
+		}
+		const abortMessage = reason ?? "run_cancelled";
+		member.abortRequested = true;
+		member.abortReason = abortMessage;
+		try {
+			member.agent.abort(new Error(abortMessage));
+		} catch (error) {
+			if (!isAbortLikeError(error)) {
+				throw error;
+			}
+		}
+	}
+
 	cancelRun(runId: string, reason?: string): TeamRunRecord {
 		const run = this.runs.get(runId);
 		if (!run) {
@@ -1480,6 +1544,7 @@ export class AgentTeamsRuntime {
 		) {
 			return { ...run };
 		}
+		const wasRunning = run.status === "running";
 		run.status = "cancelled";
 		run.error = reason;
 		run.endedAt = new Date();
@@ -1493,6 +1558,9 @@ export class AgentTeamsRuntime {
 			run: { ...run },
 			reason,
 		});
+		if (wasRunning) {
+			this.abortMemberForRun(run.id, run.agentId, reason);
+		}
 		return { ...run };
 	}
 
@@ -1768,6 +1836,7 @@ export class AgentTeamsRuntime {
 			}
 		}
 		if (
+			this.inFlightRunIds.size > 0 ||
 			Array.from(this.runs.values()).some((run) =>
 				["queued", "running"].includes(run.status),
 			)
@@ -1793,6 +1862,7 @@ export class AgentTeamsRuntime {
 		this.mailbox.length = 0;
 		this.missionLog.length = 0;
 		this.runs.clear();
+		this.inFlightRunIds.clear();
 		this.runQueue.length = 0;
 		this.clearQueuedRunDispatchTimer();
 		this.outcomes.clear();

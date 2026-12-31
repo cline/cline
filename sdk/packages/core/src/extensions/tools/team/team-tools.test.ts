@@ -1,6 +1,8 @@
 import { join } from "node:path";
+import type { AgentResult } from "@cline/shared";
 import { resolveTeamDataDir } from "@cline/shared/storage";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SessionRuntime } from "../../../runtime/orchestration/session-runtime-orchestrator";
 import { createDelegatedAgentConfigProvider } from "./delegated-agent";
 import { AgentTeamsRuntime } from "./multi-agent";
 import { createAgentTeamsTools } from "./team-tools";
@@ -987,5 +989,91 @@ describe("createAgentTeamsTools runtime behavior", () => {
 				}),
 			],
 		});
+	});
+
+	it("aborts a running async teammate run via team_cancel_run", async () => {
+		let resolveRun: ((result: AgentResult) => void) | undefined;
+		const runSpy = vi.spyOn(SessionRuntime.prototype, "run").mockImplementation(
+			() =>
+				new Promise<AgentResult>((resolve) => {
+					resolveRun = resolve;
+				}),
+		);
+		const abortSpy = vi
+			.spyOn(SessionRuntime.prototype, "abort")
+			.mockImplementation((reason?: unknown) => {
+				void reason;
+				resolveRun?.({
+					text: "aborted",
+					iterations: 1,
+					finishReason: "aborted",
+					durationMs: 1,
+					usage: {
+						inputTokens: 1,
+						outputTokens: 0,
+						cacheReadTokens: 0,
+						cacheWriteTokens: 0,
+						totalCost: 0,
+					},
+					messages: [],
+					toolCalls: [],
+					model: { id: "claude-sonnet-4-5-20250929", provider: "anthropic" },
+					startedAt: new Date("2026-01-01T00:00:00.000Z"),
+					endedAt: new Date("2026-01-01T00:00:00.001Z"),
+				});
+			});
+
+		try {
+			const runtime = new AgentTeamsRuntime({ teamName: "test-team" });
+			const tools = createAgentTeamsTools({
+				runtime,
+				requesterId: "lead",
+				teammateConfigProvider: makeTeammateConfigProvider(),
+			});
+			const spawnTool = tools.find(
+				(tool) => tool.name === "team_spawn_teammate",
+			);
+			const runTaskTool = tools.find((tool) => tool.name === "team_run_task");
+			const cancelRunTool = tools.find(
+				(tool) => tool.name === "team_cancel_run",
+			);
+			const awaitRunsTool = tools.find(
+				(tool) => tool.name === "team_await_runs",
+			);
+			const ctx = { agentId: "lead", conversationId: "conv-1", iteration: 1 };
+
+			await spawnTool?.execute(
+				{ agentId: "worker", rolePrompt: "Execute assigned tasks" },
+				ctx,
+			);
+			const started = (await runTaskTool?.execute(
+				{ agentId: "worker", task: "Long running work", runMode: "async" },
+				ctx,
+			)) as { runId: string };
+
+			await vi.waitFor(() => {
+				expect(runSpy).toHaveBeenCalledTimes(1);
+				expect(runtime.getRun(started.runId)?.status).toBe("running");
+			});
+
+			const cancelResult = await cancelRunTool?.execute(
+				{ runId: started.runId, reason: "user requested stop" },
+				ctx,
+			);
+			expect(cancelResult).toEqual({
+				runId: started.runId,
+				status: "cancelled",
+			});
+			expect(abortSpy).toHaveBeenCalledTimes(1);
+
+			await expect(
+				awaitRunsTool?.execute({ runId: started.runId }, ctx),
+			).rejects.toThrow(
+				`Run "${started.runId}" was cancelled: user requested stop`,
+			);
+		} finally {
+			runSpy.mockRestore();
+			abortSpy.mockRestore();
+		}
 	});
 });
