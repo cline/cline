@@ -1777,6 +1777,8 @@ export class AgentTeamsRuntime {
 			);
 		}
 
+		const teammateIds = this.getTeammateIds();
+
 		for (const member of this.members.values()) {
 			if (member.role === "teammate") {
 				try {
@@ -1806,6 +1808,16 @@ export class AgentTeamsRuntime {
 		// Everything was removed; the store must drop its rows too.
 		this.dirty = createDirtySet();
 		this.dirty.reset = true;
+		// A cleanup is deliberate removal, not a lifecycle pause: report each
+		// teammate shutdown with a non-lifecycle reason so persisted definitions
+		// are dropped and a resumed session does not revive them.
+		for (const agentId of teammateIds) {
+			this.emitEvent({
+				type: TeamMessageType.TeammateShutdown,
+				agentId,
+				reason: "team_cleanup",
+			});
+		}
 		this.notifyStateDirty();
 	}
 

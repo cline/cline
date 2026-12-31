@@ -266,6 +266,22 @@ describe("DefaultRuntimeBuilder team persistence boundary", () => {
 				]),
 			}),
 		);
+
+		// team_cleanup is deliberate removal, not a lifecycle pause: the
+		// restored teammate must not be persisted for the next resume.
+		runtimeInstance.emit({
+			type: "teammate_shutdown",
+			agentId: "restored-1",
+			reason: "team_cleanup",
+		});
+		expect(teamStoreInstance.persistBatch).toHaveBeenLastCalledWith(
+			expect.any(String),
+			expect.objectContaining({
+				teammates: expect.not.arrayContaining([
+					expect.objectContaining({ agentId: "restored-1" }),
+				]),
+			}),
+		);
 	});
 
 	it("forwards cline workspace metadata to teammate runtime bootstrap config", async () => {

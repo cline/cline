@@ -942,6 +942,38 @@ describe("AgentTeamsRuntime teammate lifecycle events", () => {
 	});
 });
 
+describe("AgentTeamsRuntime cleanup", () => {
+	it("emits a teammate_shutdown for each teammate so persisted specs are dropped", () => {
+		const events: TeamEvent[] = [];
+		mockNextSessionRuntime();
+		mockNextSessionRuntime();
+		const runtime = new AgentTeamsRuntime({
+			teamName: "test-team",
+			onTeamEvent: (event) => events.push(event),
+		});
+
+		spawnTestTeammate(runtime, "a");
+		spawnTestTeammate(runtime, "b");
+		events.length = 0;
+
+		runtime.cleanup();
+
+		expect(runtime.getTeammateIds()).toEqual([]);
+		expect(events).toEqual([
+			{
+				type: TeamMessageType.TeammateShutdown,
+				agentId: "a",
+				reason: "team_cleanup",
+			},
+			{
+				type: TeamMessageType.TeammateShutdown,
+				agentId: "b",
+				reason: "team_cleanup",
+			},
+		]);
+	});
+});
+
 describe("AgentTeamsRuntime run failure reporting", () => {
 	it("marks a run failed when the teammate result finishes with an error", async () => {
 		const events: TeamEvent[] = [];
