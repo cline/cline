@@ -319,6 +319,43 @@ describe("AgentTeamsRuntime teammate lifecycle events", () => {
 		});
 	});
 
+	it("cancels only the stopped teammate's queued runs when a slot is busy", async () => {
+		const runtime = new AgentTeamsRuntime({
+			teamName: "test-team",
+			maxConcurrentRuns: 1,
+		});
+		const done = {
+			...createAbortedResult(),
+			text: "done",
+			finishReason: "end_turn",
+		};
+		const stoppedRun = vi.fn().mockResolvedValue(done);
+		mockNextSessionRuntime({ run: vi.fn().mockResolvedValue(done) });
+		spawnTestTeammate(runtime, "busy");
+		mockNextSessionRuntime({ run: stoppedRun });
+		spawnTestTeammate(runtime, "writer");
+		mockNextSessionRuntime({ run: vi.fn().mockResolvedValue(done) });
+		spawnTestTeammate(runtime, "reviewer");
+
+		runtime.startTeammateRun("busy", "occupy the slot");
+		const first = runtime.startTeammateRun("writer", "write a draft");
+		const second = runtime.startTeammateRun("writer", "revise the draft");
+		const other = runtime.startTeammateRun("reviewer", "review the outline");
+		expect(first.status).toBe("queued");
+
+		runtime.shutdownTeammate("writer", "no longer needed");
+		await runtime.awaitAllRuns(1);
+
+		expect(stoppedRun).not.toHaveBeenCalled();
+		for (const run of [first, second]) {
+			expect(runtime.getRun(run.id)).toMatchObject({
+				status: "cancelled",
+				error: "no longer needed",
+			});
+		}
+		expect(runtime.getRun(other.id)?.status).toBe("completed");
+	});
+
 	it("cancels an active synchronous teammate run without shutting down the teammate", async () => {
 		const events: TeamEvent[] = [];
 		let resolveRun: ((result: AgentResult) => void) | undefined;
