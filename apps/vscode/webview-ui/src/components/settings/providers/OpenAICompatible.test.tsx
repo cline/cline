@@ -283,6 +283,47 @@ describe("OpenAICompatibleProvider", () => {
 		})
 	})
 
+	it("shows a placeholder instead of the first listed model when no model id is committed", async () => {
+		mocks.refreshOpenAiModels.mockResolvedValue({ values: ["first-model", "second-model"] })
+		mocks.useDynamicProviderSelection.mockReturnValue({
+			selectedModelId: undefined,
+			selectedModelInfo: undefined,
+		})
+		renderProvider()
+		await act(async () => {})
+
+		const picker = screen.getByLabelText("Model ID")
+		expect(picker).toHaveDisplayValue("Select a model...")
+		// The placeholder must stay selectable: FAST's select skips a disabled
+		// selected option and would display the first listed model again.
+		expect(screen.getByRole("option", { name: "Select a model..." })).toBeEnabled()
+		// The custom-entry field stays hidden until the user picks "Use custom model ID…".
+		expect(screen.queryByPlaceholderText("Enter Model ID...")).not.toBeInTheDocument()
+	})
+
+	it("ignores the placeholder entry and commits the first listed model when picked", async () => {
+		mocks.refreshOpenAiModels.mockResolvedValue({ values: ["first-model", "second-model"] })
+		mocks.useDynamicProviderSelection.mockReturnValue({
+			selectedModelId: undefined,
+			selectedModelInfo: undefined,
+		})
+		renderProvider()
+		await act(async () => {})
+
+		const picker = screen.getByLabelText("Model ID")
+		const placeholderValue = (screen.getByRole("option", { name: "Select a model..." }) as HTMLOptionElement).value
+
+		fireEvent.change(picker, { target: { value: placeholderValue } })
+		expect(mocks.commitSelection).not.toHaveBeenCalled()
+		expect(mocks.handleModeFieldChange).not.toHaveBeenCalled()
+
+		fireEvent.change(picker, { target: { value: "first-model" } })
+		expect(mocks.commitSelection).toHaveBeenCalledWith("act", {
+			providerId: "custom-openai",
+			modelId: "first-model",
+		})
+	})
+
 	it("carries the current user-authored overrides when only the model id changes", async () => {
 		mocks.refreshOpenAiModels.mockResolvedValue({ values: ["custom-model", "listed-model"] })
 		setCommittedSelection({ contextWindow: 1_300_000, inputPrice: 3, outputPrice: 15 })
