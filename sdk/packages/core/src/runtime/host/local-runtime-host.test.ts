@@ -8643,4 +8643,166 @@ describe("LocalRuntimeHost", () => {
 			expect(agent.abort).toHaveBeenCalledTimes(1);
 		});
 	});
+
+	describe("forked session usage and cost isolation", () => {
+		it("starts a forked session with zero cost and usage and only accrues new turns", async () => {
+			const sessionsDir = join(isolatedHomeDir, "sessions");
+			const sessionService = new FileSessionService(sessionsDir);
+			const forkSessionId = "sess-fork-zero-cost";
+			const inheritedMessages: MessageWithMetadata[] = [
+				{ role: "user", content: "original prompt" },
+				{
+					role: "assistant",
+					content: "original answer",
+					metrics: {
+						inputTokens: 100,
+						outputTokens: 40,
+						cacheReadTokens: 10,
+						cacheWriteTokens: 5,
+						cost: 0.13,
+					},
+				},
+			];
+			const postForkMessages: MessageWithMetadata[] = [
+				...inheritedMessages,
+				{ role: "user", content: "follow up" },
+				{ role: "assistant", content: "new reply" },
+			];
+			const agent = {
+				run: vi.fn(),
+				continue: vi.fn().mockResolvedValue(
+					createResult({
+						usage: {
+							inputTokens: 20,
+							outputTokens: 10,
+							cacheReadTokens: 0,
+							cacheWriteTokens: 0,
+							totalCost: 0.05,
+						},
+						messages: postForkMessages,
+					}),
+				),
+				getMessages: vi.fn().mockReturnValue(inheritedMessages),
+				getAgentId: vi.fn().mockReturnValue("agent-fork-1"),
+				getConversationId: vi.fn().mockReturnValue("conv-fork-1"),
+				abort: vi.fn(),
+				subscribeEvents: vi.fn().mockReturnValue(() => {}),
+				canStartRun: vi.fn().mockReturnValue(true),
+				shutdown: vi.fn().mockResolvedValue(undefined),
+			};
+			const runtimeBuilder = {
+				build: vi.fn().mockReturnValue({
+					tools: [],
+					registerLeadAgent: vi.fn(),
+					shutdown: vi.fn(),
+				}),
+			};
+			const manager = new RuntimeHostUnderTest({
+				distinctId,
+				sessionService: sessionService as never,
+				runtimeBuilder: runtimeBuilder as never,
+				createAgent: () => agent as never,
+			});
+
+			await manager.startSession(
+				normalizeStartInput({
+					config: createConfig({ sessionId: forkSessionId }),
+					interactive: true,
+					initialMessages: inheritedMessages,
+					sessionMetadata: {
+						title: "original (fork)",
+						// Simulate a caller passing stale parent usage/cost into fork metadata.
+						totalCost: 0.13,
+						aggregatedAgentsCost: 0.13,
+						usage: {
+							inputTokens: 100,
+							outputTokens: 40,
+							cacheReadTokens: 10,
+							cacheWriteTokens: 5,
+							totalCost: 0.13,
+						},
+						fork: {
+							forkedFromSessionId: "sess-original",
+							forkedAt: "2026-12-31T00:00:00.000Z",
+							source: "cli",
+						},
+					},
+				}),
+			);
+
+			expect(agent.run).not.toHaveBeenCalled();
+			expect(await manager.getAccumulatedUsage(forkSessionId)).toEqual({
+				usage: {
+					inputTokens: 0,
+					outputTokens: 0,
+					cacheReadTokens: 0,
+					cacheWriteTokens: 0,
+					totalCost: 0,
+				},
+				aggregateUsage: {
+					inputTokens: 0,
+					outputTokens: 0,
+					cacheReadTokens: 0,
+					cacheWriteTokens: 0,
+					totalCost: 0,
+				},
+			});
+			const freshManifest = sessionService.readSessionManifest(forkSessionId);
+			expect(freshManifest?.metadata).toMatchObject({
+				totalCost: 0,
+				aggregatedAgentsCost: 0,
+				fork: {
+					forkedFromSessionId: "sess-original",
+					inheritedMessageCount: 2,
+				},
+			});
+
+			// Stop and resume the untouched fork: it must still report 0 cost.
+			await manager.stopSession(forkSessionId);
+			await manager.startSession(
+				normalizeStartInput({
+					config: createConfig({ sessionId: forkSessionId }),
+					interactive: true,
+					initialMessages: inheritedMessages,
+				}),
+			);
+			expect(await manager.getAccumulatedUsage(forkSessionId)).toEqual({
+				usage: {
+					inputTokens: 0,
+					outputTokens: 0,
+					cacheReadTokens: 0,
+					cacheWriteTokens: 0,
+					totalCost: 0,
+				},
+				aggregateUsage: {
+					inputTokens: 0,
+					outputTokens: 0,
+					cacheReadTokens: 0,
+					cacheWriteTokens: 0,
+					totalCost: 0,
+				},
+			});
+
+			// Running one new turn ($0.05) should accrue only $0.05, not $0.18.
+			await manager.runTurn({ sessionId: forkSessionId, prompt: "follow up" });
+			const usageAfterTurn = await manager.getAccumulatedUsage(forkSessionId);
+			expect(usageAfterTurn?.usage?.totalCost).toBeCloseTo(0.05);
+			expect(usageAfterTurn?.aggregateUsage?.totalCost).toBeCloseTo(0.05);
+
+			// Resuming after that turn should restore $0.05, not re-sum inherited $0.13.
+			const persistedMessages =
+				await manager.readSessionMessages(forkSessionId);
+			await manager.stopSession(forkSessionId);
+			await manager.startSession(
+				normalizeStartInput({
+					config: createConfig({ sessionId: forkSessionId }),
+					interactive: true,
+					initialMessages: persistedMessages,
+				}),
+			);
+			const usageAfterResume = await manager.getAccumulatedUsage(forkSessionId);
+			expect(usageAfterResume?.usage?.totalCost).toBeCloseTo(0.05);
+			expect(usageAfterResume?.aggregateUsage?.totalCost).toBeCloseTo(0.05);
+		});
+	});
 });

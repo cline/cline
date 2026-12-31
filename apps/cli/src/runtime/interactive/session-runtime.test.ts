@@ -7,7 +7,7 @@ import {
 	type ToolApprovalRequest,
 	type ToolApprovalResult,
 } from "@cline/core";
-import type { AgentTool, Message } from "@cline/shared";
+import type { AgentTool, Message, MessageWithMetadata } from "@cline/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatCommandState } from "../../utils/chat-commands";
 import type { Config } from "../../utils/types";
@@ -1116,5 +1116,91 @@ describe("createInteractiveSessionRuntime", () => {
 
 		expect(sendError).toBeInstanceOf(SessionNotFoundError);
 		expect(manager.dispose).toHaveBeenCalledWith("cli_interactive_shutdown");
+	});
+
+	it("forks the active session with zeroed cost and usage metadata", async () => {
+		const manager = makeManager();
+		const sourceMessages: MessageWithMetadata[] = [
+			{
+				role: "user",
+				content: [{ type: "text", text: "Hello" }],
+			},
+			{
+				role: "assistant",
+				content: [{ type: "text", text: "Hi there" }],
+				metrics: {
+					inputTokens: 120,
+					outputTokens: 30,
+					cacheReadTokens: 0,
+					cacheWriteTokens: 0,
+					cost: 0.13,
+				},
+			},
+		];
+		manager.get.mockResolvedValue({
+			sessionId: "session-1",
+			source: "cli",
+			prompt: "Hello",
+			metadata: {
+				title: "Hello",
+				totalCost: 0.13,
+				aggregatedAgentsCost: 0.13,
+				usage: {
+					inputTokens: 120,
+					outputTokens: 30,
+					cacheReadTokens: 0,
+					cacheWriteTokens: 0,
+					totalCost: 0.13,
+				},
+				aggregateUsage: {
+					inputTokens: 120,
+					outputTokens: 30,
+					cacheReadTokens: 0,
+					cacheWriteTokens: 0,
+					totalCost: 0.13,
+				},
+			},
+		});
+		manager.readMessages.mockResolvedValue(sourceMessages);
+		const runtime = await makeRuntime(manager);
+
+		await runtime.ensureReady();
+		const result = await runtime.forkCurrentSession();
+
+		expect(result).toEqual({
+			forkedFromSessionId: "session-1",
+			newSessionId: "session-2",
+			carriedWorkingContext: undefined,
+		});
+		expect(manager.stop).toHaveBeenCalledWith("session-1");
+		expect(manager.start).toHaveBeenCalledTimes(2);
+		const forkStartInput = manager.start.mock.calls[1]?.[0] as {
+			initialMessages?: Message[];
+			sessionMetadata?: Record<string, unknown>;
+		};
+		expect(forkStartInput.initialMessages).toEqual(sourceMessages);
+		expect(forkStartInput.sessionMetadata).toMatchObject({
+			title: "Hello (fork)",
+			totalCost: 0,
+			aggregatedAgentsCost: 0,
+			usage: {
+				inputTokens: 0,
+				outputTokens: 0,
+				cacheReadTokens: 0,
+				cacheWriteTokens: 0,
+				totalCost: 0,
+			},
+			aggregateUsage: {
+				inputTokens: 0,
+				outputTokens: 0,
+				cacheReadTokens: 0,
+				cacheWriteTokens: 0,
+				totalCost: 0,
+			},
+			fork: expect.objectContaining({
+				forkedFromSessionId: "session-1",
+				inheritedMessageCount: 2,
+			}),
+		});
 	});
 });

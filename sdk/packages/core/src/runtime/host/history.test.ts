@@ -599,4 +599,81 @@ describe("session history", () => {
 		});
 		expect(readSessionMessages).toHaveBeenCalledWith("sess_1700000000000");
 	});
+
+	it("preserves zero totalCost for fresh forks even when inherited messages have metrics", async () => {
+		const readSessionMessages = vi.fn().mockResolvedValue([
+			{ role: "user", content: "hello" },
+			{
+				role: "assistant",
+				content: "hi",
+				modelInfo: {
+					provider: "cline",
+					id: "anthropic/claude-sonnet-4.6",
+				},
+				metrics: {
+					cost: 0.13,
+				},
+			},
+		]);
+
+		const [row] = await hydrateSessionHistory({ readSessionMessages }, [
+			createRow({
+				sessionId: "sess_fork_zero",
+				provider: "cline",
+				model: "anthropic/claude-sonnet-4.6",
+				prompt: "hello",
+				metadata: {
+					title: "hello (fork)",
+					totalCost: 0,
+					fork: {
+						forkedFromSessionId: "sess_parent",
+						forkedAt: "2026-12-31T00:00:00.000Z",
+						source: "cli",
+						inheritedMessageCount: 2,
+					},
+				},
+			}),
+		]);
+
+		expect(readSessionMessages).not.toHaveBeenCalled();
+		expect(row?.metadata?.totalCost).toBe(0);
+	});
+
+	it("infers fork history cost only from messages added after inheritedMessageCount", async () => {
+		const readSessionMessages = vi.fn().mockResolvedValue([
+			{ role: "user", content: "parent prompt" },
+			{
+				role: "assistant",
+				content: "parent reply",
+				metrics: { cost: 0.13 },
+			},
+			{ role: "user", content: "fork prompt" },
+			{
+				role: "assistant",
+				content: "fork reply",
+				modelInfo: {
+					provider: "cline",
+					id: "anthropic/claude-sonnet-4.6",
+				},
+				metrics: { cost: 0.04 },
+			},
+		]);
+
+		const [row] = await hydrateSessionHistory({ readSessionMessages }, [
+			createRow({
+				sessionId: "sess_fork_with_turn",
+				metadata: {
+					title: "parent prompt (fork)",
+					fork: {
+						forkedFromSessionId: "sess_parent",
+						forkedAt: "2026-12-31T00:00:00.000Z",
+						source: "cli",
+						inheritedMessageCount: 2,
+					},
+				},
+			}),
+		]);
+
+		expect(row?.metadata?.totalCost).toBeCloseTo(0.04);
+	});
 });

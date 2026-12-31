@@ -1,3 +1,24 @@
+export function isForkSessionMetadata(
+	metadata: Record<string, unknown> | null | undefined,
+): boolean {
+	const fork = metadata?.fork;
+	return typeof fork === "object" && fork !== null && !Array.isArray(fork);
+}
+
+export function readForkInheritedMessageCount(
+	metadata: Record<string, unknown> | null | undefined,
+): number | undefined {
+	if (!isForkSessionMetadata(metadata)) {
+		return undefined;
+	}
+	const count = (metadata?.fork as Record<string, unknown>)
+		.inheritedMessageCount;
+	if (typeof count !== "number" || !Number.isFinite(count) || count < 0) {
+		return undefined;
+	}
+	return Math.floor(count);
+}
+
 export function createForkSessionMetadata(input: {
 	metadata?: Record<string, unknown> | null;
 	forkedFromSessionId: string;

@@ -4,6 +4,10 @@ import type * as LlmsProviders from "@cline/llms";
 import { formatDisplayUserInput, normalizeUserInput } from "@cline/shared";
 import { resolveSessionDataDir } from "@cline/shared/storage";
 import { toSessionRecord } from "../../services/session-data";
+import {
+	isForkSessionMetadata,
+	readForkInheritedMessageCount,
+} from "../../session/fork-metadata";
 import type { SessionManifest } from "../../session/models/session-manifest";
 import { SessionManifestSchema } from "../../session/models/session-manifest";
 import type { SessionRow } from "../../session/models/session-row";
@@ -426,7 +430,8 @@ export async function hydrateSessionHistory(
 			const hasProvider = Boolean(asKnownString(initial.provider));
 			const hasModel = Boolean(asKnownString(initial.model));
 			const knownCost = asFiniteNumber(initial.metadata?.totalCost);
-			const hasCost = knownCost !== undefined && knownCost > 0;
+			const isFork = isForkSessionMetadata(initial.metadata);
+			const hasCost = knownCost !== undefined && (knownCost > 0 || isFork);
 			if (hasTitle && hasProvider && hasModel && hasCost) {
 				return initial;
 			}
@@ -435,7 +440,12 @@ export async function hydrateSessionHistory(
 				return initial;
 			}
 			const inferredProviderModel = inferProviderAndModelFromMessages(messages);
-			const inferredCost = summarizeCostFromMessages(messages);
+			const inheritedCount = readForkInheritedMessageCount(initial.metadata);
+			const inferredCost = summarizeCostFromMessages(
+				inheritedCount !== undefined
+					? messages.slice(inheritedCount)
+					: messages,
+			);
 			return normalizeHistoryRow(row, {
 				title: hasTitle ? undefined : inferTitleFromMessages(messages),
 				provider: hasProvider ? undefined : inferredProviderModel.provider,
