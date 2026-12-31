@@ -408,8 +408,8 @@ export async function handleSessionHook(
 ): Promise<HubReplyEnvelope> {
 	const parsed = HookEventPayloadSchema.safeParse(envelope.payload?.payload);
 	if (!parsed.success) {
-		// Name the fields the schema rejected; without them a hook author has no
-		// way to tell what is wrong with the payload.
+		// Name the fields the schema rejected so the caller can tell what is
+		// wrong with the payload.
 		const issues = parsed.error.issues
 			.slice(0, 3)
 			.map(
