@@ -342,11 +342,9 @@ describe("workspace paths", () => {
 	});
 
 	it("drops workspaces whose folder no longer exists, keeping the order", async () => {
-		const existing = new Set(["/projects/app", "/projects/docs"]);
-
 		const pruned = await pruneMissingWorkspacePaths(
 			["/projects/app", "/projects/deleted", "/projects/docs"],
-			async (path) => existing.has(path),
+			async (path) => path === "/projects/deleted",
 		);
 
 		expect(pruned).toEqual(["/projects/app", "/projects/docs"]);

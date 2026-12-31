@@ -183,12 +183,12 @@ export function filterWorkspacePaths(paths: readonly string[]): string[] {
  */
 export async function pruneMissingWorkspacePaths(
 	paths: readonly string[],
-	folderExists: (path: string) => Promise<boolean>,
+	isMissing: (path: string) => Promise<boolean>,
 ): Promise<string[]> {
-	const exists = await Promise.all(
-		paths.map((path) => folderExists(path).catch(() => true)),
+	const missing = await Promise.all(
+		paths.map((path) => isMissing(path).catch(() => false)),
 	);
-	return paths.filter((_, index) => exists[index]);
+	return paths.filter((_, index) => !missing[index]);
 }
 
 /**

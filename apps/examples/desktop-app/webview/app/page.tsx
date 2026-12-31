@@ -1657,11 +1657,11 @@ function ChatThreadPane({
 				return merged;
 			}
 			return pruneMissingWorkspacePaths(merged, async (path) => {
-				const validation = await desktopClient.invoke<{ valid?: boolean }>(
+				const validation = await desktopClient.invoke<{ missing?: boolean }>(
 					"validate_workspace_directory",
 					{ environmentId, path },
 				);
-				return validation.valid === true;
+				return validation.missing === true;
 			});
 		},
 		[environmentId, knownWorkspacePaths],
