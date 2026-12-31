@@ -83,6 +83,7 @@ export const OpenAICompatibleProvider = ({
 	)
 	const committedSelection = currentMode === "plan" ? config?.planSelection : config?.actSelection
 	const selectedModelId = committedSelection?.modelId ?? legacySelectedModelId
+	const selectedModelIsListed = !!selectedModelId && availableOpenAiModels.includes(selectedModelId)
 	const selectedModelInfo = committedSelection?.modelInfo
 		? fromProtobufModelInfo(committedSelection.modelInfo)
 		: legacySelectedModelInfo
@@ -361,6 +362,10 @@ export const OpenAICompatibleProvider = ({
 							key={`${selectedModelId ?? ""}:${isCustomOpenAiModelEntryVisible}:${availableOpenAiModels.join("\u0000")}`}
 							onChange={(event) => {
 								const modelId = (event.target as HTMLSelectElement).value
+								// The placeholder (and "(not in current list)") entry: never commit an empty id.
+								if (!modelId) {
+									return
+								}
 								if (modelId === "__custom__") {
 									setIsCustomOpenAiModelEntryVisible(true)
 									return
@@ -369,8 +374,15 @@ export const OpenAICompatibleProvider = ({
 								setIsCustomOpenAiModelEntryVisible(false)
 								handleOpenAiModelSelection(modelId)
 							}}
-							value={selectedModelId && availableOpenAiModels.includes(selectedModelId) ? selectedModelId : ""}>
-							{selectedModelId && !availableOpenAiModels.includes(selectedModelId) && (
+							// Without a committed selection the value is "" and the placeholder
+							// option below matches it: otherwise the underlying FAST select falls
+							// back to the first option, making the first listed model look
+							// selected while never committing it. The placeholder is mutually
+							// exclusive with the "(not in current list)" option (also value ""),
+							// and must stay selectable: FAST skips a disabled selected option.
+							value={selectedModelId && selectedModelIsListed ? selectedModelId : ""}>
+							{!selectedModelId && <VSCodeOption value="">Select a model...</VSCodeOption>}
+							{selectedModelId && !selectedModelIsListed && (
 								<VSCodeOption value="">{selectedModelId} (not in current list)</VSCodeOption>
 							)}
 							{availableOpenAiModels.map((modelId) => (
@@ -382,8 +394,7 @@ export const OpenAICompatibleProvider = ({
 						</VSCodeDropdown>
 					</DropdownContainer>
 
-					{(isCustomOpenAiModelEntryVisible ||
-						(selectedModelId && !availableOpenAiModels.includes(selectedModelId))) && (
+					{(isCustomOpenAiModelEntryVisible || (selectedModelId && !selectedModelIsListed)) && (
 						<DebouncedTextField
 							initialValue={selectedModelId || ""}
 							onChange={(value) => handleOpenAiModelSelection(value)}
