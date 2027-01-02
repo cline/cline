@@ -10,7 +10,7 @@ Cline uses [Protobuf](https://protobuf.dev/) to define a strongly-typed API, ens
 
 -   **File Structure**: Each feature domain should have its own `.proto` file (e.g., `account.proto`, `task.proto`).
 -   **Message Design**:
-    -   For simple, single-value data, use the shared types in `proto/common.proto` (e.g., `StringRequest`, `Empty`, `Int64Request`). This promotes consistency.
+    -   For simple, single-value data, use the shared types in `apps/vscode/proto/cline/common.proto` (e.g., `StringRequest`, `Empty`, `Int64Request`). This promotes consistency.
     -   For complex data structures, define custom messages within the feature's `.proto` file (see `task.proto` for examples like `NewTaskRequest`).
 -   **Naming Conventions**:
     -   Services: `PascalCaseService` (e.g., `AccountService`).
@@ -26,9 +26,9 @@ Here’s how to add a new RPC, using `scrollToSettings` as an example.
 
 ### 1. Define the RPC in a `.proto` File
 
-Add your service method to the appropriate file in the `proto/` directory.
+Add your service method to the appropriate file in the `apps/vscode/proto/` directory.
 
-**File: `proto/ui.proto`**
+**File: `apps/vscode/proto/cline/ui.proto`**
 ```proto
 service UiService {
   // ... other RPCs
@@ -50,7 +50,7 @@ This command compiles all `.proto` files and outputs the generated code to `src/
 
 Create the RPC implementation in the backend. Handlers are located in `src/core/controller/[service-name]/`.
 
-**File: `src/core/controller/ui/scrollToSettings.ts`**
+**File: `apps/vscode/src/core/controller/ui/scrollToSettings.ts`**
 ```typescript
 import { Controller } from ".."
 import { StringRequest, KeyValuePair } from "../../../shared/proto/common"
@@ -71,9 +71,9 @@ export async function scrollToSettings(controller: Controller, request: StringRe
 
 ### 4. Call the RPC from the Webview
 
-Call the new RPC from a React component in `webview-ui/`. The generated client makes this simple.
+Call the new RPC from a React component in `apps/vscode/webview-ui/`. The generated client makes this simple.
 
-**File: `webview-ui/src/components/browser/BrowserSettingsMenu.tsx`** (Example)
+**File: `apps/vscode/webview-ui/src/components/browser/BrowserSettingsMenu.tsx`** (Example)
 ```tsx
 import { UiServiceClient } from "../../../services/grpc"
 import { StringRequest } from "../../../../shared/proto/common"
