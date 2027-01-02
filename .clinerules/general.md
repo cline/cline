@@ -28,7 +28,7 @@ noisy or unusable results with `search_files` / `grep`:
 
 | Directory | What it is | Why it's a problem |
 |-----------|-----------|-------------------|
-| `out/` | esbuild bundle output | Mirrors `src/` structure as minified JS — every search gets duplicate hits on single-line files |
+| `out/` | esbuild bundle output | Mirrors `apps/vscode/src/` structure as minified JS — every search gets duplicate hits on single-line files |
 | `dist/` | Packaged extension | Entire extension bundled into one minified `extension.js` (~1 long line) |
 | `dist-standalone/` | Standalone build output | Same minification issue |
 | `src/generated/` | Generated protobuf code | Auto-generated from `proto/`; not the source of truth |
@@ -67,9 +67,9 @@ normal `grep` shows the entire file as context. Use these approaches:
 ## gRPC/Protobuf Communication
 The extension and webview communicate via gRPC-like protocol over VS Code message passing.
 
-**Proto files live in `proto/`** (e.g., `proto/cline/task.proto`, `proto/cline/ui.proto`)
+**Proto files live in `apps/vscode/proto/`** (e.g., `apps/vscode/proto/cline/task.proto`, `apps/vscode/proto/cline/ui.proto`)
 - Each feature domain has its own `.proto` file
-- For simple data, use shared types in `proto/cline/common.proto` (`StringRequest`, `Empty`, `Int64Request`)
+- For simple data, use shared types in `apps/vscode/proto/cline/common.proto` (`StringRequest`, `Empty`, `Int64Request`)
 - For complex data, define custom messages in the feature's `.proto` file
 - Naming: Services `PascalCaseService`, RPCs `camelCase`, Messages `PascalCase`
 - For streaming responses, use `stream` keyword (see `subscribeToAuthCallback` in `account.proto`)
@@ -80,39 +80,39 @@ The extension and webview communicate via gRPC-like protocol over VS Code messag
 - `src/generated/nice-grpc/` - Promise-based clients
 - `src/generated/hosts/` - Generated handlers
 
-**Adding new enum values** (like a new `ClineSay` type) requires updating conversion mappings in `src/shared/proto-conversions/cline-message.ts`
+**Adding new enum values** (like a new `ClineSay` type) requires updating conversion mappings in `apps/vscode/src/shared/proto-conversions/cline-message.ts`
 
 **Adding new RPC methods** requires:
 - Handler in `src/core/controller/<domain>/`
 - Call from webview via generated client: `UiServiceClient.scrollToSettings(StringRequest.create({ value: "browser" }))`
 
 **Example—the `explain-changes` feature touched:**
-- `proto/cline/task.proto` - Added `ExplainChangesRequest` message and `explainChanges` RPC
-- `proto/cline/ui.proto` - Added `GENERATE_EXPLANATION = 29` to `ClineSay` enum
-- `src/shared/ExtensionMessage.ts` - Added `ClineSayGenerateExplanation` type
-- `src/shared/proto-conversions/cline-message.ts` - Added mapping for new say type
-- `src/core/controller/task/explainChanges.ts` - Handler implementation
-- `webview-ui/src/components/chat/ChatRow.tsx` - UI rendering
+- `apps/vscode/proto/cline/task.proto` - Added `ExplainChangesRequest` message and `explainChanges` RPC
+- `apps/vscode/proto/cline/ui.proto` - Added `GENERATE_EXPLANATION = 29` to `ClineSay` enum
+- `apps/vscode/src/shared/ExtensionMessage.ts` - Added `ClineSayGenerateExplanation` type
+- `apps/vscode/src/shared/proto-conversions/cline-message.ts` - Added mapping for new say type
+- `apps/vscode/src/core/controller/task/explainChanges.ts` - Handler implementation
+- `apps/vscode/webview-ui/src/components/chat/ChatRow.tsx` - UI rendering
 
 ## Adding New Global State Keys
 Adding a new key to global state requires updates in multiple places. Missing any step causes silent failures.
 
 Required steps:
-1. Type definition in `src/shared/storage/state-keys.ts` - Add to `GlobalState` or `Settings` interface
-2. Add any default value or transform in `src/shared/storage/state-keys.ts` if the key needs one
+1. Type definition in `apps/vscode/src/shared/storage/state-keys.ts` - Add to `GlobalState` or `Settings` interface
+2. Add any default value or transform in `apps/vscode/src/shared/storage/state-keys.ts` if the key needs one
 3. Read and write the value through `StateManager` (`setGlobalState()` / `getGlobalStateKey()`) after initialization
 
 Persistent state is file-backed through `StateManager`; do not add new runtime reads or writes against VS Code `ExtensionContext` storage. That storage is only a legacy migration source.
 
 Settings plumbing gotcha: if a key is user-toggleable from settings, wire both controller update paths:
-- `src/core/controller/state/updateSettings.ts` for webview `updateSetting(...)`
-- `src/core/controller/state/updateSettingsCli.ts` for CLI/ACP settings updates
+- `apps/vscode/src/core/controller/state/updateSettings.ts` for webview `updateSetting(...)`
+- `apps/vscode/src/core/controller/state/updateSettingsCli.ts` for CLI/ACP settings updates
 Missing one path causes a toggle to appear to change in one surface while the backend state stays unchanged.
 
 Webview toggle gotcha: settings changes must also round-trip back in state payloads.
-- Add the field to `UpdateSettingsRequest` in `proto/cline/state.proto` (for webview update requests), then run `bun run protos`
-- Include the key in `Controller.getStateToPostToWebview()` (`src/core/controller/index.ts`)
-- Ensure `ExtensionState` and webview defaults include the key (`src/shared/ExtensionMessage.ts`, `webview-ui/src/context/ExtensionStateContext.tsx`)
+- Add the field to `UpdateSettingsRequest` in `apps/vscode/proto/cline/state.proto` (for webview update requests), then run `bun run protos`
+- Include the key in `Controller.getStateToPostToWebview()` (`apps/vscode/src/core/controller/index.ts`)
+- Ensure `ExtensionState` and webview defaults include the key (`apps/vscode/src/shared/ExtensionMessage.ts`, `apps/vscode/webview-ui/src/context/ExtensionStateContext.tsx`)
 If this round-trip wiring is missing, the backend value can update but the toggle in webview appears stuck or reverts.
 
 ## StateManager Cache vs Direct globalState Access

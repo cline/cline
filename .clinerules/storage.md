@@ -37,7 +37,7 @@ Remember that your data may be read by a different client than the one that wrot
 
 ## VSCode Migration (src/hosts/vscode/vscode-to-file-migration.ts)
 
-On VSCode startup, a migration copies data from VSCode's `ExtensionContext` storage into the file-backed stores. This runs in `src/common.ts` before `StateManager.initialize()`.
+On VSCode startup, a migration copies data from VSCode's `ExtensionContext` storage into the file-backed stores. This runs in `apps/vscode/src/common.ts` before `StateManager.initialize()`.
 
 - **Sentinel**: `__vscodeMigrationVersion` key in global state and workspace state — prevents re-migration.
 - **Merge strategy**: File store wins. Existing values are never overwritten.
@@ -45,7 +45,7 @@ On VSCode startup, a migration copies data from VSCode's `ExtensionContext` stor
 
 ## Adding New Storage Keys
 
-1. Add to `src/shared/storage/state-keys.ts` (see existing patterns)
+1. Add to `apps/vscode/src/shared/storage/state-keys.ts` (see existing patterns)
 2. Read/write via `StateManager` (NOT via `context.globalState`)
 3. If adding a secret, add to `SecretKeys` array in `state-keys.ts`
 

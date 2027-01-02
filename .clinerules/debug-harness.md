@@ -57,7 +57,7 @@ For end-to-end MCP OAuth, get a real `code` from the local MCP OAuth test server
 ## Navigating Views — Use Commands, Not Clicks
 
 Don't try to find/click small sidebar icons. Use VSCode commands via command palette.
-Registered in `src/registry.ts`:
+Registered in `apps/vscode/src/registry.ts`:
 
 | Command | View |
 |---------|------|

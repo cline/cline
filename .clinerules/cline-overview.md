@@ -92,7 +92,7 @@ This architecture provides clear separation of concerns:
 
 ### WebviewProvider Implementation
 
-The WebviewProvider class in `src/core/webview/index.ts` is responsible for:
+The WebviewProvider class in `apps/vscode/src/core/webview/index.ts` is responsible for:
 
 - Managing multiple active instances through a static set (`activeInstances`)
 - Handling webview lifecycle events (creation, visibility changes, disposal)
@@ -127,7 +127,7 @@ The Controller implements methods for:
 
 ### Webview State
 
-The `ExtensionStateContext` in `webview-ui/src/context/ExtensionStateContext.tsx` provides React components with access to the extension's state. It uses a context provider pattern and maintains local state for UI components. The context includes:
+The `ExtensionStateContext` in `apps/vscode/webview-ui/src/context/ExtensionStateContext.tsx` provides React components with access to the extension's state. It uses a context provider pattern and maintains local state for UI components. The context includes:
 
 - Extension version
 - Messages
@@ -666,7 +666,7 @@ Key aspects:
 
 The MCP system consists of:
 
-1. **McpHub Class**: Central manager in `src/services/mcp/McpHub.ts`
+1. **McpHub Class**: Central manager in `apps/vscode/src/services/mcp/McpHub.ts`
 2. **MCP Connections**: Manages connections to external MCP servers
 3. **MCP Settings**: Configuration stored in a JSON file
 4. **MCP Marketplace**: Online catalog of available MCP servers
@@ -759,6 +759,6 @@ Remember:
 
 Contributions to the Cline extension are welcome! Please follow these guidelines:
 
-When adding new tools or API providers, follow the existing patterns in the `src/integrations/` and `src/api/providers/` directories, respectively. Ensure that your code is well-documented and includes appropriate error handling.
+When adding new tools or API providers, follow the existing patterns in the `apps/vscode/src/integrations/` and `src/api/providers/` directories, respectively. Ensure that your code is well-documented and includes appropriate error handling.
 
 The `.clineignore` file allows users to specify files and directories that Cline should not access. When implementing new features, respect the `.clineignore` rules and ensure that your code does not attempt to read or modify ignored files.
