@@ -49,6 +49,23 @@ You'll find these settings in the Cline settings panel (click the ⚙️ icon):
 -   3. Set the Model ID: v0-1.0-md
 -   4. Click Verify to confirm the connection.
 
+### NexRoute in Cline:
+
+NexRoute is an OpenAI-compatible API gateway (`https://nexroute.run/v1`): chat, embeddings, image generation and speech behind one key. Sign-up is by e-mail only — no phone, no KYC, no card.
+
+-   It can be used in Cline with the OpenAI Compatible provider.
+
+-   ### Quickstart
+
+-   1. Create an account at [https://nexroute.run](https://nexroute.run) and copy an API key from the dashboard.
+-   2. With the OpenAI Compatible provider selected, set the Base URL to `https://nexroute.run/v1`.
+-   3. Paste in your NexRoute API key.
+-   4. Set the Model ID: `granite-4.0-h-micro` (the free tier's chat model; it takes tool calls), or a coding model from the [live catalog](https://nexroute.run/v1/models), such as `qwen2.5-coder-32b-instruct`.
+-   5. In Model Configuration, set Context Window and the prices as the model's page in the catalog lists them.
+-   6. Click Verify to confirm the connection.
+
+-   The free tier is permanent: `granite-4.0-h-micro` for chat and `bge-base-en-v1.5` for embeddings, 100,000 tokens / 200 requests a day by e-mail sign-up alone, 1 request a second per key, reset at 00:00 UTC. The other models are pay-as-you-go, with no subscription.
+
 ### Troubleshooting
 
 -   **"Invalid API Key":** Double-check that you've entered the API key correctly and that it's for the correct provider.
