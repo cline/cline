@@ -404,4 +404,126 @@ describe("SessionHistorySearchService", () => {
 		}
 		await service.dispose();
 	});
+
+	it("finds Chinese, Japanese and Korean words inside unspaced text", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "cline-session-search-"));
+		tempDirs.push(dir);
+		const messages: Record<string, string> = {
+			chinese: "请检查一下支付接口为什么会超时，再把React组件拆开",
+			japanese: "ログイン画面のテストを追加してください",
+			korean: "데이터베이스설정을 확인해 주세요",
+			english: "Check why the payment API times out",
+		};
+		const service = new SessionHistorySearchService(
+			{
+				listSessions: async () =>
+					Object.keys(messages).map((sessionId) =>
+						session({
+							sessionId,
+							workspaceRoot: "/work/支付项目",
+							metadata: { title: `${sessionId} 会话记录` },
+						}),
+					),
+				readSessionMessages: async (sessionId) => [
+					{ role: "user", content: messages[sessionId] ?? "" },
+				],
+			},
+			{ dbPath: join(dir, "search.db") },
+		);
+
+		await service.refreshNow();
+		const ids = (query: string, workspaceRoot?: string) =>
+			service.search({ query, workspaceRoot }).map((hit) => hit.sessionId);
+
+		expect(ids("超时")).toEqual(["chinese"]);
+		expect(ids("接口 超时")).toEqual(["chinese"]);
+		expect(ids("React组件")).toEqual(["chinese"]);
+		expect(ids("react")).toEqual(["chinese"]);
+		expect(ids("画面")).toEqual(["japanese"]);
+		expect(ids("テスト")).toEqual(["japanese"]);
+		expect(ids("설정")).toEqual(["korean"]);
+		expect(ids("payment")).toEqual(["english"]);
+		// The characters must be adjacent and in order, not merely present.
+		expect(ids("时超")).toEqual([]);
+		expect(ids("支付超时")).toEqual([]);
+
+		expect(ids("记录")).toHaveLength(4);
+		expect(ids("超时", "/work/支付项目")).toEqual(["chinese"]);
+		expect(ids("超时", "/work/其他项目")).toEqual([]);
+		expect(service.search({ query: "超时" })[0]).toMatchObject({
+			title: "chinese 会话记录",
+			workspaceRoot: "/work/支付项目",
+			snippet: expect.stringContaining("支付接口为什么会[超时]"),
+		});
+		await service.dispose();
+	});
+
+	it("preserves original zero-width spaces in paths and snippets", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "cline-session-search-"));
+		tempDirs.push(dir);
+		const workspaceRoot = "/work/中\u200B\u200C文";
+		const service = new SessionHistorySearchService(
+			{
+				listSessions: async () => [session({ workspaceRoot })],
+				readSessionMessages: async () => [
+					{ role: "user", content: "hello\u200B\u200Cworld 中文超时" },
+				],
+			},
+			{ dbPath: join(dir, "search.db") },
+		);
+		try {
+			await service.refreshNow();
+			const hit = service.search({ query: "超时", workspaceRoot })[0];
+			expect(hit?.workspaceRoot).toBe(workspaceRoot);
+			expect(hit?.snippet).toContain("hello\u200B\u200Cworld");
+		} finally {
+			await service.dispose();
+		}
+	});
+
+	it("retries an interrupted index version upgrade without losing the old index", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "cline-session-search-"));
+		tempDirs.push(dir);
+		const service = new SessionHistorySearchService(
+			{
+				listSessions: async () => [session()],
+				readSessionMessages: async () => [
+					{ role: "user", content: "支付接口超时" },
+				],
+			},
+			{ dbPath: join(dir, "search.db") },
+		);
+		const db = (service as unknown as { db: { exec: (sql: string) => void } })
+			.db;
+		try {
+			await service.refreshNow();
+			db.exec(
+				"UPDATE session_search SET content = replace(content, char(8203), '');",
+			);
+			db.exec("UPDATE indexed_sessions SET index_version = 2;");
+			expect(service.search({ query: "超时" })).toHaveLength(0);
+			const exec = db.exec.bind(db);
+			let failCommit = true;
+			const spy = vi.spyOn(db, "exec").mockImplementation((sql) => {
+				if (sql === "COMMIT;" && failCommit) {
+					failCommit = false;
+					throw new Error("interrupted upgrade");
+				}
+				exec(sql);
+			});
+			try {
+				await expect(service.refreshNow()).rejects.toThrow(
+					"interrupted upgrade",
+				);
+				expect(service.search({ query: "超时" })).toHaveLength(0);
+				expect(service.search({ query: "parser" })).toHaveLength(1);
+				await service.refreshNow();
+				expect(service.search({ query: "超时" })).toHaveLength(1);
+			} finally {
+				spy.mockRestore();
+			}
+		} finally {
+			await service.dispose();
+		}
+	});
 });
