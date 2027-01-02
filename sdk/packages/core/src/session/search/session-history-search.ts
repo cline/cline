@@ -9,13 +9,22 @@ import { resolveDbDataDir } from "@cline/shared/storage";
 import type { RuntimeHost } from "../../runtime/host/runtime-host";
 import type { SessionRecord } from "../../types/sessions";
 
-const INDEX_VERSION = 2;
+const INDEX_VERSION = 3;
 const DEFAULT_RECONCILE_INTERVAL_MS = 5 * 60_000;
 const MAX_INDEXED_TEXT_LENGTH = 128 * 1024;
 const MAX_SESSIONS = 100_000;
 const MAX_SEARCH_CANDIDATES = 2_000;
 // FTS5 weights are positional and include the five UNINDEXED metadata columns.
 const SESSION_SEARCH_RANKING = "bm25(0, 0, 0, 0, 0, 0.5, 8.0, 1.0)";
+// Chinese and Japanese are written without spaces, and Korean attaches
+// particles to words, so unicode61 indexes a whole run as one token and never
+// matches a word inside it. A zero-width space around each character makes it
+// its own token; quoted query terms then match as phrases.
+const CJK_SEPARATOR = "\u200B";
+// Escape existing separators before inserting new ones, so returned text retains them.
+const CJK_ESCAPE = "\u200C";
+const CJK_BOUNDARY =
+	/(?=[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}])|(?<=[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}])/gu;
 
 export interface SessionSearchInput {
 	query: string;
@@ -108,8 +117,20 @@ function sessionTitle(session: SessionRecord): string {
 	return formatSessionSearchTitle(source) || session.sessionId;
 }
 
+function segmentCjk(text: string): string {
+	return text
+		.replace(/[\u200B\u200C]/gu, (char) => CJK_ESCAPE + char)
+		.replace(CJK_BOUNDARY, CJK_SEPARATOR);
+}
+
+function unsegmentCjk(text: string): string {
+	return text.replace(/\u200C[\u200B\u200C]|\u200B/gu, (match) =>
+		match === CJK_SEPARATOR ? "" : match.slice(1),
+	);
+}
+
 function ftsQuery(query: string): string {
-	return query
+	return segmentCjk(query)
 		.trim()
 		.split(/\s+/u)
 		.filter(Boolean)
@@ -280,7 +301,10 @@ export class SessionHistorySearchService {
 			Math.max(limit * 20, 200),
 			MAX_SEARCH_CANDIDATES,
 		);
-		const workspaceRoot = input.workspaceRoot?.trim();
+		const workspaceRoot =
+			input.workspaceRoot === undefined
+				? undefined
+				: segmentCjk(input.workspaceRoot.trim());
 		const rows = db
 			.prepare(
 				`WITH matches AS MATERIALIZED (
@@ -332,9 +356,12 @@ export class SessionHistorySearchService {
 				ordinal: Number(row.ordinal),
 				role,
 				startedAt: String(row.started_at),
-				workspaceRoot: String(row.workspace_root),
+				workspaceRoot: unsegmentCjk(String(row.workspace_root)),
 				title: formatSessionSearchTitle(String(row.title)),
-				snippet: formatSessionSearchPreview(role, String(row.snippet ?? "")),
+				snippet: formatSessionSearchPreview(
+					role,
+					unsegmentCjk(String(row.snippet ?? "")),
+				),
 				score: Number(row.score),
 			};
 		});
@@ -409,6 +436,7 @@ export class SessionHistorySearchService {
 			.catch(() => []);
 		if (this.removedDuringRefresh.has(session.sessionId)) return;
 		const title = sessionTitle(session);
+		const workspaceRoot = segmentCjk(session.workspaceRoot);
 		const insert = db.prepare(
 			`INSERT INTO session_search (
 				session_id, document_id, ordinal, role, started_at,
@@ -426,9 +454,9 @@ export class SessionHistorySearchService {
 				-1,
 				"session",
 				session.startedAt,
-				session.workspaceRoot,
-				title,
-				session.prompt?.trim() ?? "",
+				workspaceRoot,
+				segmentCjk(title),
+				segmentCjk(session.prompt?.trim() ?? ""),
 			);
 			let count = 1;
 			for (const [ordinal, message] of messages.entries()) {
@@ -440,9 +468,9 @@ export class SessionHistorySearchService {
 					ordinal,
 					messageRole(message),
 					session.startedAt,
-					session.workspaceRoot,
+					workspaceRoot,
 					"",
-					content,
+					segmentCjk(content),
 				);
 				count += 1;
 			}
