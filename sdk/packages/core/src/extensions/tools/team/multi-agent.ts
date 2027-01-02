@@ -1411,15 +1411,24 @@ export class AgentTeamsRuntime {
 		return { ...run };
 	}
 
-	async awaitAllRuns(pollIntervalMs = 250): Promise<TeamRunRecord[]> {
+	async awaitAllRuns(
+		pollIntervalMs = 250,
+		options?: { excludeAgentId?: string },
+	): Promise<TeamRunRecord[]> {
+		const excludeAgentId = options?.excludeAgentId;
 		while (
-			Array.from(this.runs.values()).some((run) =>
-				["queued", "running"].includes(run.status),
+			Array.from(this.runs.values()).some(
+				(run) =>
+					run.agentId !== excludeAgentId &&
+					["queued", "running"].includes(run.status),
 			)
 		) {
 			await sleep(pollIntervalMs);
 		}
-		return this.listRuns();
+		const runs = this.listRuns();
+		return excludeAgentId
+			? runs.filter((run) => run.agentId !== excludeAgentId)
+			: runs;
 	}
 
 	/**

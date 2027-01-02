@@ -632,6 +632,53 @@ describe("createAgentTeamsTools runtime behavior", () => {
 		);
 	});
 
+	it("excludes the calling agent's own runs when team_await_runs omits runId", async () => {
+		const awaitAllRuns = vi.fn(async () => [
+			{
+				id: "run_peer",
+				agentId: "bob",
+				status: "completed",
+				message: "Peer work",
+				priority: 0,
+				retryCount: 0,
+				maxRetries: 0,
+				startedAt: new Date("2026-03-24T09:00:00.000Z"),
+				endedAt: new Date("2026-03-24T09:01:00.000Z"),
+			},
+		]);
+		const runtime = {
+			awaitAllRuns,
+		} as unknown as AgentTeamsRuntime;
+
+		const tools = createAgentTeamsTools({
+			runtime,
+			requesterId: "alice",
+			teammateConfigProvider: makeTeammateConfigProvider(),
+		});
+		const awaitRuns = tools.find((tool) => tool.name === "team_await_runs");
+		expect(awaitRuns).toBeDefined();
+
+		await expect(
+			awaitRuns?.execute(
+				{},
+				{
+					agentId: "alice",
+					conversationId: "conv-alice",
+					iteration: 1,
+				},
+			),
+		).resolves.toEqual([
+			expect.objectContaining({
+				id: "run_peer",
+				agentId: "bob",
+				status: "completed",
+			}),
+		]);
+		expect(awaitAllRuns).toHaveBeenCalledWith(undefined, {
+			excludeAgentId: "alice",
+		});
+	});
+
 	it("returns compact summaries from team_await_runs without full teammate transcripts", async () => {
 		const runtime = {
 			awaitRun: vi.fn(async () => ({

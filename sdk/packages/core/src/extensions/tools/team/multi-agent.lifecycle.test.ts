@@ -1,10 +1,12 @@
 import type { AgentConfig, AgentEvent, AgentResult } from "@cline/shared";
 import { describe, expect, it, vi } from "vitest";
+import { createDelegatedAgentConfigProvider } from "./delegated-agent";
 import {
 	AgentTeamsRuntime,
 	type TeamEvent,
 	TeamMessageType,
 } from "./multi-agent";
+import { createAgentTeamsTools } from "./team-tools";
 
 const { createSessionRuntimeMock } = vi.hoisted(() => {
 	// The mock must work with `new SessionRuntime(...)` which the
@@ -1004,5 +1006,106 @@ describe("AgentTeamsRuntime run failure reporting", () => {
 				status: "failed",
 			}),
 		);
+	});
+
+	it("does not deadlock when an async teammate calls team_await_runs without runId", async () => {
+		const completedResult = (text: string): AgentResult => ({
+			text,
+			iterations: 1,
+			finishReason: "completed",
+			durationMs: 10,
+			usage: {
+				inputTokens: 1,
+				outputTokens: 1,
+				cacheReadTokens: 0,
+				cacheWriteTokens: 0,
+				totalCost: 0,
+			},
+			messages: [],
+			toolCalls: [],
+			model: { id: "mock-model", provider: "mock-provider" },
+			startedAt: new Date("2026-01-01T00:00:00.000Z"),
+			endedAt: new Date("2026-01-01T00:00:00.010Z"),
+		});
+
+		const runtime = new AgentTeamsRuntime({
+			teamName: "test-team",
+			maxConcurrentRuns: 2,
+		});
+
+		let resolveBobStarted!: () => void;
+		const bobStarted = new Promise<void>((resolve) => {
+			resolveBobStarted = resolve;
+		});
+		let resolveBobFinish!: () => void;
+		const bobFinish = new Promise<void>((resolve) => {
+			resolveBobFinish = resolve;
+		});
+		let aliceAwaitedSummaries: unknown;
+
+		mockNextSessionRuntime({
+			getAgentId: vi.fn(() => "alice"),
+			run: vi.fn(async () => {
+				await bobStarted;
+				const aliceTools = createAgentTeamsTools({
+					runtime,
+					requesterId: "alice",
+					teammateConfigProvider: createDelegatedAgentConfigProvider({
+						providerId: "anthropic",
+						modelId: "claude-sonnet-4-5-20250929",
+					}),
+				});
+				const awaitRunsTool = aliceTools.find(
+					(tool) => tool.name === "team_await_runs",
+				);
+				aliceAwaitedSummaries = await Promise.race([
+					awaitRunsTool?.execute(
+						{},
+						{
+							agentId: "alice",
+							conversationId: "conv-alice",
+							iteration: 1,
+						},
+					),
+					new Promise((_, reject) =>
+						setTimeout(
+							() => reject(new Error("team_await_runs deadlocked on caller")),
+							1500,
+						),
+					),
+				]);
+				return completedResult("alice done");
+			}),
+		});
+
+		mockNextSessionRuntime({
+			getAgentId: vi.fn(() => "bob"),
+			run: vi.fn(async () => {
+				resolveBobStarted();
+				await bobFinish;
+				return completedResult("bob done");
+			}),
+		});
+
+		spawnTestTeammate(runtime, "alice");
+		spawnTestTeammate(runtime, "bob");
+
+		const aliceRun = runtime.startTeammateRun("alice", "wait for bob");
+		const bobRun = runtime.startTeammateRun("bob", "finish peer task");
+		await bobStarted;
+		setTimeout(() => resolveBobFinish(), 20);
+
+		const allSettled = await runtime.awaitAllRuns(5);
+		expect(aliceAwaitedSummaries).toEqual([
+			expect.objectContaining({
+				id: bobRun.id,
+				agentId: "bob",
+				status: "completed",
+			}),
+		]);
+		expect(allSettled).toEqual([
+			expect.objectContaining({ id: aliceRun.id, status: "completed" }),
+			expect.objectContaining({ id: bobRun.id, status: "completed" }),
+		]);
 	});
 });
