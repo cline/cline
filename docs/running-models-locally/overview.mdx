@@ -124,13 +124,13 @@ Run Cline with local inference on your machine.
           "gpt-oss-20b": {
             "model": "GPT_OSS_20B_INST_Q4_K_M",
             "preload": true,
-            "config": { "ctxSize": 32768 }
+            "config": { "ctxSize": 32768, "tools": true }
           }
         }
       }
     }
     ```
-    Set `ctxSize` explicitly — the default of `1024` is too small for agent prompts. For reasoning-tuned models (e.g. Qwen3.5), also set `reasoningBudget: 0`.
+    Set `ctxSize` explicitly — the default of `1024` is too small for agent prompts. `tools: true` enables tool calling. For reasoning-tuned models (e.g. Qwen3.5), also set `reasoningBudget: 0`.
 
     ### 3) Start the server
     ```bash
