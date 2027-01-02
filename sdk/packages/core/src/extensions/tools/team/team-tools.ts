@@ -609,7 +609,9 @@ export function createAgentTeamsTools(
 					assertAwaitedRunSucceeded(run);
 					return validateWithZod(TeamRunToolSummarySchema, summarizeRun(run));
 				}
-				const runs = await options.runtime.awaitAllRuns();
+				const runs = await options.runtime.awaitAllRuns(undefined, {
+					excludeAgentId: options.requesterId,
+				});
 				const failedRuns = runs.filter((run) =>
 					["failed", "cancelled", "interrupted"].includes(run.status),
 				);
